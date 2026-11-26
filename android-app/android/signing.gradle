@@ -17,10 +17,11 @@ def apkPrefix = project.name == 'wear' ? 'SkyGuardian-Wear' : 'SkyGuardian'
 android {
     // versionCode sempre crescente (numero della build): Android accetta l'aggiornamento
     defaultConfig.versionCode = runNumber ? 100 + runNumber.toInteger() : 1
-    defaultConfig.versionName = runNumber ? "${appVersion} (build ${runNumber})" : appVersion
+    // Versione a 4 numeri: Major.Minor.Patch.build (es. 2.4.0.32)
+    defaultConfig.versionName = runNumber ? "${appVersion}.${runNumber}" : appVersion
     applicationVariants.all { variant ->
         variant.outputs.all {
-            outputFileName = "${apkPrefix}-v${appVersion}${runNumber ? '-build' + runNumber : ''}.apk"
+            outputFileName = "${apkPrefix}-v${appVersion}${runNumber ? '.' + runNumber : ''}.apk"
         }
     }
     if (ksFile && ksPass && file(ksFile).exists()) {

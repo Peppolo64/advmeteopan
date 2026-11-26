@@ -354,9 +354,9 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
 `;
     }
 
-    // File di recupero nativo (TrackStore): righe S,/T,/H,/P,/R,
+    // File di recupero nativo (TrackStore): righe S,/T,/H,/P,/R, e F, (percorso concluso dal widget o dalla notifica)
     function parseRecovered(lines) {
-        let startedAt = 0, background = false, settings = {};
+        let startedAt = 0, background = false, settings = {}, finishedAt = 0;
         const points = [], pauses = [], beats = [];
         (lines || []).forEach(l => {
             const parts = l.split(',');
@@ -365,8 +365,10 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             else if (parts[0] === 'H') beats.push(parts.slice(1).map(Number));
             else if (parts[0] === 'P') pauses.push([+parts[1], 0]);
             else if (parts[0] === 'R' && pauses.length) pauses[pauses.length - 1][1] = +parts[1];
+            else if (parts[0] === 'F') finishedAt = +parts[1];
         });
-        return { startedAt, background, settings, points, pauses, beats };
+        pauses.forEach(p => { if (!p[1] && finishedAt) p[1] = finishedAt; });
+        return { startedAt, background, settings, points, pauses, beats, finished: finishedAt > 0, finishedAt };
     }
 
     const fmtDuration = ms => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
@@ -687,6 +689,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             state.paused = false;
             state.endedAt = Date.now();
             await saveToArchive({ startedAt: state.startedAt, endedAt: state.endedAt, background: state.background, settings: state.trackSettings, raw: state.raw, pauses: state.pauses, beats: state.beats });
+            if (plugin && plugin.markArchived) await plugin.markArchived().catch(() => {});   // il file nativo non va più recuperato
             renderAll();
             if (state.open && document.visibilityState !== 'hidden') startPreview();
         }
@@ -829,16 +832,21 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         async function recoverInterrupted() {
             if (plugin) {
                 try {
-                    const r = await plugin.recover();
-                    if (r.found) {
+                    // percorsi conclusi dal widget/notifica ad app chiusa (F) o interrotti dal sistema
+                    let saved = 0, recovered = 0;
+                    for (let k = 0; k < 20; k++) {
+                        const r = await plugin.recover();
+                        if (!r.found) break;
                         const t = parseRecovered(r.lines);
                         if (t.points.length) {
-                            const lastT = Math.max(t.points[t.points.length - 1][0], t.beats.length ? t.beats[t.beats.length - 1][0] : 0);
-                            await saveToArchive({ startedAt: t.startedAt, endedAt: lastT, background: t.background, settings: t.settings, raw: t.points.map(fromArray), pauses: t.pauses, beats: t.beats }, ' (recuperato)');
-                            say('⚠️ Il sistema aveva chiuso l\'app durante un percorso: i punti registrati fino a quel momento sono stati recuperati nell\'archivio.', 8000);
+                            const lastT = t.finished ? t.finishedAt : Math.max(t.points[t.points.length - 1][0], t.beats.length ? t.beats[t.beats.length - 1][0] : 0);
+                            await saveToArchive({ startedAt: t.startedAt, endedAt: lastT, background: t.background, settings: t.settings, raw: t.points.map(fromArray), pauses: t.pauses, beats: t.beats }, t.finished ? '' : ' (recuperato)');
+                            if (t.finished) saved++; else recovered++;
                         }
                         await plugin.discardRecovered();
                     }
+                    if (recovered) say('⚠️ Il sistema aveva chiuso l\'app durante un percorso: i punti registrati fino a quel momento sono stati recuperati nell\'archivio.', 8000);
+                    else if (saved) say(`✅ ${saved === 1 ? 'Percorso registrato dal widget salvato' : saved + ' percorsi registrati dal widget salvati'} nell'archivio.`, 8000);
                 } catch (e) { /* plugin non pronto */ }
             }
             try {
@@ -1190,20 +1198,29 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             setBg(!!plugin && bgPref);
             await recoverInterrupted();
             if (plugin) {
-                try {
-                    const s = await plugin.status();
-                    state.power = s;
-                    if (s.active) {   // percorso ancora in corso (pagina ricaricata con il servizio attivo)
-                        state.tracking = true; state.background = s.background; state.startedAt = s.startedAt; state.raw = []; state.paused = !!s.paused;
-                        try { state.trackSettings = normalizeSettings(JSON.parse(s.settings || '{}')); } catch (e) { state.trackSettings = state.settings; }
-                        await attachTrackListeners();
-                        await syncPoints();
-                        state.ticker = setInterval(scheduleRender, 1000);
-                    }
-                } catch (e) { /* plugin non pronto */ }
+                await resumeIfActive();
+                // percorso avviato dal widget con l'app aperta
+                try { await plugin.addListener('started', () => { resumeIfActive().then(renderAll); }); } catch (e) { /* ignora */ }
             }
             await refreshArchive();
             renderAll();
+        }
+        // percorso in corso nel servizio nativo (pagina ricaricata, o avviato dal widget)
+        async function resumeIfActive() {
+            if (!plugin || state.tracking) return;
+            try {
+                const s = await plugin.status();
+                state.power = s;
+                if (s.active) {
+                    state.tracking = true; state.background = s.background; state.startedAt = s.startedAt; state.raw = []; state.beats = []; state.paused = !!s.paused;
+                    try { state.trackSettings = normalizeSettings(JSON.parse(s.settings || '{}')); } catch (e) { state.trackSettings = state.settings; }
+                    stopPreview();
+                    await attachTrackListeners();
+                    await syncPoints();
+                    clearInterval(state.ticker);
+                    state.ticker = setInterval(scheduleRender, 1000);
+                }
+            } catch (e) { /* plugin non pronto */ }
         }
         function setOpen(open) {
             state.open = open;
@@ -1212,6 +1229,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         }
         async function onVisibility(visible) {
             if (!visible) { stopPreview(); return; }
+            if (plugin && !state.tracking) { await recoverInterrupted(); await resumeIfActive(); await refreshArchive(); }
             if (state.tracking && plugin) { try { await syncPoints(); } catch (e) { /* ignora */ } }
             if (state.open) { startPreview(); refreshPower(); }
             renderAll();

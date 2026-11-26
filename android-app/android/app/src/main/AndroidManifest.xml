@@ -33,6 +33,106 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <!-- Widget: si aggiornano solo al tocco o una volta al giorno all'ora scelta (sveglia inesatta) -->
+        <receiver
+            android:name=".MoonWidget"
+            android:exported="false"
+            android:label="@string/w_moon_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_moon_info" />
+        </receiver>
+
+        <receiver
+            android:name=".SunWidget"
+            android:exported="false"
+            android:label="@string/w_sun_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_sun_info" />
+        </receiver>
+
+        <receiver
+            android:name=".WeatherWidget"
+            android:exported="false"
+            android:label="@string/w_weather_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_weather_info" />
+        </receiver>
+
+        <receiver
+            android:name=".AltitudeWidget"
+            android:exported="false"
+            android:label="@string/w_altitude_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_altitude_info" />
+        </receiver>
+
+        <receiver
+            android:name=".GpxWidget"
+            android:exported="false"
+            android:label="@string/w_gpx_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_gpx_info" />
+        </receiver>
+
+        <!-- Solo per riprogrammare le sveglie giornaliere dei widget dopo riavvio, aggiornamento o cambio d'ora -->
+        <receiver
+            android:name=".WidgetScheduler$BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Configurazione dei widget (aperta dal launcher alla creazione e da «Impostazioni widget») -->
+        <activity
+            android:name=".WidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="Widget SkyGuardian"
+            android:theme="@android:style/Theme.Material.NoActionBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- «Finestra lampo»: trasparente, avvia misura/registrazione dal tocco sul widget e si chiude -->
+        <activity
+            android:name=".WidgetActionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Widget Altitudine: misura di 10/30/60 s avviata dal tocco, con notifica; poi si chiude -->
+        <service
+            android:name=".AltitudeService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -59,6 +159,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Solo durante un percorso in background: processore sveglio (rilasciato in pausa e a fine percorso) -->
+    <!-- Processore sveglio solo durante un percorso in background (rilasciato in pausa e a fine percorso)
+         e durante una misura del widget Altitudine (al massimo 60 s + calcolo) -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Widget con aggiornamento giornaliero: dopo il riavvio si riprogrammano le sveglie (nient'altro) -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 </manifest>

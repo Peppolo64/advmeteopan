@@ -185,6 +185,7 @@ public class TrackerPlugin extends Plugin {
         stopEverything();
         JSObject settings = call.getObject("settings", new JSObject());
         String json = settings != null ? settings.toString() : "{}";
+        WidgetPrefs.setLastTrackSettings(getContext(), json);   // il widget GPX riusa queste impostazioni
         TrackStore.begin(background, json);
         boolean ok;
         if (background) {
@@ -207,6 +208,7 @@ public class TrackerPlugin extends Plugin {
             call.reject("GPS spento: attivalo nelle impostazioni di Android");
             return;
         }
+        GpxWidget.updateAll(getContext());
         JSObject r = power();
         r.put("startedAt", TrackStore.startedAt());
         r.put("background", background);
@@ -220,6 +222,7 @@ public class TrackerPlugin extends Plugin {
             TrackStore.pause(System.currentTimeMillis());
             if (foregroundRecorder != null) foregroundRecorder.stop();
         }
+        GpxWidget.updateAll(getContext());
         call.resolve(new JSObject().put("paused", true));
     }
 
@@ -230,6 +233,7 @@ public class TrackerPlugin extends Plugin {
             TrackStore.resume(System.currentTimeMillis());
             if (foregroundRecorder != null) foregroundRecorder.start(foregroundOptions);
         }
+        GpxWidget.updateAll(getContext());
         call.resolve(new JSObject().put("paused", false));
     }
 
@@ -237,10 +241,12 @@ public class TrackerPlugin extends Plugin {
     public void stop(PluginCall call) {
         int n = TrackStore.size();
         stopEverything();
+        GpxWidget.updateAll(getContext());
         call.resolve(new JSObject().put("count", n));
     }
 
     private void stopEverything() {
+        GpxWidget.rememberLast(getContext());
         TrackStore.end();
         TrackingService.stop(getContext());
         if (foregroundRecorder != null) { foregroundRecorder.shutdown(); foregroundRecorder = null; }
@@ -285,6 +291,13 @@ public class TrackerPlugin extends Plugin {
             r.put("lines", a);
         }
         call.resolve(r);
+    }
+
+    /** La pagina ha salvato nell'archivio il percorso appena concluso */
+    @PluginMethod
+    public void markArchived(PluginCall call) {
+        TrackStore.archived();
+        call.resolve();
     }
 
     @PluginMethod

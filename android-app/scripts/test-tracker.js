@@ -261,6 +261,10 @@ ok('esito della tabella: dati 2.2 marcati come incompleti', () => {
 ok('recupero con i battiti e intervalli', () => {
     const r = C.parseRecovered(['S,1800000000000,1,{}', 'H,1800000005000,100,90,12,9,1,0,1,2', 'T,1800000006000,38.1,13.36,4,5,0.3,100,143,5,1000,20,6,90']);
     assert.deepStrictEqual(r.beats, [[1800000005000, 100, 90, 12, 9, 1, 0, 1, 2]]);
+    assert.ok(!r.finished, 'senza F: interrotto dal sistema');
+    const w = C.parseRecovered(['S,1800000000000,1,{}', 'T,1800000006000,38.1,13.36,4,5,0.3,100,143,5,1000,20,6,90', 'P,1800000010000', 'F,1800000020000']);
+    assert.ok(w.finished && w.finishedAt === 1800000020000, 'F: concluso dal widget o dalla notifica');
+    assert.deepStrictEqual(w.pauses, [[1800000010000, 1800000020000]], 'pausa aperta chiusa alla fine');
     assert.deepStrictEqual(C.subtractIntervals([[0, 10000]], [[2000, 3000]]), [[0, 2000], [3000, 10000]]);
     assert.deepStrictEqual(C.intersectIntervals([[0, 10000]], [[5000, 20000]]), [[5000, 10000]]);
 });

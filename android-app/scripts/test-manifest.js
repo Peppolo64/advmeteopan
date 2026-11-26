@@ -45,4 +45,19 @@ console.log('ok - idempotente');
 fs.rmSync(dir, { recursive: true, force: true });
 assert.throws(() => harden(path.join(os.tmpdir(), 'non-esiste-sg')), /Manifest non trovato/);
 console.log('ok - errore chiaro senza progetto Android');
-console.log('\n3 test superati');
+
+// controllo di sicurezza sul manifest reale e su varianti vietate
+const { check } = require('./check-manifest.js');
+const real = fs.readFileSync(path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+assert.deepStrictEqual(check(real), [], 'il manifest dell\'app passa il controllo');
+const bad = [
+    [real.replace('<uses-permission android:name="android.permission.WAKE_LOCK" />', '<uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />'), /ACCESS_BACKGROUND_LOCATION/],
+    [real.replace('<uses-permission android:name="android.permission.WAKE_LOCK" />', '<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />'), /SCHEDULE_EXACT_ALARM/],
+    [real.replace('android:name=".AltitudeService"', 'android:name=".AltroServizio"'), /Servizio non ammesso/],
+    [real.replace('<action android:name="android.intent.action.TIME_SET" />', '<action android:name="android.intent.action.USER_PRESENT" />'), /Azione non ammessa/],
+    [real.replace('android:name=".GpxWidget"\n            android:exported="false"', 'android:name=".GpxWidget"\n            android:exported="true"'), /non deve essere esportato/],
+    [real.replace('</application>', '<receiver android:name=".Spia" android:exported="false"><intent-filter><action android:name="android.intent.action.SCREEN_ON" /></intent-filter></receiver></application>'), /Ricevitore non ammesso/],
+];
+bad.forEach(([xml, re], i) => assert.ok(check(xml).some(e => re.test(e)), 'variante vietata ' + i + ' rilevata'));
+console.log('ok - controllo di sicurezza: manifest reale ammesso, ' + bad.length + ' varianti vietate rilevate');
+console.log('\n4 test superati');

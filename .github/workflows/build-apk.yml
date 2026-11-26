@@ -41,32 +41,17 @@ jobs:
       - name: Rafforza il manifest (niente backup, niente traffico in chiaro)
         run: node scripts/harden-manifest.js
 
-      - name: Verifica che l'app non lavori in background (tranne il percorso GPS con notifica)
+      - name: Verifica che l'app non lavori in background (solo percorso GPS, misura altitudine e widget)
         run: |
-          M=android/app/src/main/AndroidManifest.xml
-          echo "--- $M"; cat "$M"
-          # WAKE_LOCK è ammesso solo per il percorso in background (TrackingService)
-          if grep -nE '<receiver|RECEIVE_BOOT_COMPLETED|SCHEDULE_EXACT_ALARM|USE_EXACT_ALARM|REQUEST_IGNORE_BATTERY_OPTIMIZATIONS|ACCESS_BACKGROUND_LOCATION|SYSTEM_ALERT_WINDOW' "$M"; then
-            echo "::error::Il manifest dichiara receiver o permessi per lavorare in background"; exit 1
-          fi
-          # Unico servizio ammesso: TrackingService, in primo piano (notifica visibile), tipo "location", non esportato
-          if [ "$(grep -c '<service' "$M")" != "1" ]; then echo "::error::Ammesso un solo servizio (TrackingService)"; exit 1; fi
-          tr -d '\n' < "$M" | grep -oE '<service[^>]*>' | grep -q 'android:name=".TrackingService"' || { echo "::error::Servizio non ammesso"; exit 1; }
-          tr -d '\n' < "$M" | grep -oE '<service[^>]*>' | grep -q 'android:foregroundServiceType="location"' || { echo "::error::TrackingService deve essere di tipo location"; exit 1; }
-          tr -d '\n' < "$M" | grep -oE '<service[^>]*>' | grep -q 'android:exported="false"' || { echo "::error::TrackingService non deve essere esportato"; exit 1; }
-          if grep -oE 'android.permission.FOREGROUND_SERVICE_[A-Z_]+' "$M" | grep -v '^android.permission.FOREGROUND_SERVICE_LOCATION$'; then
-            echo "::error::Ammesso solo FOREGROUND_SERVICE_LOCATION"; exit 1
-          fi
-          grep -q 'android:allowBackup="false"' "$M" || { echo "::error::allowBackup non è false"; exit 1; }
-          grep -q 'android:usesCleartextTraffic="false"' "$M" || { echo "::error::traffico in chiaro non disattivato"; exit 1; }
-          echo "OK: solo il servizio del percorso GPS (in primo piano, con notifica; wake lock solo per lui), nessun receiver/avvio automatico/posizione in background, backup disattivato, solo HTTPS"
+          cat android/app/src/main/AndroidManifest.xml
+          node scripts/check-manifest.js
 
       - name: Versione (da version.js)
         run: |
           V=$(sed -n "s/.*SKY_VERSION = '\([0-9.]*\)'.*/\1/p" ../version.js)
           [ -n "$V" ] || { echo "::error::Versione non trovata in version.js"; exit 1; }
           echo "SKY_VERSION=$V" >> "$GITHUB_ENV"
-          echo "Versione $V, build ${{ github.run_number }}"
+          echo "Versione $V.${{ github.run_number }}"
 
       - name: Chiave di firma fissa (dai segreti GitHub)
         env:
@@ -97,12 +82,12 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: SkyGuardian-v${{ env.SKY_VERSION }}-build${{ github.run_number }}
+          name: SkyGuardian-v${{ env.SKY_VERSION }}.${{ github.run_number }}
           path: android-app/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         with:
-          name: SkyGuardian-Wear-v${{ env.SKY_VERSION }}-build${{ github.run_number }}
+          name: SkyGuardian-Wear-v${{ env.SKY_VERSION }}.${{ github.run_number }}
           path: android-app/android/wear/build/outputs/apk/debug/*.apk
           if-no-files-found: error

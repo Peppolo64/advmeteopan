@@ -64,9 +64,27 @@ Durante la registrazione l'app scrive un battito ogni 5 s, indipendente dal GPS,
 
 La tabella «Confronto delle prove» dà l'esito di ogni combinazione batteria × risparmio energetico guardando **solo** il tempo fermato dal sistema (🟨): ✅ zero, ⚠️ meno dell'1% della durata, ❌ 1% o più. Il tempo senza segnale (🟥) dipende dal luogo e non conta. Le prove registrate con la 2.2 non avevano lo stato del GNSS (un GPS fermato dal sistema con l'app viva risultava «senza segnale»): sono indicate come «da ripetere». Il livello «Massimo» di Samsung non ha un'API pubblica: è rilevato dalle impostazioni interne quando possibile.
 
+## Widget Android
+
+Cinque widget ridimensionabili, nativi (Java, `RemoteViews`): mostrano più o meno informazioni a seconda della dimensione. Alla creazione (e da «Impostazioni widget» tenendo premuto) si scelgono località, aggiornamento e opacità dello sfondo. Tocco sul widget = aggiorna; icona ↗ = apre l'app sul pannello corrispondente.
+
+| Widget | 1x1 | Più grande |
+|---|---|---|
+| 🌙 Fase lunare | immagine, fase, % illuminazione, età, sorgere/tramonto | prossime Luna piena/nuova, distanza e diametro (superluna), altezza/azimut; da 4 colonne i prossimi 7 giorni |
+| 🌅 Alba e tramonto | alba e tramonto con azimut, zenit, ore di luce | da 2x1 crepuscoli astronomico/nautico/civile, ora blu e ora d'oro |
+| 🌤️ Meteo di oggi | simbolo, descrizione, massima/minima e percepite | 2x1 pioggia, vento, UV; da 4x1 o 2 righe previsione oraria 48 h a pagine (◀ ▶) |
+| ⛰️ Altitudine | quota stimata (misura di 10 s) | 2x1 coordinate; 2x2 GPS, barometro e terreno con i pesi; 4x1/4x2 QNH (METAR, modello, dal GPS), coordinate DMS, durata 10/30/60 s |
+| 🛰️ Registrazione GPX | — (da 4x1) | 4x1 Avvia/Pausa/Ferma, durata e distanza; 4x2 tutti i parametri e il risparmio energetico; 4x3–4x4 mappa con la traccia |
+
+**Quando si attivano.** Luna, Sole e Meteo: solo al tocco, oppure una volta al giorno all'ora scelta (sveglia inesatta: Android può ritardarla di qualche minuto; un ricevitore riprogramma le sveglie dopo il riavvio e non fa altro). Il meteo senza rete mostra gli ultimi dati e riprova una sola volta dopo un'ora. Altitudine: solo al tocco. GPX: solo durante una registrazione (aggiornato ogni 10 s a schermo acceso); da fermo non fa nulla. Il processore resta sveglio solo durante una registrazione o una misura di altitudine.
+
+**GPS dal widget.** Android concede la posizione a un servizio avviato in background solo con «Consenti sempre», che l'app non chiede: il tocco su Misura/Avvia apre per un istante una «finestra lampo» trasparente che avvia il servizio (con notifica) e si chiude. Il percorso GPX usa le ultime impostazioni scelte nell'app; fermato dal widget o dalla notifica ad app chiusa, si salva nell'archivio alla successiva apertura dell'app.
+
+Calcoli nativi verificati in `scripts/test-widgets.js`: Sole e Luna identici a SunCalc 1.9 (la libreria del pannello Sole e Luna), altitudine identica ad `altimeter.js`. Il controllo di sicurezza del manifest (`scripts/check-manifest.js`, eseguito dalla build) ammette solo questi ricevitori e servizi.
+
 ## Versione
 
-Unica fonte: `version.js` (`window.SKY_VERSION = 'MAGGIORE.MINORE.CORREZIONE'`). Il workflow aggiunge il numero di build: l'APK si chiama `SkyGuardian-v2.0.0-build25.apk` (`versionName` «2.0.0 (build 25)», `versionCode` crescente) e la versione è visibile in fondo al Pannello di Controllo.
+Unica fonte: `version.js` (`window.SKY_VERSION = 'MAGGIORE.MINORE.CORREZIONE'`). Il workflow aggiunge il numero di build come quarto numero: l'APK si chiama `SkyGuardian-v2.4.0.32.apk` (`versionName` «2.4.0.32», `versionCode` crescente) e la versione è visibile in fondo al Pannello di Controllo. Il sito mostra solo i primi tre numeri.
 
 ## Aggiornare l'APK senza disinstallare
 

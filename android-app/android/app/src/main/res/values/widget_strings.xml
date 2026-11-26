@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="w_moon_label">Fase lunare</string>
+    <string name="w_moon_desc">Fase della Luna di oggi; allargato, i prossimi 7 giorni</string>
+    <string name="w_sun_label">Alba e tramonto</string>
+    <string name="w_sun_desc">Alba, tramonto e luce del giorno; allargato, crepuscoli, ora blu e ora d\'oro</string>
+    <string name="w_weather_label">Meteo di oggi</string>
+    <string name="w_weather_desc">Open-Meteo per la località scelta; allargato, dettagli e previsione oraria</string>
+    <string name="w_altitude_label">Altitudine</string>
+    <string name="w_altitude_desc">Altitudine stimata al tocco; allargato, GPS, barometro, QNH e coordinate</string>
+    <string name="w_gpx_label">Registrazione GPX</string>
+    <string name="w_gpx_desc">Avvia, metti in pausa e ferma la registrazione del percorso; mappa e statistiche</string>
+</resources>

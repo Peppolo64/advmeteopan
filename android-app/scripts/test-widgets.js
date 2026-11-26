@@ -1,0 +1,141 @@
+// Test dei calcoli nativi dei widget (Java puro, senza Android): confronto con le librerie dell'app.
+// Compila con javac le classi indipendenti da Android e le interroga con le sonde in scripts/java.
+process.env.TZ = 'Europe/Rome';
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const SRC = path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'java', 'it', 'skyguardian', 'app');
+const PROBES = path.join(__dirname, 'java');
+let n = 0;
+function ok(name, fn) { fn(); n++; console.log('ok -', name); }
+
+try { execFileSync('javac', ['-version'], { stdio: 'ignore' }); } catch (e) {
+    console.log('javac non disponibile: test dei widget saltati'); process.exit(0);
+}
+const out = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-widgets-'));
+const pure = ['SunCalc.java', 'AltitudeCalc.java', 'TrackSummary.java'].map(f => path.join(SRC, f));
+execFileSync('javac', ['-encoding', 'UTF-8', '-d', out, ...pure, ...fs.readdirSync(PROBES).filter(f => f.endsWith('.java')).map(f => path.join(PROBES, f))], { stdio: 'inherit' });
+const java = (cls, args) => {
+    const txt = execFileSync('java', ['-cp', out, 'it.skyguardian.app.' + cls, ...args.map(String)], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    return JSON.parse(txt.split('\n').find(l => l.startsWith('[') || l.startsWith('{')));
+};
+
+// ---------------------------------------------------------------- Sole e Luna (SunCalc 1.9, come il pannello dell'app)
+const SunCalc = require('suncalc');
+SunCalc.addTime(-4, 'blueHourMorning', 'blueHourEvening');
+const LOCS = [[38.1157, 13.3615], [45.46, 9.19], [69.65, 18.96], [-33.87, 151.21], [0, 0], [78.2, 15.6]];
+const cases = [];
+for (let k = 0; k < 60; k++) {
+    const l = LOCS[k % LOCS.length];
+    cases.push([Math.round(Date.UTC(2026, 0, 1) + k * 9.37 * 864e5 + k * 1.3 * 3600e3), l[0], l[1]]);
+}
+const res = java('SunCalcProbe', cases.flatMap(c => [c[0], c[1], c[2], 'Europe/Rome']));
+
+ok('orari del Sole identici a SunCalc (alba, tramonto, crepuscoli, ora blu e d\'oro, mezzogiorno)', () => {
+    let worst = 0;
+    cases.forEach(([ms, lat, lon], i) => {
+        const t = SunCalc.getTimes(new Date(ms), lat, lon);
+        for (const k of Object.keys(res[i].times)) {
+            const a = t[k] && !isNaN(t[k]) ? t[k].getTime() : null, b = res[i].times[k];
+            assert.strictEqual(a === null, b === null, `${k} presente/assente come in JS (caso ${i})`);
+            if (a !== null) worst = Math.max(worst, Math.abs(a - b));
+        }
+    });
+    assert.ok(worst <= 1, 'differenza massima ' + worst + ' ms');
+});
+
+ok('posizione del Sole e della Luna, illuminazione e distanza identiche a SunCalc', () => {
+    cases.forEach(([ms, lat, lon], i) => {
+        const d = new Date(ms), r = res[i];
+        const sp = SunCalc.getPosition(d, lat, lon), mp = SunCalc.getMoonPosition(d, lat, lon), il = SunCalc.getMoonIllumination(d);
+        [[sp.azimuth, r.sun[0]], [sp.altitude, r.sun[1]], [mp.azimuth, r.moon[0]], [mp.altitude, r.moon[1]], [mp.parallacticAngle, r.moon[3]],
+         [il.fraction, r.illum[0]], [il.phase, r.illum[1]]].forEach(([a, b]) => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b}`));
+        assert.ok(Math.abs(mp.distance - r.moon[2]) < 1e-6);
+    });
+});
+
+ok('sorgere e tramonto della Luna identici a SunCalc (giorno locale)', () => {
+    cases.forEach(([ms, lat, lon], i) => {
+        const mt = SunCalc.getMoonTimes(new Date(ms), lat, lon), r = res[i].moonTimes;
+        const rise = mt.rise ? mt.rise.getTime() : null, set = mt.set ? mt.set.getTime() : null;
+        assert.strictEqual(rise === null, r[0] === null, 'sorgere caso ' + i); assert.strictEqual(set === null, r[1] === null, 'tramonto caso ' + i);
+        if (rise) assert.ok(Math.abs(rise - r[0]) <= 1); if (set) assert.ok(Math.abs(set - r[1]) <= 1);
+        if (!rise && !set) assert.strictEqual(r[2], mt.alwaysUp ? 1 : -1);
+    });
+});
+
+ok('prossima Luna nuova/piena ed età della Luna', () => {
+    cases.forEach(([ms], i) => {
+        const r = res[i];
+        // la fase di SunCalc salta (1→0 alla Luna nuova): l'istante trovato deve stare a cavallo del valore cercato
+        const ph = t => SunCalc.getMoonIllumination(new Date(t)).phase;
+        const before = ph(r.nextNew - 600e3), after = ph(r.nextNew + 600e3);
+        assert.ok(before > 0.9 && after < 0.1, 'Luna nuova a cavallo: ' + before + ' → ' + after);
+        assert.ok(ph(r.nextFull - 600e3) < 0.5 && ph(r.nextFull + 600e3) >= 0.5, 'Luna piena a cavallo');
+        assert.ok(r.nextNew > ms && r.nextNew - ms < 30 * 864e5 && r.nextFull > ms && r.nextFull - ms < 30 * 864e5, 'entro un mese');
+        assert.ok(r.age >= 0 && r.age < 30, 'età ' + r.age);
+    });
+    // Luna piena del 24 novembre 2026 (≈ 14:53 UTC) e Luna nuova del 9 dicembre 2026 (≈ 00:52 UTC)
+    const nov = java('SunCalcProbe', [Date.UTC(2026, 10, 20), 38.1, 13.36, 'Europe/Rome'])[0];
+    assert.ok(Math.abs(nov.nextFull - Date.UTC(2026, 10, 24, 14, 53)) < 6 * 3600e3, 'Luna piena 24/11/2026: ' + new Date(nov.nextFull).toISOString());
+    assert.ok(Math.abs(nov.nextNew - Date.UTC(2026, 11, 9, 0, 52)) < 6 * 3600e3, 'Luna nuova 9/12/2026: ' + new Date(nov.nextNew).toISOString());
+});
+
+// ---------------------------------------------------------------- Altitudine (come altimeter.js)
+global.window = global;
+const ALT = require(path.join(__dirname, '..', '..', 'altimeter.js')).calc || window.SkyAltimeter.calc;
+const altCase = require('./java/altitude-case.json');
+ok('altitudine: GPS, barometro tarato su METAR e modello, quota del terreno e media pesata come nell\'app', () => {
+    const v = x => (x === undefined || x === null) ? 'NaN' : String(x);
+    const lines = altCase.fixes.map(f => ['F', f.t, f.lat, f.lon, f.hAcc, f.msl, f.alt, f.vAcc, f.satsUsed, f.satsL5].map(v).join(' '))
+        .concat(altCase.pressures.map(p => 'P ' + p), altCase.metars.map(m => ['M', m.icao, m.lat, m.lon, m.elev, m.altim, m.temp, m.obsTime].map(v).join(' ')),
+                ['O ' + altCase.model.qnh + ' ' + altCase.model.temp, 'D ' + altCase.dem.join(' '), 'N ' + altCase.geoidN, 'T ' + altCase.now]);
+    const caseFile = path.join(out, 'altitude-case.txt');
+    fs.writeFileSync(caseFile, lines.join('\n'));
+    const j = java('AltitudeProbe', [caseFile]);
+    const fixes = altCase.fixes, pres = ALT.averagePressure(altCase.pressures.map(hPa => ({ hPa })));
+    const gps = ALT.gpsAltitude(fixes, altCase.geoidN, 1.0);
+    const pos = ALT.averagePosition(fixes);
+    const near = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= (tol || 1e-6), `${m}: ${a} vs ${b}`);
+    near(j.lat, pos.lat, 1e-9, 'lat'); near(j.lon, pos.lon, 1e-9, 'lon'); near(j.posSigma, pos.sigma, 1e-9, 'sigma posizione');
+    near(j.gps.h, gps.h, 1e-9, 'quota GPS'); near(j.gps.sigma, gps.sigma, 1e-9, 'sigma GPS');
+    const metar = ALT.nearestMetar(altCase.metars, pos.lat, pos.lon, altCase.now)[0];
+    const sources = [{ id: 'metar', qnh: metar.altim, sigma: ALT.metarQnhSigma(metar), refElev: metar.elev, refTempC: metar.temp },
+                     { id: 'model', qnh: altCase.model.qnh, sigma: 0.8, refElev: 0, topTempC: altCase.model.temp }];
+    const baros = sources.map(s => ALT.baroEstimate(pres, s, 1.0));
+    near(j.baro[0].h, baros[0].h, 1e-9, 'baro METAR'); near(j.baro[1].h, baros[1].h, 1e-9, 'baro modello');
+    near(j.baro[0].sigma, baros[0].sigma, 1e-9, 'sigma baro METAR');
+    const comb = ALT.combineBaro(baros);
+    near(j.baroComb.h, comb.h, 1e-9, 'barometro combinato');
+    const dem = { h: altCase.dem[0], slope: ALT.demSlope(...altCase.dem, 60) };
+    const demSigma = Math.hypot(5, dem.slope * pos.sigma);
+    const all = ALT.combine([{ id: 'gps', h: gps.h, sigma: gps.sigma }, { id: 'baro', h: comb.h, sigma: comb.sigma }, { id: 'dem', h: dem.h, sigma: demSigma }]);
+    near(j.result.h, all.h, 1e-9, 'quota stimata'); near(j.result.sigma, all.sigma, 1e-9, 'incertezza');
+    all.weights.forEach(w => near(j.result.weights[w.id], w.w, 1e-9, 'peso ' + w.id));
+    assert.strictEqual(j.result.agreement, all.agreement);
+    const k = ALT.metersPerHpa(pres.p, 1013.25);
+    near(j.qnhGps, ALT.qnhFrom(pres.p, gps.h), 1e-9, 'QNH dal GPS'); near(j.qnhGpsSigma, Math.hypot(gps.sigma / k, 1.0), 1e-9, 'sigma QNH dal GPS');
+});
+
+// ---------------------------------------------------------------- Riepilogo del percorso nel widget
+ok('widget GPX: distanza, durata senza pause, velocità e dislivello', () => {
+    const T0 = 1.8e12, pts = [];
+    for (let s = 0; s <= 600; s++) {   // 10 minuti verso nord a 5 m/s, salita di 30 m, poi pausa di 2 minuti
+        if (s > 300 && s < 420) continue;
+        const d = (s > 300 ? s - 120 : s) * 5;
+        pts.push([T0 + s * 1000, 38.1 + d / 111194.9, 13.36, 4, 5, 0.3, 100 + d / 100, 145, 5, NaN, 20, 6, 0]);
+    }
+    const j = java('TrackProbe', [T0, T0 + 600000, T0 + 300500, T0 + 419500, JSON.stringify({ maxHAcc: 25, maxSpeedKmh: 40, warmupAcc: 15 }), ...pts.map(p => p.join(';'))]);
+    assert.ok(Math.abs(j.distance - 2400) < 10, 'distanza ' + j.distance);
+    assert.ok(Math.abs(j.elapsed - 481000) < 2000, 'durata senza pausa ' + j.elapsed);
+    assert.ok(Math.abs(j.avgKmh - 2400 / 481 * 3.6) < 0.2, 'media ' + j.avgKmh);
+    assert.ok(Math.abs(j.maxKmh - 18) < 0.01, 'massima ' + j.maxKmh);
+    assert.ok(Math.abs(j.gain - 24) < 3, 'dislivello ' + j.gain);
+    assert.strictEqual(j.accepted, pts.length);
+});
+
+fs.rmSync(out, { recursive: true, force: true });
+console.log(`\n${n} test superati`);

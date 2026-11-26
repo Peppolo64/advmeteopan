@@ -1,0 +1,215 @@
+package it.skyguardian.app;
+
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.widget.RemoteViews;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
+
+/** Mattoncini comuni dei widget: contenitore, testi, righe, immagini, pulsanti, dimensioni e intent. */
+final class WidgetKit {
+    static final int WHITE = 0xFFFFFFFF, TEXT = 0xFFE2E8F0, SOFT = 0xFFCBD5E1, MUTED = 0xFF94A3B8, DIM = 0xFF64748B,
+        AMBER = 0xFFFBBF24, ORANGE = 0xFFFDBA74, BLUE = 0xFF93C5FD, SKY = 0xFF7DD3FC, EMERALD = 0xFF6EE7B7, RED = 0xFFFCA5A5, YELLOW = 0xFFFDE047, INDIGO = 0xFFA5B4FC;
+
+    static final String ACTION_REFRESH = "it.skyguardian.app.widget.REFRESH";
+    static final String ACTION_DAILY = "it.skyguardian.app.widget.DAILY";
+    static final String ACTION_RETRY = "it.skyguardian.app.widget.RETRY";
+    static final String ACTION_PAGE = "it.skyguardian.app.widget.PAGE";
+    static final String ACTION_DURATION = "it.skyguardian.app.widget.DURATION";
+    static final String EXTRA_VALUE = "value";
+
+    private WidgetKit() { }
+
+    /** Dimensioni attuali del widget in celle (approssimate dalla griglia del launcher) e in dp */
+    static final class Size {
+        final int cols, rows, wDp, hDp;
+        Size(int w, int h) {
+            wDp = w; hDp = h;
+            cols = w < 135 ? 1 : w < 230 ? 2 : w < 330 ? 3 : 4;
+            rows = h < 150 ? 1 : h < 260 ? 2 : h < 370 ? 3 : 4;
+        }
+    }
+
+    static Size size(AppWidgetManager m, int id, int defW, int defH) {
+        Bundle o = m.getAppWidgetOptions(id);
+        int w = o != null ? o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) : 0;    // verticale: larghezza minima,
+        int h = o != null ? o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) : 0;   // altezza massima
+        if (w <= 0) w = defW;
+        if (h <= 0) h = defH;
+        return new Size(w, h);
+    }
+
+    // ---------- contenitore
+    static RemoteViews root(Context ctx, int alphaPct, PendingIntent onTap, PendingIntent onOpen) {
+        RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_root);
+        rv.setInt(R.id.w_bg, "setImageAlpha", Math.max(0, Math.min(255, Math.round(alphaPct * 2.55f))));
+        rv.removeAllViews(R.id.w_content);
+        if (onTap != null) rv.setOnClickPendingIntent(R.id.w_root, onTap);
+        if (onOpen != null) rv.setOnClickPendingIntent(R.id.w_open, onOpen);
+        else rv.setViewVisibility(R.id.w_open, android.view.View.GONE);
+        return rv;
+    }
+
+    static void add(RemoteViews parent, int containerId, RemoteViews child) { parent.addView(containerId, child); }
+    static void add(RemoteViews root, RemoteViews child) { root.addView(R.id.w_content, child); }
+
+    // ---------- testi
+    private static RemoteViews text(Context ctx, int layout, CharSequence s, float sp, int color, int gravity, int maxLines) {
+        RemoteViews t = new RemoteViews(ctx.getPackageName(), layout);
+        t.setTextViewText(R.id.w_t, s);
+        t.setTextViewTextSize(R.id.w_t, TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(R.id.w_t, color);
+        t.setInt(R.id.w_t, "setGravity", gravity);
+        t.setInt(R.id.w_t, "setMaxLines", maxLines);
+        return t;
+    }
+    /** Testo a tutta larghezza */
+    static RemoteViews line(Context ctx, CharSequence s, float sp, int color) { return text(ctx, R.layout.w_text, s, sp, color, Gravity.START | Gravity.CENTER_VERTICAL, 1); }
+    static RemoteViews lineC(Context ctx, CharSequence s, float sp, int color) { return text(ctx, R.layout.w_text, s, sp, color, Gravity.CENTER, 1); }
+    static RemoteViews block(Context ctx, CharSequence s, float sp, int color, int maxLines) { return text(ctx, R.layout.w_text, s, sp, color, Gravity.START | Gravity.TOP, maxLines); }
+    static RemoteViews blockC(Context ctx, CharSequence s, float sp, int color, int maxLines) { return text(ctx, R.layout.w_text, s, sp, color, Gravity.CENTER, maxLines); }
+    /** Testo che divide lo spazio con gli altri della riga */
+    static RemoteViews cell(Context ctx, CharSequence s, float sp, int color, int gravity, int maxLines) { return text(ctx, R.layout.w_text_w, s, sp, color, gravity, maxLines); }
+    /** Numero grande che si adatta allo spazio rimasto (Android 8+) */
+    static RemoteViews big(Context ctx, CharSequence s, float sp, int color) {
+        RemoteViews t = new RemoteViews(ctx.getPackageName(), R.layout.w_text_big);
+        t.setTextViewText(R.id.w_t, s);
+        t.setTextColor(R.id.w_t, color);
+        if (Build.VERSION.SDK_INT < 26) t.setTextViewTextSize(R.id.w_t, TypedValue.COMPLEX_UNIT_SP, sp);
+        return t;
+    }
+
+    // ---------- contenitori
+    static RemoteViews row(Context ctx) { return new RemoteViews(ctx.getPackageName(), R.layout.w_row); }
+    static RemoteViews rowFill(Context ctx) { return new RemoteViews(ctx.getPackageName(), R.layout.w_row_fill); }
+    /** Colonna che divide la riga con le altre (solo dentro una riga orizzontale) */
+    static RemoteViews col(Context ctx) { return new RemoteViews(ctx.getPackageName(), R.layout.w_col_w); }
+    /** Gruppo verticale a tutta larghezza (dentro contenitori verticali) */
+    static RemoteViews vbox(Context ctx) { return new RemoteViews(ctx.getPackageName(), R.layout.w_vbox); }
+    static RemoteViews colFill(Context ctx) { return new RemoteViews(ctx.getPackageName(), R.layout.w_col_fill); }
+    static RemoteViews spacer(Context ctx) { return new RemoteViews(ctx.getPackageName(), R.layout.w_spacer); }
+    static RemoteViews gap(Context ctx) { return new RemoteViews(ctx.getPackageName(), R.layout.w_gap); }
+    static void addTo(RemoteViews box, RemoteViews child) { box.addView(R.id.w_box, child); }
+    static RemoteViews rowOf(Context ctx, RemoteViews... children) {
+        RemoteViews r = row(ctx);
+        for (RemoteViews c : children) addTo(r, c);
+        return r;
+    }
+
+    static RemoteViews image(Context ctx, Bitmap b, String desc) {
+        RemoteViews i = new RemoteViews(ctx.getPackageName(), R.layout.w_img);
+        i.setImageViewBitmap(R.id.w_i, b);
+        if (desc != null) i.setContentDescription(R.id.w_i, desc);
+        return i;
+    }
+    static RemoteViews imageFill(Context ctx, Bitmap b) {
+        RemoteViews i = new RemoteViews(ctx.getPackageName(), R.layout.w_img_fill);
+        i.setImageViewBitmap(R.id.w_i, b);
+        return i;
+    }
+
+    static RemoteViews button(Context ctx, String label, int bgRes, PendingIntent pi) {
+        RemoteViews b = new RemoteViews(ctx.getPackageName(), R.layout.w_btn);
+        b.setTextViewText(R.id.w_t, label);
+        b.setInt(R.id.w_t, "setBackgroundResource", bgRes);
+        if (pi != null) b.setOnClickPendingIntent(R.id.w_t, pi);
+        return b;
+    }
+    static RemoteViews smallButton(Context ctx, String label, int bgRes, PendingIntent pi) {
+        RemoteViews b = new RemoteViews(ctx.getPackageName(), R.layout.w_btn_small);
+        b.setTextViewText(R.id.w_t, label);
+        b.setInt(R.id.w_t, "setBackgroundResource", bgRes);
+        if (pi != null) b.setOnClickPendingIntent(R.id.w_t, pi);
+        return b;
+    }
+
+    // ---------- testo formattato
+    static final class Txt {
+        final SpannableStringBuilder sb = new SpannableStringBuilder();
+        Txt add(CharSequence s) { sb.append(s); return this; }
+        Txt c(CharSequence s, int color) { int a = sb.length(); sb.append(s); sb.setSpan(new ForegroundColorSpan(color), a, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); return this; }
+        Txt b(CharSequence s) { int a = sb.length(); sb.append(s); sb.setSpan(new StyleSpan(Typeface.BOLD), a, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); return this; }
+        Txt b(CharSequence s, int color) { int a = sb.length(); b(s); sb.setSpan(new ForegroundColorSpan(color), a, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); return this; }
+        Txt small(CharSequence s, int color) { int a = sb.length(); c(s, color); sb.setSpan(new RelativeSizeSpan(0.8f), a, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); return this; }
+        Txt nl() { sb.append('\n'); return this; }
+        CharSequence get() { return sb; }
+    }
+    static Txt txt() { return new Txt(); }
+
+    // ---------- formati
+    static String hhmm(long ms) { return ms == SunCalc.NONE ? "--:--" : fmt("HH:mm", ms, null); }
+    static String hhmm(long ms, TimeZone tz) { return ms == SunCalc.NONE ? "--:--" : fmt("HH:mm", ms, tz); }
+    static String fmt(String pattern, long ms, TimeZone tz) {
+        SimpleDateFormat f = new SimpleDateFormat(pattern, Locale.ITALY);
+        if (tz != null) f.setTimeZone(tz);
+        return f.format(new Date(ms));
+    }
+    /** «agg. 05:00» oppure «agg. 25/11 05:00» se non è di oggi */
+    static String stamp(long ms) {
+        if (ms <= 0) return "tocca per aggiornare";
+        boolean today = SunCalc.localMidnight(ms, TimeZone.getDefault()) == SunCalc.localMidnight(System.currentTimeMillis(), TimeZone.getDefault());
+        return "agg. " + (today ? hhmm(ms) : fmt("dd/MM HH:mm", ms, null));
+    }
+    static String dur(long ms) {
+        long s = Math.max(0, ms / 1000);
+        return String.format(Locale.ITALY, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60);
+    }
+    static String f(double v, int dec) {
+        if (Double.isNaN(v) || Double.isInfinite(v)) return "—";
+        return String.format(Locale.ITALY, "%." + dec + "f", v);
+    }
+
+    // ---------- intent
+    private static int flags() { return PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0); }
+
+    /** Broadcast al provider del widget (tocco, pagina, durata…); code distingue i pulsanti dello stesso widget */
+    static PendingIntent broadcast(Context ctx, Class<?> provider, String action, int id, int code, int value) {
+        Intent i = new Intent(ctx, provider).setAction(action)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra(EXTRA_VALUE, value)
+            .setData(Uri.parse("skyguardian-widget://" + id + "/" + action + "/" + code));   // PendingIntent distinti
+        return PendingIntent.getBroadcast(ctx, id * 16 + code, i, flags());
+    }
+
+    /** Apre l'app sul pannello indicato (id del <details> nella pagina) */
+    static PendingIntent openApp(Context ctx, String panel, int id) {
+        Intent i = new Intent(ctx, MainActivity.class).setAction(Intent.ACTION_VIEW)
+            .setData(Uri.parse("skyguardian-panel://" + panel + "/" + id))
+            .putExtra(MainActivity.EXTRA_PANEL, panel)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(ctx, 9000 + id, i, flags());
+    }
+
+    /** Finestra lampo (WidgetActionActivity) per le azioni che richiedono il GPS */
+    static PendingIntent action(Context ctx, String action, int id, int value) {
+        Intent i = new Intent(ctx, WidgetActionActivity.class).setAction(action)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra(EXTRA_VALUE, value)
+            .setData(Uri.parse("skyguardian-action://" + action + "/" + id + "/" + value))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+        return PendingIntent.getActivity(ctx, 20000 + id * 8 + Math.min(7, value / 10), i, flags());
+    }
+
+    static PendingIntent trackingService(Context ctx, String action, int code) {
+        Intent i = new Intent(ctx, TrackingService.class).setAction(action);
+        return PendingIntent.getService(ctx, 30 + code, i, flags());
+    }
+
+    static float density(Context ctx) { return ctx.getResources().getDisplayMetrics().density; }
+    static int px(Context ctx, float dp) { return Math.round(dp * density(ctx)); }
+}

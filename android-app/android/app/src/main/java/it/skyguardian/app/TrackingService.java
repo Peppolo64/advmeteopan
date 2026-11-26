@@ -39,9 +39,12 @@ public class TrackingService extends Service {
     private TrackRecorder.Options options;
     private boolean useWakeLock = true;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private int ticks = 0;
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             updateNotification();
+            // widget GPX: ogni 10 s, solo a schermo acceso (a schermo spento non lo vede nessuno)
+            if (++ticks % 2 == 0 && PowerInfo.screenOn(TrackingService.this)) GpxWidget.updateAll(TrackingService.this);
             handler.postDelayed(this, 5000);
         }
     };
@@ -57,8 +60,10 @@ public class TrackingService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent != null ? intent.getAction() : null;
         if (ACTION_STOP.equals(action)) {
+            GpxWidget.rememberLast(this);
             TrackStore.end();
             TrackerPlugin.notifyEvent("stopped", "notification");
+            GpxWidget.updateAll(this);
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -74,10 +79,12 @@ public class TrackingService extends Service {
         if (!recorder.start(options)) {
             TrackStore.end();
             TrackerPlugin.notifyEvent("stopped", "gps");
+            GpxWidget.updateAll(this);
             stopSelf();
             return START_NOT_STICKY;
         }
         acquireWakeLock();
+        GpxWidget.updateAll(this);
         handler.removeCallbacks(refresh);
         handler.postDelayed(refresh, 3000);
         return START_NOT_STICKY;
@@ -89,6 +96,7 @@ public class TrackingService extends Service {
         if (recorder != null) recorder.stop();   // in pausa il GPS è spento
         releaseWakeLock();
         updateNotification();
+        GpxWidget.updateAll(this);
         if (fromNotification) TrackerPlugin.notifyEvent("paused", "notification");
     }
 
@@ -98,6 +106,7 @@ public class TrackingService extends Service {
         if (recorder != null) recorder.start(options);
         acquireWakeLock();
         updateNotification();
+        GpxWidget.updateAll(this);
         if (fromNotification) TrackerPlugin.notifyEvent("resumed", "notification");
     }
 

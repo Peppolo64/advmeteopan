@@ -929,7 +929,7 @@
         let map = null;
         let mapMarker = null;
         document.getElementById('appVersion').textContent = window.SKY_VERSION
-            ? `SkyGuardian v${window.SKY_VERSION}${window.SKY_BUILD ? ' (build ' + window.SKY_BUILD + ')' : ''}` : '';
+            ? `SkyGuardian v${window.SKY_VERSION}${window.SKY_BUILD ? '.' + window.SKY_BUILD : ''}` : '';
 
         // ==========================================
         // GESTIONE MAPPA INTERATTIVA (Leaflet)

@@ -14,7 +14,9 @@ import java.util.Locale;
  * Ogni punto: [t (ms), lat, lon, hAcc, speed (m/s), speedAcc, mslAlt, ellAlt, vAcc, pressure (hPa),
  *              satelliti usati, satelliti su L5, direzione (°)]; i valori assenti sono NaN.
  * I punti sono anche scritti su file man mano: se il sistema chiude l'app durante un percorso,
- * alla riapertura il percorso si recupera (recover()).
+ * alla riapertura il percorso si recupera (recover()). Un percorso fermato fuori dall'app (widget,
+ * notifica) termina con «F»: resta da salvare nell'archivio finché la pagina non lo conferma («E»).
+ * Se ne inizia un altro prima, il precedente è conservato in track-pending-<inizio>.csv.
  */
 final class TrackStore {
     static final int FIELDS = 13;
@@ -38,7 +40,22 @@ final class TrackStore {
 
     static synchronized void init(File dir) { if (file == null) file = new File(dir, "track-current.csv"); }
 
+    /** Ultima riga del file del percorso ("" se assente) */
+    private static String lastLine(File f) {
+        String last = "";
+        try (BufferedReader r = new BufferedReader(new FileReader(f))) {
+            String s;
+            while ((s = r.readLine()) != null) if (!s.isEmpty()) last = s;
+        } catch (Exception ignored) { }
+        return last;
+    }
+
     static synchronized void begin(boolean inBackground, String settings) {
+        // percorso precedente non ancora salvato nell'archivio dell'app: si conserva a parte
+        if (file != null && file.exists() && !lastLine(file).startsWith("E,")) {
+            File keep = new File(file.getParentFile(), "track-pending-" + System.currentTimeMillis() + ".csv");
+            if (!file.renameTo(keep)) { /* si sovrascrive: meglio che bloccare l'avvio */ }
+        }
         points.clear();
         pauses.clear();
         beats.clear();
@@ -49,11 +66,17 @@ final class TrackStore {
         write("S," + startedAt + "," + (background ? 1 : 0) + "," + settingsJson.replace('\n', ' '), false);
     }
 
+    /** Fine del percorso: «F» = concluso, da salvare nell'archivio (lo conferma la pagina con archived()) */
     static synchronized void end() {
         if (!active) return;
         if (paused) closePause(System.currentTimeMillis());
         active = false; paused = false;
-        write("E," + System.currentTimeMillis(), true);
+        write("F," + System.currentTimeMillis(), true);
+    }
+
+    /** La pagina ha salvato il percorso concluso nell'archivio */
+    static synchronized void archived() {
+        if (!active && file != null && file.exists() && !lastLine(file).startsWith("E,")) write("E," + System.currentTimeMillis(), true);
     }
 
     static synchronized void pause(long t) {
@@ -126,20 +149,47 @@ final class TrackStore {
         try (FileWriter w = new FileWriter(file, append)) { w.write(line); w.write('\n'); } catch (Exception ignored) { }
     }
 
-    /** Percorso rimasto a metà (app chiusa dal sistema): righe del file, oppure null. */
-    static synchronized List<String> recover() {
-        if (active || file == null || !file.exists()) return null;
+    /** Percorsi conservati a parte, dal più vecchio */
+    private static File[] pending() {
+        if (file == null) return new File[0];
+        File[] f = file.getParentFile().listFiles((d, n) -> n.startsWith("track-pending-") && n.endsWith(".csv"));
+        if (f == null) return new File[0];
+        java.util.Arrays.sort(f, (a, b) -> a.getName().compareTo(b.getName()));
+        return f;
+    }
+
+    private static List<String> read(File f) {
         List<String> lines = new ArrayList<>();
-        try (BufferedReader r = new BufferedReader(new FileReader(file))) {
+        try (BufferedReader r = new BufferedReader(new FileReader(f))) {
             String s;
             while ((s = r.readLine()) != null) lines.add(s);
         } catch (Exception e) { return null; }
         if (lines.isEmpty() || !lines.get(0).startsWith("S,")) return null;
-        if (lines.get(lines.size() - 1).startsWith("E,")) return null;   // percorso concluso normalmente
+        if (lines.get(lines.size() - 1).startsWith("E,")) return null;   // già nell'archivio
         return lines;
     }
 
+    /**
+     * Percorso da salvare nell'archivio: interrotto dal sistema (senza «F»/«E») o concluso fuori dall'app («F»).
+     * Righe del file, oppure null. Prima i percorsi conservati a parte, poi quello corrente (se non in corso).
+     */
+    static synchronized List<String> recover() {
+        if (file == null) return null;
+        for (File f : pending()) {
+            List<String> l = read(f);
+            if (l != null) return l;
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
+        }
+        if (active || !file.exists()) return null;
+        return read(file);
+    }
+
+    /** Il percorso restituito da recover() è stato salvato (o scartato) dalla pagina */
     static synchronized void discardRecovered() {
+        File[] p = pending();
+        if (p.length > 0) { //noinspection ResultOfMethodCallIgnored
+            p[0].delete(); return; }
         if (!active && file != null && file.exists()) write("E," + System.currentTimeMillis(), true);
     }
 }

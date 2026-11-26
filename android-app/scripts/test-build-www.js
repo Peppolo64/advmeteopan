@@ -219,8 +219,8 @@ assert(
   'il workflow APK deve compilare anche il modulo Wear OS'
 );
 assert(/^\s*push:\s*$/m.test(apkWorkflow), 'il workflow deve generare gli APK a ogni push, non solo su main');
-assert(apkWorkflow.includes('name: SkyGuardian-v${{ env.SKY_VERSION }}-build${{ github.run_number }}'), 'l’APK telefono deve essere pubblicato come artefatto separato, con versione e build');
-assert(apkWorkflow.includes('name: SkyGuardian-Wear-v${{ env.SKY_VERSION }}-build${{ github.run_number }}'), 'l’APK Wear OS deve essere pubblicato come artefatto separato, con versione e build');
+assert(apkWorkflow.includes('name: SkyGuardian-v${{ env.SKY_VERSION }}.${{ github.run_number }}'), 'l’APK telefono deve essere pubblicato come artefatto separato, con versione e build');
+assert(apkWorkflow.includes('name: SkyGuardian-Wear-v${{ env.SKY_VERSION }}.${{ github.run_number }}'), 'l’APK Wear OS deve essere pubblicato come artefatto separato, con versione e build');
 assert(apkWorkflow.includes('android/app/build/outputs/apk/debug/*.apk'), 'il workflow deve caricare l’APK telefono');
 assert(apkWorkflow.includes('android/wear/build/outputs/apk/debug/*.apk'), 'il workflow deve caricare l’APK watch');
 const signing = fs.readFileSync(path.join(root, 'android', 'signing.gradle'), 'utf8');
