@@ -1,7 +1,8 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace "it.skyguardian.wear"
+    // stesso namespace del telefono: il codice Java condiviso usa it.skyguardian.app.R (l'applicationId resta it.skyguardian.wear)
+    namespace "it.skyguardian.app"
     compileSdk rootProject.ext.compileSdkVersion
 
     defaultConfig {
