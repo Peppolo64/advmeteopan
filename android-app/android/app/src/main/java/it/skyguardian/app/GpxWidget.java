@@ -121,7 +121,7 @@ public class GpxWidget extends BaseWidget {
 
     private static RemoteViews stat(Context ctx, String label, String value, float sp) {
         RemoteViews c = WidgetKit.col(ctx);
-        WidgetKit.addTo(c, WidgetKit.lineC(ctx, label, sp - 2.5f, WidgetKit.MUTED));
+        WidgetKit.addTo(c, WidgetKit.lineC(ctx, label, sp * 0.72f, WidgetKit.MUTED));
         WidgetKit.addTo(c, WidgetKit.lineC(ctx, WidgetKit.txt().b(value, WidgetKit.WHITE).get(), sp, WidgetKit.WHITE));
         return c;
     }
@@ -192,8 +192,10 @@ public class GpxWidget extends BaseWidget {
             return rv;
         }
 
-        float sp = s.rows >= 3 ? 13 : 12;
-        WidgetKit.add(rv, WidgetKit.line(ctx, WidgetKit.txt().c(state, paused ? WidgetKit.AMBER : WidgetKit.RED).add(" · ").add(profileName(settings)).small(" · " + st.accepted + "/" + st.total + " punti", WidgetKit.MUTED).get(), 10, WidgetKit.SOFT));
+        float W = WidgetKit.innerW(s), H = WidgetKit.innerH(s);
+        // valori delle statistiche grandi quanto lo spazio permette (con la mappa, metà altezza resta a lei)
+        float sp = WidgetKit.fit((s.rows >= 3 ? H * 0.42f : H) - 34, 6.2f, W / 4, 9, 10, 20);
+        WidgetKit.add(rv, WidgetKit.line(ctx, WidgetKit.txt().c(state, paused ? WidgetKit.AMBER : WidgetKit.RED).add(" · ").add(profileName(settings)).small(" · " + st.accepted + "/" + st.total + " punti", WidgetKit.MUTED).get(), sp * 0.8f, WidgetKit.SOFT));
         RemoteViews r1 = WidgetKit.row(ctx), r2 = WidgetKit.row(ctx);
         WidgetKit.addTo(r1, stat(ctx, "Distanza", km(st.distance), sp));
         WidgetKit.addTo(r1, stat(ctx, "Durata", WidgetKit.dur(st.elapsed), sp));
@@ -215,9 +217,10 @@ public class GpxWidget extends BaseWidget {
             WidgetKit.add(rv, WidgetKit.imageFill(ctx, WidgetMap.render(ctx, st.latLon, st.segmentStarts, wPx, hPx, dens)));
             WidgetKit.add(rv, WidgetKit.gap(ctx));
         } else WidgetKit.add(rv, WidgetKit.spacer(ctx));
-        WidgetKit.add(rv, WidgetKit.line(ctx, WidgetKit.txt().add("🛰️ " + gpsTxt + "  ").add(power(ctx)).get(), 8, WidgetKit.SOFT));
+        CharSequence pw = WidgetKit.txt().add("🛰️ " + gpsTxt + "  ").add(power(ctx)).get();
+        WidgetKit.add(rv, WidgetKit.line(ctx, pw, Math.max(7.5f, Math.min(sp * 0.7f, W / (WidgetKit.chars(pw) * 0.40f))), WidgetKit.SOFT));
         WidgetKit.add(rv, buttons);
-        WidgetKit.add(rv, WidgetKit.line(ctx, "agg. " + WidgetKit.fmt("HH:mm:ss", now, null) + " · ogni 10 s a schermo acceso", 7, WidgetKit.DIM));
+        WidgetKit.add(rv, WidgetKit.line(ctx, "agg. " + WidgetKit.fmt("HH:mm:ss", now, null) + " · ogni 10 s a schermo acceso", Math.max(7, sp * 0.55f), WidgetKit.DIM));
         return rv;
     }
 }

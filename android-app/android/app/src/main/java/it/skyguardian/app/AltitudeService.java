@@ -45,8 +45,15 @@ public class AltitudeService extends Service implements SensorEventListener {
     private static final int NOTIFICATION_ID = 4108;
 
     /** Stato della misura in corso, letto dal widget */
-    static final class Live { int widgetId; long t0; int durationS; int fixes; double lastAcc = Double.NaN; double pressure = Double.NaN; }
+    static final class Live { volatile boolean computing; int widgetId; long t0; int durationS; int fixes; double lastAcc = Double.NaN; double pressure = Double.NaN; }
     static volatile Live live;
+    private static volatile AltitudeService current;
+
+    /** ⏹ dal widget: la misura finisce subito (stesso processo: il servizio è in esecuzione) */
+    static void requestStop() {
+        AltitudeService s = current;
+        if (s != null) s.handler.post(s::finish);
+    }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -74,6 +81,7 @@ public class AltitudeService extends Service implements SensorEventListener {
         l.durationS = Math.max(5, Math.min(120, intent.getIntExtra(EXTRA_DURATION, 10)));
         l.t0 = System.currentTimeMillis();
         live = l;
+        current = this;
         WidgetNet.BuildConfigInfo.init(this);
 
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -116,8 +124,11 @@ public class AltitudeService extends Service implements SensorEventListener {
     @Override public void onAccuracyChanged(Sensor s, int a) { }
 
     private void finish() {
-        if (finishing) return;
+        if (finishing || live == null) return;
         finishing = true;
+        handler.removeCallbacks(tick);
+        live.computing = true;
+        AltitudeWidget.drawOne(this, live.widgetId);
         if (recorder != null) recorder.shutdown();
         if (sensors != null) sensors.unregisterListener(this);
         final Live l = live;
@@ -138,6 +149,7 @@ public class AltitudeService extends Service implements SensorEventListener {
 
     @Override
     public void onDestroy() {
+        current = null;
         handler.removeCallbacks(tick);
         if (recorder != null) recorder.shutdown();
         if (sensors != null) sensors.unregisterListener(this);

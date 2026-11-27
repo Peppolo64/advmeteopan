@@ -21,6 +21,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public class WeatherWidget extends BaseWidget {
     private static final Map<Integer, String> lastError = new ConcurrentHashMap<>();
     private static final Map<Integer, Integer> pageCount = new ConcurrentHashMap<>();
+    private float k = 1;
+    private float z(float v) { return v * k; }
 
     @Override String panel() { return "sectionOpenMeteo"; }
     @Override int defaultW() { return 360; }
@@ -134,18 +136,22 @@ public class WeatherWidget extends BaseWidget {
         String windTxt = "💨 " + (Double.isNaN(wind) ? "--" : Math.round(wind)) + " km/h" + (Double.isNaN(gust) ? "" : " (raff. " + Math.round(gust) + ")") + (Double.isNaN(wdir) ? "" : " da " + dir(wdir));
         String uvTxt = "🔆 UV " + WidgetKit.f(uvi, 0) + " " + (Double.isNaN(uvi) ? "" : uv(uvi));
 
+        // testo proporzionato allo spazio: dimensioni pensate per un'area di riferimento, scalate (0,85–1,7)
+        float W = WidgetKit.innerW(s), H = WidgetKit.innerH(s);
+        float refW = s.cols == 1 ? 58 : s.rows >= 2 ? 280 : s.cols >= 4 ? 330 : 150, refH = s.cols == 1 ? (s.rows >= 2 ? 120 : 70) : s.rows >= 3 ? 190 : s.rows >= 2 ? 140 : 66;
+        k = Math.max(0.85f, Math.min(1.7f, Math.min(H / refH, W / refW)));
         if (s.cols == 1) {   // ---------- 1x1
             rv.setInt(R.id.w_content, "setGravity", Gravity.CENTER_HORIZONTAL);
-            WidgetKit.add(rv, WidgetKit.lineC(ctx, w[0], s.rows >= 2 ? 34 : 24, WidgetKit.WHITE));
-            WidgetKit.add(rv, WidgetKit.blockC(ctx, w[1], 8.5f, WidgetKit.SOFT, 2));
-            WidgetKit.add(rv, WidgetKit.lineC(ctx, temps, 13, WidgetKit.WHITE));
-            WidgetKit.add(rv, WidgetKit.lineC(ctx, "perc. " + t(aMax) + "/" + t(aMin), 8, WidgetKit.MUTED));
+            WidgetKit.add(rv, WidgetKit.lineC(ctx, w[0], z(s.rows >= 2 ? 34 : 24), WidgetKit.WHITE));
+            WidgetKit.add(rv, WidgetKit.blockC(ctx, w[1], z(8.5f), WidgetKit.SOFT, 2));
+            WidgetKit.add(rv, WidgetKit.lineC(ctx, temps, z(13), WidgetKit.WHITE));
+            WidgetKit.add(rv, WidgetKit.lineC(ctx, "perc. " + t(aMax) + "/" + t(aMin), z(8), WidgetKit.MUTED));
             if (s.rows >= 2) {
-                WidgetKit.add(rv, WidgetKit.lineC(ctx, rainTxt, 8.5f, WidgetKit.BLUE));
-                WidgetKit.add(rv, WidgetKit.lineC(ctx, "💨 " + (Double.isNaN(wind) ? "--" : Math.round(wind)) + " km/h", 8.5f, WidgetKit.SOFT));
+                WidgetKit.add(rv, WidgetKit.lineC(ctx, rainTxt, z(8.5f), WidgetKit.BLUE));
+                WidgetKit.add(rv, WidgetKit.lineC(ctx, "💨 " + (Double.isNaN(wind) ? "--" : Math.round(wind)) + " km/h", z(8.5f), WidgetKit.SOFT));
             }
             WidgetKit.add(rv, WidgetKit.spacer(ctx));
-            WidgetKit.add(rv, WidgetKit.lineC(ctx, WidgetKit.stamp(p.updatedAt()) + (err != null ? " ⚠️" : ""), 7, WidgetKit.DIM));
+            WidgetKit.add(rv, WidgetKit.lineC(ctx, WidgetKit.stamp(p.updatedAt()) + (err != null ? " ⚠️" : ""), z(7), WidgetKit.DIM));
             return rv;
         }
 
@@ -154,26 +160,26 @@ public class WeatherWidget extends BaseWidget {
         // ---------- riepilogo del giorno
         RemoteViews sum = WidgetKit.row(ctx);
         RemoteViews c1 = WidgetKit.col(ctx);
-        WidgetKit.addTo(c1, WidgetKit.lineC(ctx, w[0], tall ? 30 : 24, WidgetKit.WHITE));
-        WidgetKit.addTo(c1, WidgetKit.blockC(ctx, w[1], tall ? 10 : 8.5f, WidgetKit.SOFT, 2));
+        WidgetKit.addTo(c1, WidgetKit.lineC(ctx, w[0], z(tall ? 30 : 24), WidgetKit.WHITE));
+        WidgetKit.addTo(c1, WidgetKit.blockC(ctx, w[1], z(tall ? 10 : 8.5f), WidgetKit.SOFT, 2));
         WidgetKit.addTo(sum, c1);
         RemoteViews c2 = WidgetKit.col(ctx);
         c2.setInt(R.id.w_box, "setGravity", Gravity.START);
         float sp = tall ? 10 : 8.5f;
-        WidgetKit.addTo(c2, WidgetKit.line(ctx, temps, tall ? 16 : 13, WidgetKit.WHITE));
-        WidgetKit.addTo(c2, WidgetKit.line(ctx, feels, sp, WidgetKit.MUTED));
+        WidgetKit.addTo(c2, WidgetKit.line(ctx, temps, z(tall ? 16 : 13), WidgetKit.WHITE));
+        WidgetKit.addTo(c2, WidgetKit.line(ctx, feels, z(sp), WidgetKit.MUTED));
         boolean details = !(s.cols >= 4 && !tall);   // 4x1: lo spazio va alla previsione oraria
-        WidgetKit.addTo(c2, WidgetKit.line(ctx, rainTxt, sp, WidgetKit.BLUE));
+        WidgetKit.addTo(c2, WidgetKit.line(ctx, rainTxt, z(sp), WidgetKit.BLUE));
         if (details) {
-            WidgetKit.addTo(c2, WidgetKit.line(ctx, windTxt, sp, WidgetKit.SOFT));
-            WidgetKit.addTo(c2, WidgetKit.line(ctx, uvTxt, sp, WidgetKit.YELLOW));
+            WidgetKit.addTo(c2, WidgetKit.line(ctx, windTxt, z(sp), WidgetKit.SOFT));
+            WidgetKit.addTo(c2, WidgetKit.line(ctx, uvTxt, z(sp), WidgetKit.YELLOW));
         }
         WidgetKit.addTo(sum, c2);
 
         if (!hourly) {   // 2x1, 3x1
             WidgetKit.add(rv, sum);
             WidgetKit.add(rv, WidgetKit.spacer(ctx));
-            WidgetKit.add(rv, WidgetKit.line(ctx, stamp, 7, WidgetKit.DIM));
+            WidgetKit.add(rv, WidgetKit.line(ctx, stamp, z(7), WidgetKit.DIM));
             return rv;
         }
 
@@ -182,8 +188,8 @@ public class WeatherWidget extends BaseWidget {
         int h0 = 0;
         if (ht != null) { for (int i = 0; i < ht.length(); i++) if (ht.optLong(i) <= now) h0 = i; }
         int avail = ht == null ? 0 : Math.min(48, ht.length() - h0);
-        int stripDp = tall ? s.wDp - 20 : s.wDp / 2 - 10;
-        int cellDp = tall ? (s.rows >= 3 ? 50 : 44) : 36;
+        int stripDp = tall ? s.wDp - 26 : s.wDp / 2 - 13;
+        int cellDp = Math.round((tall ? (s.rows >= 3 ? 50 : 44) : 36) * k);
         int n = Math.max(2, Math.min(8, (stripDp - 56) / cellDp));
         int pages = Math.max(1, (avail + n - 1) / n);
         int page = Math.min(p.page(), pages - 1);
@@ -197,34 +203,34 @@ public class WeatherWidget extends BaseWidget {
             long ts = ht.optLong(i) * 1000;
             String[] hw = wmo((int) d(hr.optJSONArray("weathercode"), i));
             boolean midnight = WidgetKit.fmt("HH", ts, tz).equals("00");
-            WidgetKit.addTo(cell, WidgetKit.lineC(ctx, midnight ? WidgetKit.fmt("EEE", ts, tz) : WidgetKit.fmt("HH:mm", ts, tz), tall ? 9 : 8, midnight ? WidgetKit.AMBER : WidgetKit.MUTED));
-            WidgetKit.addTo(cell, WidgetKit.lineC(ctx, hw[0], tall ? 17 : 13, WidgetKit.WHITE));
-            if (s.rows >= 3) WidgetKit.addTo(cell, WidgetKit.blockC(ctx, hw[1], 7.5f, WidgetKit.SOFT, 2));
-            WidgetKit.addTo(cell, WidgetKit.lineC(ctx, WidgetKit.txt().b(t(d(hr.optJSONArray("temperature_2m"), i)), WidgetKit.WHITE).get(), tall ? 11 : 9.5f, WidgetKit.WHITE));
+            WidgetKit.addTo(cell, WidgetKit.lineC(ctx, midnight ? WidgetKit.fmt("EEE", ts, tz) : WidgetKit.fmt("HH:mm", ts, tz), z(tall ? 9 : 8), midnight ? WidgetKit.AMBER : WidgetKit.MUTED));
+            WidgetKit.addTo(cell, WidgetKit.lineC(ctx, hw[0], z(tall ? 17 : 13), WidgetKit.WHITE));
+            if (s.rows >= 3) WidgetKit.addTo(cell, WidgetKit.blockC(ctx, hw[1], z(7.5f), WidgetKit.SOFT, 2));
+            WidgetKit.addTo(cell, WidgetKit.lineC(ctx, WidgetKit.txt().b(t(d(hr.optJSONArray("temperature_2m"), i)), WidgetKit.WHITE).get(), z(tall ? 11 : 9.5f), WidgetKit.WHITE));
             if (tall) {
-                if (s.rows >= 3) WidgetKit.addTo(cell, WidgetKit.lineC(ctx, "perc " + t(d(hr.optJSONArray("apparent_temperature"), i)), 7.5f, WidgetKit.MUTED));
-                WidgetKit.addTo(cell, WidgetKit.lineC(ctx, "💧" + WidgetKit.f(d(hr.optJSONArray("precipitation"), i), 1), 7.5f, WidgetKit.BLUE));
+                if (s.rows >= 3) WidgetKit.addTo(cell, WidgetKit.lineC(ctx, "perc " + t(d(hr.optJSONArray("apparent_temperature"), i)), z(7.5f), WidgetKit.MUTED));
+                WidgetKit.addTo(cell, WidgetKit.lineC(ctx, "💧" + WidgetKit.f(d(hr.optJSONArray("precipitation"), i), 1), z(7.5f), WidgetKit.BLUE));
                 double ws = d(hr.optJSONArray("windspeed_10m"), i), wd = d(hr.optJSONArray("winddirection_10m"), i);
-                WidgetKit.addTo(cell, WidgetKit.lineC(ctx, "💨" + (Double.isNaN(ws) ? "--" : Math.round(ws)) + (s.rows >= 3 && !Double.isNaN(wd) ? " " + dir(wd) : ""), 7.5f, WidgetKit.SOFT));
-                if (s.rows >= 3) WidgetKit.addTo(cell, WidgetKit.lineC(ctx, "💦" + WidgetKit.f(d(hr.optJSONArray("relative_humidity_2m"), i), 0) + "%", 7.5f, WidgetKit.MUTED));
+                WidgetKit.addTo(cell, WidgetKit.lineC(ctx, "💨" + (Double.isNaN(ws) ? "--" : Math.round(ws)) + (s.rows >= 3 && !Double.isNaN(wd) ? " " + dir(wd) : ""), z(7.5f), WidgetKit.SOFT));
+                if (s.rows >= 3) WidgetKit.addTo(cell, WidgetKit.lineC(ctx, "💦" + WidgetKit.f(d(hr.optJSONArray("relative_humidity_2m"), i), 0) + "%", z(7.5f), WidgetKit.MUTED));
             }
             WidgetKit.addTo(strip, cell);
         }
         WidgetKit.addTo(strip, arrow(ctx, "▶", page < pages - 1, WidgetKit.broadcast(ctx, WeatherWidget.class, WidgetKit.ACTION_PAGE, id, 2, 1)));
 
         if (tall) {
-            WidgetKit.add(rv, WidgetKit.line(ctx, WidgetKit.txt().b("Oggi, " + day, WidgetKit.WHITE).get(), 9.5f, WidgetKit.WHITE));
+            WidgetKit.add(rv, WidgetKit.line(ctx, WidgetKit.txt().b("Oggi, " + day, WidgetKit.WHITE).get(), z(9.5f), WidgetKit.WHITE));
             WidgetKit.add(rv, sum);
             WidgetKit.add(rv, WidgetKit.spacer(ctx));
-            WidgetKit.add(rv, WidgetKit.line(ctx, "Prossime 48 ore · pagina " + (page + 1) + "/" + pages, 8, WidgetKit.MUTED));
+            WidgetKit.add(rv, WidgetKit.line(ctx, "Prossime 48 ore · pagina " + (page + 1) + "/" + pages, z(8), WidgetKit.MUTED));
             WidgetKit.add(rv, strip);
             WidgetKit.add(rv, WidgetKit.spacer(ctx));
-            WidgetKit.add(rv, WidgetKit.line(ctx, stamp, 7, WidgetKit.DIM));
+            WidgetKit.add(rv, WidgetKit.line(ctx, stamp, z(7), WidgetKit.DIM));
         } else {   // 4x1: riepilogo a sinistra, ore a destra
             RemoteViews both = WidgetKit.rowFill(ctx);
             RemoteViews left = WidgetKit.colFill(ctx);
             WidgetKit.addTo(left, sum);
-            WidgetKit.addTo(left, WidgetKit.line(ctx, stamp, 7, WidgetKit.DIM));
+            WidgetKit.addTo(left, WidgetKit.line(ctx, stamp, z(7), WidgetKit.DIM));
             WidgetKit.addTo(both, left);
             RemoteViews right = WidgetKit.colFill(ctx);
             WidgetKit.addTo(right, strip);

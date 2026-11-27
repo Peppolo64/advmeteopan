@@ -47,6 +47,34 @@ final class WidgetKit {
         }
     }
 
+    /** Spazio utile dentro i margini del contenitore (dp) */
+    static float innerW(Size s) { return s.wDp - 26; }
+    static float innerH(Size s) { return s.hDp - 20; }
+
+    /**
+     * Dimensione del testo (dp) che fa stare «lines» righe nell'altezza h e «chars» caratteri nella larghezza w,
+     * senza andare a capo. Emoji contate come 2 caratteri. Limitata tra min e max.
+     */
+    static float fit(float h, float lines, float w, float chars, float min, float max) {
+        float byH = lines > 0 ? h / (lines * 1.22f) : max;
+        float byW = chars > 0 ? w / (chars * 0.40f) : max;   // misurato sullo schermo (S24): 0,35–0,39 em per carattere
+        return Math.max(min, Math.min(max, Math.min(byH, byW)));
+    }
+
+    /** Lunghezza «visiva» di un testo: le emoji e i simboli valgono circa due caratteri */
+    static int chars(CharSequence s) {
+        int n = 0;
+        String t = s.toString();
+        for (int i = 0; i < t.length(); ) {
+            int cp = t.codePointAt(i);
+            n += cp > 0x2000 && cp != 0x2032 && cp != 0x2013 && cp != 0x2192 && cp != 0x2191 && cp != 0x2193 ? 2 : 1;
+            if (cp == 0xFE0F) n -= 2;   // selettore di variante: non occupa spazio
+            i += Character.charCount(cp);
+        }
+        return n;
+    }
+    static int maxChars(CharSequence... l) { int m = 0; for (CharSequence x : l) if (x != null) m = Math.max(m, chars(x)); return m; }
+
     static Size size(AppWidgetManager m, int id, int defW, int defH) {
         Bundle o = m.getAppWidgetOptions(id);
         int w = o != null ? o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) : 0;    // verticale: larghezza minima,
@@ -74,7 +102,7 @@ final class WidgetKit {
     private static RemoteViews text(Context ctx, int layout, CharSequence s, float sp, int color, int gravity, int maxLines) {
         RemoteViews t = new RemoteViews(ctx.getPackageName(), layout);
         t.setTextViewText(R.id.w_t, s);
-        t.setTextViewTextSize(R.id.w_t, TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextViewTextSize(R.id.w_t, TypedValue.COMPLEX_UNIT_DIP, sp);   // in dp: lo spazio è calcolato in dp
         t.setTextColor(R.id.w_t, color);
         t.setInt(R.id.w_t, "setGravity", gravity);
         t.setInt(R.id.w_t, "setMaxLines", maxLines);
@@ -92,7 +120,7 @@ final class WidgetKit {
         RemoteViews t = new RemoteViews(ctx.getPackageName(), R.layout.w_text_big);
         t.setTextViewText(R.id.w_t, s);
         t.setTextColor(R.id.w_t, color);
-        if (Build.VERSION.SDK_INT < 26) t.setTextViewTextSize(R.id.w_t, TypedValue.COMPLEX_UNIT_SP, sp);
+        if (Build.VERSION.SDK_INT < 26) t.setTextViewTextSize(R.id.w_t, TypedValue.COMPLEX_UNIT_DIP, sp);
         return t;
     }
 
