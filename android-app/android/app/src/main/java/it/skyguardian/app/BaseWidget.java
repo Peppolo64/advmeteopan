@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.widget.RemoteViews;
 
@@ -34,12 +35,33 @@ abstract class BaseWidget extends AppWidgetProvider {
     void onPage(Context ctx, int id, WidgetPrefs p, int delta) { }
     void onDuration(Context ctx, int id, WidgetPrefs p, int seconds) { }
 
+    /**
+     * Layout responsivi (Android 12+): un layout per ogni dimensione comunicata dal launcher, e il sistema
+     * sceglie quello giusto (verticale/orizzontale, ridimensionamenti) senza avviare l'app. Funziona con
+     * qualsiasi launcher (Samsung, Pixel, Xiaomi, GrapheneOS…). Il GPX no: la mappa è pesante e si aggiorna spesso.
+     */
+    boolean responsive() { return true; }
+
+    /** Dimensione per cui si sta disegnando (per i metodi chiamati da render) */
+    WidgetKit.Size current;
+
     final void draw(Context ctx, int id) {
         AppWidgetManager m = AppWidgetManager.getInstance(ctx);
         WidgetPrefs p = new WidgetPrefs(ctx, id);
         RemoteViews rv;
         try {
-            rv = p.configured() || !scheduled() ? render(ctx, id, p, WidgetKit.size(m, id, defaultW(), defaultH())) : notConfigured(ctx, id);
+            if (!p.configured() && scheduled()) rv = notConfigured(ctx, id);
+            else {
+                java.util.List<WidgetKit.Size> sizes = WidgetKit.sizes(m, id, defaultW(), defaultH());
+                if (Build.VERSION.SDK_INT >= 31 && responsive() && sizes.size() > 1) {
+                    java.util.Map<android.util.SizeF, RemoteViews> map = new java.util.LinkedHashMap<>();
+                    for (WidgetKit.Size s : sizes) { current = s; map.put(new android.util.SizeF(s.wDp, s.hDp), render(ctx, id, p, s)); }
+                    rv = new RemoteViews(map);
+                } else {
+                    current = sizes.get(0);
+                    rv = render(ctx, id, p, current);
+                }
+            }
         } catch (Exception e) {
             rv = WidgetKit.root(ctx, 85, WidgetKit.broadcast(ctx, getClass(), WidgetKit.ACTION_REFRESH, id, 0, 0), null);
             WidgetKit.add(rv, WidgetKit.blockC(ctx, "⚠️ " + e.getClass().getSimpleName() + ": tocca per riprovare", 11, WidgetKit.RED, 3));
@@ -47,15 +69,16 @@ abstract class BaseWidget extends AppWidgetProvider {
         m.updateAppWidget(id, rv);
     }
 
+    /** Alcuni launcher (es. Xiaomi) non aprono la configurazione alla creazione: il tocco la apre */
     private RemoteViews notConfigured(Context ctx, int id) {
-        RemoteViews rv = WidgetKit.root(ctx, 85, null, null);
-        WidgetKit.add(rv, WidgetKit.blockC(ctx, "Tieni premuto il widget → Impostazioni per scegliere la località", 11, WidgetKit.MUTED, 4));
+        RemoteViews rv = WidgetKit.root(ctx, 85, WidgetKit.configure(ctx, id), null);
+        WidgetKit.add(rv, WidgetKit.blockC(ctx, "⚙️ Tocca per scegliere la località e l'aggiornamento", 11, WidgetKit.MUTED, 4));
         return rv;
     }
 
     /** Contenitore con tocco = aggiorna e ↗ = apri il pannello */
     RemoteViews root(Context ctx, int id, WidgetPrefs p) {
-        return WidgetKit.root(ctx, p.alpha(), WidgetKit.broadcast(ctx, getClass(), WidgetKit.ACTION_REFRESH, id, 0, 0), WidgetKit.openApp(ctx, panel(), id));
+        return WidgetKit.withSettings(ctx, id, WidgetKit.root(ctx, p.alpha(), WidgetKit.broadcast(ctx, getClass(), WidgetKit.ACTION_REFRESH, id, 0, 0), WidgetKit.openApp(ctx, panel(), id)));
     }
 
     static void drawAll(Context ctx, Class<? extends BaseWidget> cls) {

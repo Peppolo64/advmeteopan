@@ -57,8 +57,16 @@ final class WidgetKit {
      */
     static float fit(float h, float lines, float w, float chars, float min, float max) {
         float byH = lines > 0 ? h / (lines * 1.22f) : max;
-        float byW = chars > 0 ? w / (chars * 0.40f) : max;   // misurato sullo schermo (S24): 0,35–0,39 em per carattere
+        float byW = chars > 0 ? w / (chars * CHAR_EM) : max;   // misurato sullo schermo (S24): 0,35–0,39 em per carattere
         return Math.max(min, Math.min(max, Math.min(byH, byW)));
+    }
+
+    /** Larghezza media di un carattere (em): misurata su Samsung (0,35–0,39); più ampia per i font più larghi */
+    static final float CHAR_EM = charEm();
+    private static float charEm() {
+        String m = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.toLowerCase(java.util.Locale.ROOT);
+        if (m.contains("xiaomi") || m.contains("redmi") || m.contains("poco") || m.contains("oppo") || m.contains("realme") || m.contains("oneplus") || m.contains("vivo") || m.contains("huawei") || m.contains("honor")) return 0.44f;
+        return 0.41f;
     }
 
     /** Lunghezza «visiva» di un testo: le emoji e i simboli valgono circa due caratteri */
@@ -74,6 +82,38 @@ final class WidgetKit {
         return n;
     }
     static int maxChars(CharSequence... l) { int m = 0; for (CharSequence x : l) if (x != null) m = Math.max(m, chars(x)); return m; }
+
+    /**
+     * Dimensioni comunicate dal launcher: su Android 12+ l'elenco esatto (di solito verticale e orizzontale),
+     * altrimenti larghezza minima × altezza massima (verticale) e larghezza massima × altezza minima (orizzontale).
+     * Il primo elemento è quello verticale. Al massimo 4, senza doppioni.
+     */
+    static java.util.List<Size> sizes(AppWidgetManager m, int id, int defW, int defH) {
+        java.util.List<Size> out = new java.util.ArrayList<>();
+        Bundle o = m.getAppWidgetOptions(id);
+        if (o != null && Build.VERSION.SDK_INT >= 31) {
+            java.util.ArrayList<android.util.SizeF> l = o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
+            if (l != null) for (android.util.SizeF f : l) {
+                if (f.getWidth() <= 0 || f.getHeight() <= 0) continue;
+                add(out, new Size(Math.round(f.getWidth()), Math.round(f.getHeight())));
+            }
+        }
+        if (out.isEmpty() && o != null) {
+            int minW = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0), maxW = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
+            int minH = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0), maxH = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+            if (minW > 0 && maxH > 0) add(out, new Size(minW, maxH));
+            if (maxW > 0 && minH > 0) add(out, new Size(maxW, minH));
+        }
+        if (out.isEmpty()) out.add(new Size(defW, defH));
+        // prima la verticale (più stretta), come prima scelta quando il layout è uno solo
+        java.util.Collections.sort(out, (a, b) -> Integer.compare(a.wDp, b.wDp));
+        while (out.size() > 4) out.remove(out.size() - 1);
+        return out;
+    }
+    private static void add(java.util.List<Size> l, Size s) {
+        for (Size x : l) if (Math.abs(x.wDp - s.wDp) < 2 && Math.abs(x.hDp - s.hDp) < 2) return;
+        l.add(s);
+    }
 
     static Size size(AppWidgetManager m, int id, int defW, int defH) {
         Bundle o = m.getAppWidgetOptions(id);
@@ -93,6 +133,29 @@ final class WidgetKit {
         if (onOpen != null) rv.setOnClickPendingIntent(R.id.w_open, onOpen);
         else rv.setViewVisibility(R.id.w_open, android.view.View.GONE);
         return rv;
+    }
+
+    /**
+     * Icona ⚙ per riaprire le impostazioni del widget sui launcher che non offrono «Impostazioni widget»
+     * tenendo premuto (es. Xiaomi/HyperOS, Android < 12). Samsung e Pixel/GrapheneOS su Android 12+ lo offrono già.
+     */
+    static RemoteViews withSettings(Context ctx, int id, RemoteViews rv) {
+        if (needsSettingsIcon()) {
+            rv.setViewVisibility(R.id.w_cfg, android.view.View.VISIBLE);
+            rv.setOnClickPendingIntent(R.id.w_cfg, configure(ctx, id));
+        }
+        return rv;
+    }
+    static boolean needsSettingsIcon() {
+        String m = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.toLowerCase(java.util.Locale.ROOT);
+        return Build.VERSION.SDK_INT < 31 || !(m.contains("samsung") || m.contains("google"));
+    }
+    static PendingIntent configure(Context ctx, int id) {
+        Intent i = new Intent(ctx, WidgetConfigActivity.class).setAction(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            .setData(Uri.parse("skyguardian-config://" + id))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(ctx, 40000 + id, i, flags());
     }
 
     static void add(RemoteViews parent, int containerId, RemoteViews child) { parent.addView(containerId, child); }

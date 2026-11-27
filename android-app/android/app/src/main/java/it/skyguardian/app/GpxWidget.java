@@ -24,6 +24,7 @@ public class GpxWidget extends BaseWidget {
 
     @Override String panel() { return "sectionTracking"; }
     @Override boolean scheduled() { return false; }
+    @Override boolean responsive() { return false; }
     @Override int defaultW() { return 360; }
     @Override int defaultH() { return 200; }
 
@@ -128,7 +129,7 @@ public class GpxWidget extends BaseWidget {
 
     @Override
     RemoteViews render(Context ctx, int id, WidgetPrefs p, WidgetKit.Size s) {
-        RemoteViews rv = WidgetKit.root(ctx, p.alpha(), WidgetKit.broadcast(ctx, GpxWidget.class, WidgetKit.ACTION_REFRESH, id, 0, 0), WidgetKit.openApp(ctx, panel(), id));
+        RemoteViews rv = WidgetKit.withSettings(ctx, id, WidgetKit.root(ctx, p.alpha(), WidgetKit.broadcast(ctx, GpxWidget.class, WidgetKit.ACTION_REFRESH, id, 0, 0), WidgetKit.openApp(ctx, panel(), id)));
         TrackStore.init(ctx.getFilesDir());
         boolean active = TrackStore.isActive(), paused = TrackStore.isPaused(), bg = TrackStore.isBackground();
         String settings = active ? TrackStore.settings() : WidgetPrefs.lastTrackSettings(ctx);
@@ -218,7 +219,7 @@ public class GpxWidget extends BaseWidget {
             WidgetKit.add(rv, WidgetKit.gap(ctx));
         } else WidgetKit.add(rv, WidgetKit.spacer(ctx));
         CharSequence pw = WidgetKit.txt().add("🛰️ " + gpsTxt + "  ").add(power(ctx)).get();
-        WidgetKit.add(rv, WidgetKit.line(ctx, pw, Math.max(7.5f, Math.min(sp * 0.7f, W / (WidgetKit.chars(pw) * 0.40f))), WidgetKit.SOFT));
+        WidgetKit.add(rv, WidgetKit.line(ctx, pw, Math.max(7.5f, Math.min(sp * 0.7f, W / (WidgetKit.chars(pw) * WidgetKit.CHAR_EM))), WidgetKit.SOFT));
         WidgetKit.add(rv, buttons);
         WidgetKit.add(rv, WidgetKit.line(ctx, "agg. " + WidgetKit.fmt("HH:mm:ss", now, null) + " · ogni 10 s a schermo acceso", Math.max(7, sp * 0.55f), WidgetKit.DIM));
         return rv;

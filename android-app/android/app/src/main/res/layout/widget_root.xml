@@ -32,4 +32,18 @@
         android:padding="4dp"
         android:src="@drawable/ic_widget_open"
         android:contentDescription="Apri SkyGuardian" />
+
+    <!-- ⚙ impostazioni del widget: solo sui launcher senza «Impostazioni widget» (Xiaomi, Android < 12…) -->
+    <ImageView
+        android:id="@+id/w_cfg"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="22dp"
+        android:layout_marginRight="22dp"
+        android:alpha="0.8"
+        android:padding="4dp"
+        android:visibility="gone"
+        android:src="@drawable/ic_widget_settings"
+        android:contentDescription="Impostazioni del widget" />
 </FrameLayout>

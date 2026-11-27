@@ -159,6 +159,8 @@ public class WidgetConfigActivity extends Activity {
                 + "Il widget si aggiorna ogni 10 s solo durante la registrazione e a schermo acceso. A registrazione ferma l'app resta chiusa.", 12, MUTED, false));
         }
 
+        oemCard(root);
+
         LinearLayout a = card(root, "🎨 Aspetto");
         alphaLabel = text("", 14, TEXT, false);
         a.addView(alphaLabel);
@@ -181,6 +183,74 @@ public class WidgetConfigActivity extends Activity {
         lp.topMargin = dp(12);
         root.addView(save, lp);
         setContentView(sv);
+    }
+
+    // ---------- restrizioni dei produttori (Xiaomi, Huawei, Oppo, Vivo, OnePlus…)
+    private static String oem() {
+        String m = (Build.MANUFACTURER + " " + Build.BRAND).toLowerCase(Locale.ROOT);
+        if (m.contains("xiaomi") || m.contains("redmi") || m.contains("poco")) return "xiaomi";
+        if (m.contains("huawei") || m.contains("honor")) return "huawei";
+        if (m.contains("oppo") || m.contains("realme")) return "oppo";
+        if (m.contains("vivo") || m.contains("iqoo")) return "vivo";
+        if (m.contains("oneplus")) return "oneplus";
+        return "";
+    }
+
+    /**
+     * Su alcuni telefoni l'app, se non è aperta, non può essere avviata da una sveglia o dal riavvio («Avvio
+     * automatico») né aprire la finestra lampo dal widget (Xiaomi: «Mostra finestre pop-up in background»).
+     * Samsung, Pixel e GrapheneOS non hanno questi blocchi: la scheda non compare.
+     */
+    private void oemCard(LinearLayout root) {
+        String o = oem();
+        if (o.isEmpty()) return;
+        boolean gps = provider.endsWith("AltitudeWidget") || provider.endsWith("GpxWidget");
+        LinearLayout c = card(root, "📱 Impostazioni del telefono");
+        StringBuilder t = new StringBuilder();
+        if (!gps) t.append("Per l'aggiornamento giornaliero questo telefono richiede l'«Avvio automatico» di SkyGuardian: senza, la sveglia non avvia l'app se è chiusa (il tocco funziona comunque). ");
+        if (gps && o.equals("xiaomi")) t.append("Se il tocco sul widget non avvia la misura o la registrazione, consenti «Mostra finestre pop-up durante l'esecuzione in background» (Altre autorizzazioni). ");
+        if (gps) t.append("Per la registrazione lunga imposta anche la batteria di SkyGuardian su «Nessuna restrizione».");
+        c.addView(text(t.toString().trim(), 12, MUTED, false));
+        if (!gps) {
+            Button b = button("Apri «Avvio automatico»", Color.rgb(51, 65, 85));
+            b.setOnClickListener(v -> openAutostart(o));
+            c.addView(b);
+        }
+        if (gps && o.equals("xiaomi")) {
+            Button b = button("Apri le autorizzazioni di SkyGuardian", Color.rgb(51, 65, 85));
+            b.setOnClickListener(v -> {
+                if (!tryStart(new Intent("miui.intent.action.APP_PERM_EDITOR").putExtra("extra_pkgname", getPackageName()))) openAppDetails();
+            });
+            c.addView(b);
+        }
+    }
+
+    private void openAutostart(String o) {
+        String[][] targets = {
+            { "xiaomi", "com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity" },
+            { "huawei", "com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity" },
+            { "huawei", "com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity" },
+            { "oppo", "com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity" },
+            { "oppo", "com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity" },
+            { "oppo", "com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity" },
+            { "vivo", "com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity" },
+            { "vivo", "com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager" },
+            { "oneplus", "com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity" },
+        };
+        for (String[] x : targets) {
+            if (!x[0].equals(o)) continue;
+            if (tryStart(new Intent().setComponent(new android.content.ComponentName(x[1], x[2])))) return;
+        }
+        openAppDetails();
+        Toast.makeText(this, "Cerca «Avvio automatico» nelle impostazioni dell'app", Toast.LENGTH_LONG).show();
+    }
+
+    private boolean tryStart(Intent i) {
+        try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (Exception e) { return false; }
+    }
+
+    private void openAppDetails() {
+        tryStart(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName())));
     }
 
     private String title() {
@@ -261,7 +331,8 @@ public class WidgetConfigActivity extends Activity {
             if (last != null) located(last); else { status.setTextColor(Color.rgb(252, 165, 165)); status.setText("Posizione non disponibile: cerca la località per nome."); }
         };
         try {
-            String prov = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ? LocationManager.NETWORK_PROVIDER : LocationManager.GPS_PROVIDER;
+            String prov = lm.getAllProviders().contains(LocationManager.NETWORK_PROVIDER) && lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+                ? LocationManager.NETWORK_PROVIDER : LocationManager.GPS_PROVIDER;
             holder[0] = new LocationListener() {
                 @Override public void onLocationChanged(Location l) {
                     if (got[0]) return;
@@ -275,7 +346,7 @@ public class WidgetConfigActivity extends Activity {
             };
             lm.requestLocationUpdates(prov, 0, 0, holder[0], Looper.getMainLooper());
         } catch (Exception e) { /* si usa l'ultima posizione nota */ }
-        ui.postDelayed(timeout, 15000);
+        ui.postDelayed(timeout, 30000);   // senza servizi Google (GrapheneOS…) c'è solo il GPS: serve più tempo
     }
 
     private Location lastKnown(LocationManager lm) {
@@ -300,6 +371,14 @@ public class WidgetConfigActivity extends Activity {
                     if (a != null && !a.isEmpty()) name = a.get(0).getLocality() != null ? a.get(0).getLocality() : a.get(0).getSubAdminArea();
                 }
             } catch (Exception ignored) { }
+            if (name == null) {   // telefoni senza servizi Google: OpenStreetMap (Nominatim)
+                try {
+                    JSONObject r = new JSONObject(WidgetNet.get(String.format(Locale.ROOT,
+                        "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=it&lat=%.4f&lon=%.4f", la, lo), 8000));
+                    JSONObject ad = r.optJSONObject("address");
+                    if (ad != null) for (String k : new String[] { "city", "town", "village", "municipality", "county" }) if (!ad.optString(k, "").isEmpty()) { name = ad.optString(k); break; }
+                } catch (Exception ignored) { }
+            }
             final String n = name;
             if (n != null) ui.post(() -> setPlace(n, la, lo));
         }).start();

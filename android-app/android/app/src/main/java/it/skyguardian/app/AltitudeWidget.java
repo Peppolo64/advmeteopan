@@ -34,9 +34,9 @@ public class AltitudeWidget extends BaseWidget {
     /** Tocco = misura (finestra lampo, poi servizio con notifica) */
     @Override
     RemoteViews root(Context ctx, int id, WidgetPrefs p) {
-        WidgetKit.Size s = WidgetKit.size(AppWidgetManager.getInstance(ctx), id, defaultW(), defaultH());
+        WidgetKit.Size s = current != null ? current : WidgetKit.size(AppWidgetManager.getInstance(ctx), id, defaultW(), defaultH());
         int dur = s.cols >= 4 ? p.duration() : 10;
-        return WidgetKit.root(ctx, p.alpha(), WidgetKit.action(ctx, WidgetActionActivity.MEASURE, id, dur), WidgetKit.openApp(ctx, panel(), id));
+        return WidgetKit.withSettings(ctx, id, WidgetKit.root(ctx, p.alpha(), WidgetKit.action(ctx, WidgetActionActivity.MEASURE, id, dur), WidgetKit.openApp(ctx, panel(), id)));
     }
 
     static void drawOne(Context ctx, int id) {
@@ -55,7 +55,7 @@ public class AltitudeWidget extends BaseWidget {
 
         if (live != null && live.widgetId == id) {   // ---------- misura in corso: il tocco (o ⏹) la ferma e calcola subito
             PendingIntent stop = WidgetKit.broadcast(ctx, AltitudeWidget.class, ACTION_STOP, id, 5, 0);
-            rv = WidgetKit.root(ctx, p.alpha(), stop, WidgetKit.openApp(ctx, panel(), id));
+            rv = WidgetKit.withSettings(ctx, id, WidgetKit.root(ctx, p.alpha(), stop, WidgetKit.openApp(ctx, panel(), id)));
             long el = Math.min(live.durationS, (System.currentTimeMillis() - live.t0) / 1000);
             float W = WidgetKit.innerW(s), H = WidgetKit.innerH(s);
             boolean btn = s.cols >= 2 && H > 70;
@@ -138,7 +138,7 @@ public class AltitudeWidget extends BaseWidget {
             RemoteViews row = WidgetKit.row(ctx);
             RemoteViews main = WidgetKit.col(ctx);
             WidgetKit.addTo(main, WidgetKit.lineC(ctx, "⛰️ altitudine", sp * 0.85f, WidgetKit.MUTED));
-            WidgetKit.addTo(main, WidgetKit.lineC(ctx, alt, Math.min(sp * 2.2f, colW / (WidgetKit.chars(m(h)) * 0.42f)), WidgetKit.WHITE));
+            WidgetKit.addTo(main, WidgetKit.lineC(ctx, alt, Math.min(sp * 2.2f, colW / (WidgetKit.chars(m(h)) * (WidgetKit.CHAR_EM + 0.02f))), WidgetKit.WHITE));
             WidgetKit.addTo(main, WidgetKit.lineC(ctx, pm(sigma), sp, WidgetKit.SOFT));
             WidgetKit.addTo(row, main);
             WidgetKit.addTo(row, WidgetKit.gap(ctx));
@@ -167,7 +167,7 @@ public class AltitudeWidget extends BaseWidget {
             RemoteViews top = WidgetKit.rowFill(ctx);
             RemoteViews main = WidgetKit.colFill(ctx);
             main.setInt(R.id.w_box, "setGravity", Gravity.CENTER);
-            WidgetKit.addTo(main, WidgetKit.lineC(ctx, alt, Math.min(topH / 2.2f, (W - rightW - 8) / (WidgetKit.chars(m(h)) * 0.42f)), WidgetKit.WHITE));
+            WidgetKit.addTo(main, WidgetKit.lineC(ctx, alt, Math.min(topH / 2.2f, (W - rightW - 8) / (WidgetKit.chars(m(h)) * (WidgetKit.CHAR_EM + 0.02f))), WidgetKit.WHITE));
             WidgetKit.addTo(main, WidgetKit.lineC(ctx, pm(sigma), sp, WidgetKit.SOFT));
             WidgetKit.addTo(main, WidgetKit.lineC(ctx, stamp, Math.max(6.5f, sp * 0.65f), WidgetKit.DIM));
             WidgetKit.addTo(top, main);
@@ -194,7 +194,7 @@ public class AltitudeWidget extends BaseWidget {
         for (String[] l : lines) ch = Math.max(ch, WidgetKit.chars(l[0]));
         float avail = H - (wide ? 36 : 0);
         float sp = WidgetKit.fit(avail, lines.size() + 0.7f + 4.6f, W, ch, 7, 16);
-        float bigSp = Math.min(sp * 2.6f, W / (WidgetKit.chars(m(h)) * 0.42f));
+        float bigSp = Math.min(sp * 2.6f, W / (WidgetKit.chars(m(h)) * (WidgetKit.CHAR_EM + 0.02f)));
         RemoteViews main = WidgetKit.vbox(ctx);
         main.setInt(R.id.w_box, "setGravity", Gravity.CENTER_HORIZONTAL);
         WidgetKit.addTo(main, WidgetKit.lineC(ctx, "⛰️ altitudine s.l.m.", sp * 0.85f, WidgetKit.MUTED));

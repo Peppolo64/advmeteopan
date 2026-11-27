@@ -85,7 +85,7 @@ public class MoonWidget extends BaseWidget {
         float infoW = todayW - img - 8;
         CharSequence title = WidgetKit.txt().b(name, WidgetKit.WHITE).c(" · " + pct, WidgetKit.AMBER).get();
         String line2 = riseSet + " · " + ageTxt;
-        if (infoW / (WidgetKit.chars(line2) * 0.40f) < 9) line2 = "↑" + timeOr(mt[0], mt[2]) + " ↓" + timeOr(mt[1], mt[2]) + " · " + WidgetKit.f(age, 1) + " g";
+        if (infoW / (WidgetKit.chars(line2) * WidgetKit.CHAR_EM) < 9) line2 = "↑" + timeOr(mt[0], mt[2]) + " ↓" + timeOr(mt[1], mt[2]) + " · " + WidgetKit.f(age, 1) + " g";
         List<String> opt = new ArrayList<>();   // in ordine di importanza
         opt.add(phases);
         if (stacked || s.rows >= 2) opt.add(quarters);
@@ -102,7 +102,7 @@ public class MoonWidget extends BaseWidget {
             sp = WidgetKit.fit(todayH, 1.25f + 1 + keep + 0.65f, infoW, ch, 7, 18);
             if (sp >= want || keep == 0) break;
         }
-        float spTitle = Math.max(sp, Math.min(sp * 1.3f, infoW / (WidgetKit.chars(title) * 0.40f)));
+        float spTitle = Math.max(sp, Math.min(sp * 1.3f, infoW / (WidgetKit.chars(title) * WidgetKit.CHAR_EM)));
         RemoteViews today = WidgetKit.row(ctx);
         WidgetKit.addTo(today, WidgetKit.image(ctx, moon(ctx, img, il[1], south), name));
         WidgetKit.addTo(today, WidgetKit.gap(ctx));

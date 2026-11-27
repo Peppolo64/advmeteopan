@@ -178,7 +178,7 @@ public class SunWidget extends BaseWidget {
         WidgetKit.add(rv, tab);
         WidgetKit.add(rv, WidgetKit.spacer(ctx));
         if (!head) zenLine += " · " + stamp;
-        float spZ = Math.min(sp, W / (WidgetKit.chars(zenLine) * 0.40f));
+        float spZ = Math.min(sp, W / (WidgetKit.chars(zenLine) * WidgetKit.CHAR_EM));
         WidgetKit.add(rv, WidgetKit.line(ctx, zenLine, Math.max(7, spZ), WidgetKit.SOFT));
         if (head) WidgetKit.add(rv, WidgetKit.line(ctx, stamp, Math.max(7, sp * 0.62f), WidgetKit.DIM));
         return rv;
