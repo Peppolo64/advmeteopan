@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generato da weathericons.js (scripts/build-weather-icons.js): non modificare a mano -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:fillColor="#FDE68A" android:pathData="M31.1 15.8 L28.8 16.1 L26.6 16.7 L24.5 17.6 L22.5 18.8 L20.8 20.3 L19.2 22 L17.9 23.9 L16.9 25.9 L16.2 28.1 L15.8 30.4 L15.8 32.7 L16 34.9 L16.6 37.2 L17.5 39.3 L18.6 41.2 L20.1 43 L21.7 44.6 L23.6 45.9 L25.7 47 L27.8 47.7 L30.1 48.1 L32.4 48.2 L34.7 48 L36.9 47.5 L39 46.6 L41 45.5 L42.8 44.1 L44.4 42.5 L45.8 40.6 L46.9 38.6 L45 39.4 L43.1 39.9 L41.1 40.1 L39.1 40.1 L37.1 39.7 L35.2 39.1 L33.4 38.2 L31.7 37 L30.2 35.7 L29 34.1 L27.9 32.4 L27.2 30.5 L26.7 28.6 L26.5 26.6 L26.6 24.5 L26.9 22.6 L27.6 20.7 L28.5 18.9 L29.7 17.2 Z" />
+</vector>

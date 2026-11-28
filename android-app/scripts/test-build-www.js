@@ -24,6 +24,7 @@ for (const localPath of [
   'altimeter.js',
   'geoid.js',
   'tracker.js',
+  'weathericons.js',
   'version.js',
   'vendor/three.min.js',
 ]) {

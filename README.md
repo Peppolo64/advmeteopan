@@ -84,6 +84,10 @@ Cinque widget ridimensionabili, nativi (Java, `RemoteViews`): mostrano più o me
 
 Calcoli nativi verificati in `scripts/test-widgets.js`: Sole e Luna identici a SunCalc 1.9 (la libreria del pannello Sole e Luna), altitudine identica ad `altimeter.js`. Il controllo di sicurezza del manifest (`scripts/check-manifest.js`, eseguito dalla build) ammette solo questi ricevitori e servizi.
 
+## Icone meteo
+
+Icone disegnate (`weathericons.js`) al posto delle emoji, uguali su ogni telefono: il sole di giorno e la falce di luna nelle ore notturne (sole sotto l'orizzonte nella località), anche con nuvole, pioggia, neve, nebbia; coperto, pioggia forte, neve forte e temporale sono uguali di giorno e di notte. Il riepilogo del giorno usa l'icona diurna. Unica fonte per app e widget: `android-app/scripts/build-weather-icons.js` genera i vettoriali Android (`res/drawable/wx_*.xml`) e `WeatherIcons.java`; i test verificano che siano aggiornati.
+
 ## Versione
 
 Unica fonte: `version.js` (`window.SKY_VERSION = 'MAGGIORE.MINORE.CORREZIONE'`). Il workflow aggiunge il numero di build come quarto numero: l'APK si chiama `SkyGuardian-v2.4.0.32.apk` (`versionName` «2.4.0.32», `versionCode` crescente) e la versione è visibile in fondo al Pannello di Controllo. Il sito mostra solo i primi tre numeri.

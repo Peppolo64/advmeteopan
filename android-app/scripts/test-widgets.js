@@ -137,5 +137,23 @@ ok('widget GPX: distanza, durata senza pause, velocità e dislivello', () => {
     assert.strictEqual(j.accepted, pts.length);
 });
 
+// ---------------------------------------------------------------- icone meteo giorno/notte
+ok('icone meteo: luna dopo il tramonto, sole di giorno; tutti i codici WMO hanno un\'icona', () => {
+    const WI = require(path.join(__dirname, '..', '..', 'weathericons.js'));
+    const pal = [38.1157, 13.3615];
+    assert.strictEqual(WI.isNight(Date.UTC(2026, 10, 28, 11, 0), ...pal, SunCalc), false, 'mezzogiorno: giorno');
+    assert.strictEqual(WI.isNight(Date.UTC(2026, 10, 28, 21, 0), ...pal, SunCalc), true, 'sera: notte');
+    const t = SunCalc.getTimes(new Date(Date.UTC(2026, 10, 28, 12)), ...pal).sunset.getTime();
+    assert.strictEqual(WI.isNight(t - 600e3, ...pal, SunCalc), false); assert.strictEqual(WI.isNight(t + 600e3, ...pal, SunCalc), true, 'cambia al tramonto');
+    assert.strictEqual(WI.name(2, false), 'wx_partly_day'); assert.strictEqual(WI.name(2, true), 'wx_partly_night'); assert.strictEqual(WI.name(61, true), 'wx_rain_night');
+    assert.strictEqual(WI.name(3, true), 'wx_overcast', 'coperto: uguale giorno e notte');
+    WI.CODES.forEach(c => [false, true].forEach(n => {
+        const svg = WI.svg(c, n, 32);
+        assert.ok(svg.startsWith('<svg') && !/NaN|undefined/.test(svg), 'svg valido ' + c);
+        assert.ok(fs.existsSync(path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'res', 'drawable', WI.name(c, n) + '.xml')), 'vettoriale ' + WI.name(c, n));
+    }));
+    assert.ok(WI.svg(0, true, 32).includes(WI.COLORS.moon) && !WI.svg(0, true, 32).includes(WI.COLORS.sun), 'sereno di notte: solo la luna');
+});
+
 fs.rmSync(out, { recursive: true, force: true });
 console.log(`\n${n} test superati`);

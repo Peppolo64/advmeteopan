@@ -46,7 +46,7 @@ for (const [from, to] of replacements) html = replaceOnce(html, from, to);
 
 fs.mkdirSync(path.dirname(outputPath), { recursive: true });
 fs.writeFileSync(outputPath, html);
-for (const name of ['snapshot.js', 'tilestore.js', 'ephemeris.js', 'starmap.js', 'skydata.js', 'altimeter.js', 'geoid.js', 'tracker.js']) {
+for (const name of ['snapshot.js', 'tilestore.js', 'ephemeris.js', 'starmap.js', 'skydata.js', 'altimeter.js', 'geoid.js', 'tracker.js', 'weathericons.js']) {
   fs.copyFileSync(path.join(repoRoot, name), path.join(appRoot, 'www', name));
 }
 // versione con il numero di build (GitHub Actions)

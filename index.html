@@ -42,6 +42,7 @@
     <script src="starmap.js"></script>
     <script src="altimeter.js"></script>
     <script src="tracker.js"></script>
+    <script src="weathericons.js"></script>
 
     <style>
         html:not(.native-app) #snapshotModeBanner,
@@ -1567,12 +1568,15 @@
 
                         // Traducono i codici in testo/icone usando le funzioni già esistenti
                         const wmoH = getWmoDetails(codeH);
+                        // di notte (sole sotto l'orizzonte nella località) la luna al posto del sole
+                        const nightH = window.SkyWeatherIcons ? SkyWeatherIcons.isNight(new Date(data.hourly.time[hIdx]).getTime(), lat, lon) : false;
+                        const iconH = window.SkyWeatherIcons ? SkyWeatherIcons.svg(codeH, nightH, 34, wmoH.text) : wmoH.icon;
                         const dirH = getCompassDir(windDirH);
 
                         hourlyHtml += `
                             <div class="flex flex-col items-center min-w-[100px] bg-slate-700/40 p-3 rounded-lg border border-slate-600/30 flex-shrink-0">
                                 <span class="text-sm font-bold text-slate-300 border-b border-slate-600 pb-1 mb-2 w-full text-center">${timeHour}</span>
-                                <span class="text-2xl drop-shadow" title="${wmoH.text}">${wmoH.icon}</span>
+                                <span class="text-2xl drop-shadow h-9 flex items-center" title="${wmoH.text}">${iconH}</span>
                                 <span class="text-[12px] text-slate-300 mt-1 truncate w-full text-center" title="${wmoH.text}">${wmoH.text}</span>
 
                                 <div class="mt-2 text-center">
@@ -1597,7 +1601,7 @@
                         ⛰️ Altitudine: <strong class="text-white">${elevation} m s.l.m.</strong>
 
                         <div class="mt-4 flex justify-center items-center space-x-3">
-                            <span class="text-4xl drop-shadow-md">${wmoInfo.icon}</span>
+                            <span class="text-4xl drop-shadow-md">${window.SkyWeatherIcons ? SkyWeatherIcons.svg(codeWmo, false, 52, wmoInfo.text) : wmoInfo.icon}</span>
                             <span class="text-2xl text-white font-bold tracking-wide">${wmoInfo.text}</span>
                         </div>
                     </div>

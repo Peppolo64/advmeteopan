@@ -142,7 +142,7 @@ public class WeatherWidget extends BaseWidget {
         k = Math.max(0.85f, Math.min(1.7f, Math.min(H / refH, W / refW)));
         if (s.cols == 1) {   // ---------- 1x1
             rv.setInt(R.id.w_content, "setGravity", Gravity.CENTER_HORIZONTAL);
-            WidgetKit.add(rv, WidgetKit.lineC(ctx, w[0], z(s.rows >= 2 ? 34 : 24), WidgetKit.WHITE));
+            WidgetKit.add(rv, WidgetKit.weatherIcon(ctx, code, false, z(s.rows >= 2 ? 42 : 30), w[1]));
             WidgetKit.add(rv, WidgetKit.blockC(ctx, w[1], z(8.5f), WidgetKit.SOFT, 2));
             WidgetKit.add(rv, WidgetKit.lineC(ctx, temps, z(13), WidgetKit.WHITE));
             WidgetKit.add(rv, WidgetKit.lineC(ctx, "perc. " + t(aMax) + "/" + t(aMin), z(8), WidgetKit.MUTED));
@@ -160,7 +160,7 @@ public class WeatherWidget extends BaseWidget {
         // ---------- riepilogo del giorno
         RemoteViews sum = WidgetKit.row(ctx);
         RemoteViews c1 = WidgetKit.col(ctx);
-        WidgetKit.addTo(c1, WidgetKit.lineC(ctx, w[0], z(tall ? 30 : 24), WidgetKit.WHITE));
+        WidgetKit.addTo(c1, WidgetKit.weatherIcon(ctx, code, false, z(tall ? 40 : 30), w[1]));
         WidgetKit.addTo(c1, WidgetKit.blockC(ctx, w[1], z(tall ? 10 : 8.5f), WidgetKit.SOFT, 2));
         WidgetKit.addTo(sum, c1);
         RemoteViews c2 = WidgetKit.col(ctx);
@@ -201,10 +201,12 @@ public class WeatherWidget extends BaseWidget {
             RemoteViews cell = WidgetKit.col(ctx);
             if (ht == null || i >= h0 + avail) { WidgetKit.addTo(strip, cell); continue; }
             long ts = ht.optLong(i) * 1000;
-            String[] hw = wmo((int) d(hr.optJSONArray("weathercode"), i));
+            int hcode = (int) d(hr.optJSONArray("weathercode"), i);
+            String[] hw = wmo(hcode);
+            boolean night = SunCalc.sunPosition(ts, p.lat(), p.lon())[1] < -0.833 * Math.PI / 180;   // dopo il tramonto: la luna
             boolean midnight = WidgetKit.fmt("HH", ts, tz).equals("00");
             WidgetKit.addTo(cell, WidgetKit.lineC(ctx, midnight ? WidgetKit.fmt("EEE", ts, tz) : WidgetKit.fmt("HH:mm", ts, tz), z(tall ? 9 : 8), midnight ? WidgetKit.AMBER : WidgetKit.MUTED));
-            WidgetKit.addTo(cell, WidgetKit.lineC(ctx, hw[0], z(tall ? 17 : 13), WidgetKit.WHITE));
+            WidgetKit.addTo(cell, WidgetKit.weatherIcon(ctx, hcode, night, z(tall ? 24 : 18), hw[1]));
             if (s.rows >= 3) WidgetKit.addTo(cell, WidgetKit.blockC(ctx, hw[1], z(7.5f), WidgetKit.SOFT, 2));
             WidgetKit.addTo(cell, WidgetKit.lineC(ctx, WidgetKit.txt().b(t(d(hr.optJSONArray("temperature_2m"), i)), WidgetKit.WHITE).get(), z(tall ? 11 : 9.5f), WidgetKit.WHITE));
             if (tall) {

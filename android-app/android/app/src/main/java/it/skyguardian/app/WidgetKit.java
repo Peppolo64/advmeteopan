@@ -210,6 +210,19 @@ final class WidgetKit {
         if (desc != null) i.setContentDescription(R.id.w_i, desc);
         return i;
     }
+    /** Icona meteo disegnata (vettoriale generato da weathericons.js), giorno o notte, di lato dp */
+    static RemoteViews weatherIcon(Context ctx, int code, boolean night, float dp, String desc) {
+        int res = WeatherIcons.res(code, night);
+        int px = Math.max(8, Math.min(px(ctx, dp), 320));
+        Bitmap b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+        if (res != 0) {
+            android.graphics.drawable.Drawable d = ctx.getResources().getDrawable(res, null);
+            d.setBounds(0, 0, px, px);
+            d.draw(new android.graphics.Canvas(b));
+        }
+        return image(ctx, b, desc);
+    }
+
     static RemoteViews imageFill(Context ctx, Bitmap b) {
         RemoteViews i = new RemoteViews(ctx.getPackageName(), R.layout.w_img_fill);
         i.setImageViewBitmap(R.id.w_i, b);
