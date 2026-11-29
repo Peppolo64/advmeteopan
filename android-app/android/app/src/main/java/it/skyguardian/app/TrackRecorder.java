@@ -95,7 +95,7 @@ final class TrackRecorder implements SensorEventListener {
             @Override public void onProviderDisabled(String provider) { }
         };
         try {
-            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, Math.max(1000L, o.intervalMs), Math.max(0f, o.minDistanceM), listener, Looper.getMainLooper());
+            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, Math.max(250L, o.intervalMs), Math.max(0f, o.minDistanceM), listener, Looper.getMainLooper());
         } catch (SecurityException e) {
             listener = null;
             return false;

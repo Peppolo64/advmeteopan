@@ -587,7 +587,7 @@
         return { abort, get running() { return state.running; }, get last() { return state.last; }, refreshCaps: renderCaps };
     }
 
-    const api = { calc, createPanel, fetchQnhGrid, fetchMetars };
+    const api = { calc, createPanel, fetchQnhGrid, fetchMetars, fetchModel, fetchDem };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.SkyAltimeter = api;
 })(typeof window !== 'undefined' ? window : globalThis);

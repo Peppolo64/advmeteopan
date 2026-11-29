@@ -585,7 +585,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                 try {
                     const h = await plugin.addListener('fix', e => onLive(fromArray(e.p))); h.kind = 'fix';
                     state.handles.push(h);
-                    const r = await plugin.startPreview();
+                    const r = await plugin.startPreview({ hz: opts.previewHz ? opts.previewHz() : 1 });
                     if (!r.gps) say('GPS spento: attivalo nelle impostazioni di Android.');
                 } catch (e) { say('📍 ' + (e.message || e)); state.previewOn = false; }
             } else if (navigator.geolocation) {
@@ -611,6 +611,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         function onLive(p) {
             if (!Number.isFinite(state.geoidN) && Number.isFinite(p.lat)) state.geoidN = geoidAt(p.lat, p.lon);
             state.live = p;
+            if (opts.onLiveFix) opts.onLiveFix(p);   // altitudine e velocità verticale istantanee
             scheduleRender();
         }
 
@@ -1224,10 +1225,12 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         }
         function setOpen(open) {
             state.open = open;
+            if (opts.onLiveActive) opts.onLiveActive(open && document.visibilityState !== 'hidden');
             if (open && document.visibilityState !== 'hidden') { startPreview(); refreshPower(); render(); setTimeout(() => { if (state.map) state.map.invalidateSize(); recompute(); }, 150); }
             else stopPreview();
         }
         async function onVisibility(visible) {
+            if (opts.onLiveActive) opts.onLiveActive(visible && state.open);
             if (!visible) { stopPreview(); return; }
             if (plugin && !state.tracking) { await recoverInterrupted(); await resumeIfActive(); await refreshArchive(); }
             if (state.tracking && plugin) { try { await syncPoints(); } catch (e) { /* ignora */ } }
@@ -1237,7 +1240,9 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         window.addEventListener('resize', scheduleRender);
         renderSettings();
         init();
-        return { setOpen, onVisibility, get tracking() { return state.tracking; }, get points() { return state.raw; } };
+        /** Nuova frequenza dell'anteprima GPS (1/2/3 Hz) */
+        function restartPreview() { if (state.previewOn) { stopPreview(); startPreview(); } }
+        return { setOpen, onVisibility, restartPreview, get tracking() { return state.tracking; }, get points() { return state.raw; } };
     }
 
     const api = { calc, createPanel, archive };

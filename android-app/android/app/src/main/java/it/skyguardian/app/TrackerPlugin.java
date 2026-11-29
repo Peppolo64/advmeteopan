@@ -148,7 +148,12 @@ public class TrackerPlugin extends Plugin {
 
     private void doStartPreview(PluginCall call) {
         if (previewRecorder == null) previewRecorder = new TrackRecorder(getContext(), p -> notifyListeners("fix", pointJs(p)));
-        boolean ok = previewRecorder.start(new TrackRecorder.Options());
+        // frequenza scelta nel riquadro (1/2/3 Hz): il GPS la usa se il telefono la supporta (spesso massimo 1 Hz)
+        int hz = Math.max(1, Math.min(3, call.getInt("hz", 1)));
+        previewRecorder.stop();
+        TrackRecorder.Options o = new TrackRecorder.Options();
+        o.intervalMs = 1000 / hz;
+        boolean ok = previewRecorder.start(o);
         call.resolve(new JSObject().put("gps", ok));
     }
 
@@ -156,6 +161,54 @@ public class TrackerPlugin extends Plugin {
     public void stopPreview(PluginCall call) {
         if (previewRecorder != null) previewRecorder.stop();
         call.resolve();
+    }
+
+    // ---------- Barometro per l'altitudine istantanea (solo a pannello aperto) ----------
+    private android.hardware.SensorManager baroManager;
+    private android.hardware.SensorEventListener baroListener;
+    private final android.os.Handler baroHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable baroTick;
+    private double baroSum = 0;
+    private int baroN = 0;
+
+    /** Media delle letture del barometro emessa 1/2/3 volte al secondo (evento «baro»: t, hPa, n) */
+    @PluginMethod
+    public void startBaro(PluginCall call) {
+        stopBaroSensor();
+        int hz = Math.max(1, Math.min(3, call.getInt("hz", 1)));
+        baroManager = (android.hardware.SensorManager) getContext().getSystemService(Context.SENSOR_SERVICE);
+        android.hardware.Sensor s = baroManager != null ? baroManager.getDefaultSensor(android.hardware.Sensor.TYPE_PRESSURE) : null;
+        if (s == null) { call.resolve(new JSObject().put("barometer", false)); return; }
+        baroListener = new android.hardware.SensorEventListener() {
+            @Override public void onSensorChanged(android.hardware.SensorEvent e) { synchronized (TrackerPlugin.this) { baroSum += e.values[0]; baroN++; } }
+            @Override public void onAccuracyChanged(android.hardware.Sensor x, int a) { }
+        };
+        baroManager.registerListener(baroListener, s, android.hardware.SensorManager.SENSOR_DELAY_UI);
+        final long period = 1000 / hz;
+        baroTick = new Runnable() {
+            @Override public void run() {
+                double sum; int n;
+                synchronized (TrackerPlugin.this) { sum = baroSum; n = baroN; baroSum = 0; baroN = 0; }
+                if (n > 0) notifyListeners("baro", new JSObject().put("t", System.currentTimeMillis()).put("hPa", sum / n).put("n", n));
+                baroHandler.postDelayed(this, period);
+            }
+        };
+        baroHandler.postDelayed(baroTick, period);
+        call.resolve(new JSObject().put("barometer", true));
+    }
+
+    @PluginMethod
+    public void stopBaro(PluginCall call) {
+        stopBaroSensor();
+        call.resolve();
+    }
+
+    private void stopBaroSensor() {
+        if (baroTick != null) baroHandler.removeCallbacks(baroTick);
+        baroTick = null;
+        if (baroManager != null && baroListener != null) baroManager.unregisterListener(baroListener);
+        baroListener = null;
+        synchronized (this) { baroSum = 0; baroN = 0; }
     }
 
     // ---------- Percorso ----------
@@ -348,6 +401,7 @@ public class TrackerPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        stopBaroSensor();
         if (previewRecorder != null) previewRecorder.shutdown();
         if (foregroundRecorder != null) { foregroundRecorder.shutdown(); foregroundRecorder = null; TrackStore.end(); }
         if (instance == this) instance = null;
