@@ -94,6 +94,18 @@
                 android:resource="@xml/widget_gpx_info" />
         </receiver>
 
+        <receiver
+            android:name=".LiveWidget"
+            android:exported="false"
+            android:label="@string/w_live_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_live_info" />
+        </receiver>
+
         <!-- Solo per riprogrammare le sveglie giornaliere dei widget dopo riavvio, aggiornamento o cambio d'ora -->
         <receiver
             android:name=".WidgetScheduler$BootReceiver"
@@ -126,6 +138,12 @@
             android:taskAffinity=""
             android:launchMode="singleInstance"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Widget Tempo reale: misura continua da ▶ a ⏹, con notifica (Stop anche da lì) -->
+        <service
+            android:name=".LiveService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
 
         <!-- Widget Altitudine: misura di 10/30/60 s avviata dal tocco, con notifica; poi si chiude -->
         <service

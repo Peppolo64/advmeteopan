@@ -16,7 +16,7 @@ try { execFileSync('javac', ['-version'], { stdio: 'ignore' }); } catch (e) {
     console.log('javac non disponibile: test dei widget saltati'); process.exit(0);
 }
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-widgets-'));
-const pure = ['SunCalc.java', 'AltitudeCalc.java', 'TrackSummary.java'].map(f => path.join(SRC, f));
+const pure = ['SunCalc.java', 'AltitudeCalc.java', 'TrackSummary.java', 'LiveCalc.java'].map(f => path.join(SRC, f));
 execFileSync('javac', ['-encoding', 'UTF-8', '-d', out, ...pure, ...fs.readdirSync(PROBES).filter(f => f.endsWith('.java')).map(f => path.join(PROBES, f))], { stdio: 'inherit' });
 const java = (cls, args) => {
     const txt = execFileSync('java', ['-cp', out, 'it.skyguardian.app.' + cls, ...args.map(String)], { encoding: 'utf8', maxBuffer: 1 << 26 });
@@ -153,6 +153,24 @@ ok('icone meteo: luna dopo il tramonto, sole di giorno; tutti i codici WMO hanno
         assert.ok(fs.existsSync(path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'res', 'drawable', WI.name(c, n) + '.xml')), 'vettoriale ' + WI.name(c, n));
     }));
     assert.ok(WI.svg(0, true, 32).includes(WI.COLORS.moon) && !WI.svg(0, true, 32).includes(WI.COLORS.sun), 'sereno di notte: solo la luna');
+});
+
+ok('widget Tempo reale: stima istantanea e velocità verticale identiche al riquadro dell\'app (livealt.js)', () => {
+    const LA = require(path.join(__dirname, '..', '..', 'livealt.js')).calc;
+    const j = java('LiveProbe', []);
+    const T = 1800000000000;
+    const fixes = [0, 1, 2].map(i => ({ t: T + i * 1000, lat: 38.1157, lon: 13.3615, hAcc: 4, msl: 152 + i * 0.3, alt: 197, vAcc: 4, satsUsed: 20 }));
+    const pressures = [995.21, 995.2, 995.19, 995.22].map(hPa => ({ hPa }));
+    const sources = [{ id: 'metar', label: 'METAR LICJ', qnh: 1013.4, sigma: 0.6, refElev: 21, refTempC: 19 }, { id: 'model', label: 'modello', qnh: 1013.6, sigma: 0.8, refElev: 0, topTempC: 18.5 }];
+    const r = LA.instant(ALT, { fixes, pressures, sources, dem: { h: 150.4, slope: 0.05 }, geoidN: 41, geoidSig: 1, flight: false });
+    const f = LA.instant(ALT, { fixes, pressures, sources, dem: { h: 150.4, slope: 0.05 }, geoidN: 41, geoidSig: 1, flight: true });
+    const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-9, `${m}: ${a} vs ${b}`);
+    near(j.h, r.final.h, 'quota'); near(j.sigma, r.final.sigma, 'incertezza');
+    near(j.wgps, r.weights.gps, 'peso GPS'); near(j.wbaro, r.weights.baro, 'peso barometro'); near(j.wdem, r.weights.dem, 'peso terreno');
+    assert.strictEqual(j.agreement, r.final.agreement); near(j.qnhGps, r.qnhGps.qnh, 'QNH dal GPS');
+    assert.strictEqual(j.flightN, 1); near(j.flightH, f.final.h, 'in volo solo GPS');
+    const ser = []; for (let i = 0; i <= 30; i++) ser.push({ t: T + i * 333, h: 100 + (300 / 3600) * i * 0.333 });
+    near(j.slope, LA.slope(ser, T + 10000, 5000), 'velocità verticale');
 });
 
 fs.rmSync(out, { recursive: true, force: true });

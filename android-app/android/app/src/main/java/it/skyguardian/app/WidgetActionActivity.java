@@ -17,6 +17,7 @@ import android.widget.Toast;
 public class WidgetActionActivity extends Activity {
     static final String MEASURE = "it.skyguardian.app.widget.MEASURE";
     static final String GPX_START = "it.skyguardian.app.widget.GPX_START";
+    static final String LIVE_START = "it.skyguardian.app.widget.LIVE_START";
     private boolean done;
 
     @Override
@@ -56,6 +57,8 @@ public class WidgetActionActivity extends Activity {
             if (MEASURE.equals(i.getAction())) {
                 if (value > 0) new WidgetPrefs(this, id).setDuration(value);
                 AltitudeService.start(this, id, value > 0 ? value : 10);
+            } else if (LIVE_START.equals(i.getAction())) {
+                LiveService.start(this);
             } else if (GPX_START.equals(i.getAction())) {
                 if (!GpxWidget.startTracking(this)) Toast.makeText(this, "Impossibile avviare la registrazione: GPS spento?", Toast.LENGTH_LONG).show();
             }

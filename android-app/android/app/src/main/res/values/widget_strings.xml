@@ -10,4 +10,6 @@
     <string name="w_altitude_desc">Altitudine stimata al tocco; allargato, GPS, barometro, QNH e coordinate</string>
     <string name="w_gpx_label">Registrazione GPX</string>
     <string name="w_gpx_desc">Avvia, metti in pausa e ferma la registrazione del percorso; mappa e statistiche</string>
+    <string name="w_live_label">Tempo reale</string>
+    <string name="w_live_desc">Velocità, altitudine e velocità verticale in tempo reale (▶/⏹), come nel pannello GPS Tracking</string>
 </resources>

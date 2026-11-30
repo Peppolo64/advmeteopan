@@ -280,7 +280,7 @@ public class AltitudeService extends Service implements SensorEventListener {
         } catch (SecurityException | IllegalArgumentException e) { return null; }
     }
 
-    private static List<AltitudeCalc.Metar> metars(double lat, double lon) throws Exception {
+    static List<AltitudeCalc.Metar> metars(double lat, double lon) throws Exception {
         double r = 1.5;
         String url = String.format(Locale.ROOT, "https://aviationweather.gov/api/data/metar?bbox=%.2f,%.2f,%.2f,%.2f&format=json", lat - r, lon - r * 1.3, lat + r, lon + r * 1.3);
         String body = WidgetNet.get(url, 8000).trim();

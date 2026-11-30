@@ -130,7 +130,7 @@
             ${options.map(([v, t]) => `<option value="${v}" ${String(cfg[k]) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
         function renderControls() {
             el.controls.innerHTML = `
-                <button type="button" data-live-toggle class="px-2.5 py-1 rounded-lg border border-slate-600 bg-slate-800 text-[12px] text-slate-200">${summary()} ${state.open ? '▴' : '▾'}</button>
+                <button type="button" data-live-toggle class="whitespace-nowrap max-w-full overflow-hidden text-ellipsis px-2.5 py-1 rounded-lg border border-slate-600 bg-slate-800 text-[12px] text-slate-200">${summary()}&nbsp;${state.open ? '▴' : '▾'}</button>
                 <div class="${state.open ? '' : 'hidden'} mt-2 border border-slate-700 rounded-lg p-2">
                     <div class="grid grid-cols-2 gap-2">
                         ${sel('src', 'Fonte velocità verticale', Object.entries(SOURCES).map(([k, v]) => [k, v[0].toUpperCase() + v.slice(1)]))}
@@ -331,7 +331,7 @@
                     <div class="text-xs uppercase tracking-wide text-slate-400">Velocità verticale</div>
                     <div class="mt-0.5"><span class="text-3xl font-bold tabular-nums ${!Number.isFinite(mh) ? 'text-slate-500' : mh > 10 ? 'text-emerald-300' : mh < -10 ? 'text-sky-300' : 'text-white'}">${arrow} ${vv.main}</span> <span class="text-lg text-slate-300">${vv.unit}</span>
                         <span class="text-[11px] text-slate-400 ml-1">${vv.alt ? `(${vv.alt})` : ''}</span></div>
-                    <div class="text-[10px] text-slate-500">dal ${SOURCES[vs.src]}, media sugli ultimi ${winLabel(cfg.win)}${partial}${vs.why ? ` · ${vs.why}` : ''}</div>
+                    <div class="text-[10px] text-slate-500">${vs.src === 'combined' ? 'dalla' : 'dal'} ${SOURCES[vs.src]}, media sugli ultimi ${winLabel(cfg.win)}${partial}${vs.why ? ` · ${vs.why}` : ''}</div>
                 </div>`;
         }
 

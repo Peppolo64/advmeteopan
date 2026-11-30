@@ -54,6 +54,7 @@ public class WidgetConfigActivity extends Activity {
     private double lat = Double.NaN, lon = Double.NaN;
     private int hour = 5, minute = 0, alpha = 85, dur = 10;
     private boolean daily = false;
+    private String livePreset = null;
     private TextView placeLabel, alphaLabel, status;
     private LinearLayout results;
     private Button timeBtn;
@@ -153,6 +154,19 @@ public class WidgetConfigActivity extends Activity {
             }
             c.addView(g);
         }
+        if (provider.endsWith("LiveWidget")) {
+            LinearLayout c = card(root, "📈 Tempo reale");
+            c.addView(text("▶ avvia la misura continua (1 volta al secondo) di velocità, altitudine e velocità verticale, con notifica; ⏹ la ferma. "
+                + "Sul widget i chip cambiano fonte, intervallo e preset.", 12, MUTED, false));
+            RadioGroup g = new RadioGroup(this);
+            RadioButton tr = radio("🥾 Trekking: quota complessiva, media 5 min"), pl = radio("✈️ Volo: GPS, media 10 s, barometro e terreno esclusi");
+            g.addView(tr); g.addView(pl);
+            boolean plane = LiveWidget.flight(new WidgetPrefs(this, id));
+            (plane ? pl : tr).setChecked(true);
+            livePreset = plane ? "plane" : "trekking";
+            g.setOnCheckedChangeListener((gr, cid) -> livePreset = cid == pl.getId() ? "plane" : "trekking");
+            c.addView(g);
+        }
         if (provider.endsWith("GpxWidget")) {
             LinearLayout c = card(root, "🛰️ Registrazione");
             c.addView(text("Avvia usa le ultime impostazioni scelte nel pannello GPS Tracking dell'app, sempre in background con notifica. "
@@ -204,7 +218,7 @@ public class WidgetConfigActivity extends Activity {
     private void oemCard(LinearLayout root) {
         String o = oem();
         if (o.isEmpty()) return;
-        boolean gps = provider.endsWith("AltitudeWidget") || provider.endsWith("GpxWidget");
+        boolean gps = provider.endsWith("AltitudeWidget") || provider.endsWith("GpxWidget") || provider.endsWith("LiveWidget");
         LinearLayout c = card(root, "📱 Impostazioni del telefono");
         StringBuilder t = new StringBuilder();
         if (!gps) t.append("Per l'aggiornamento giornaliero questo telefono richiede l'«Avvio automatico» di SkyGuardian: senza, la sveglia non avvia l'app se è chiusa (il tocco funziona comunque). ");
@@ -259,6 +273,7 @@ public class WidgetConfigActivity extends Activity {
         if (provider.endsWith("WeatherWidget")) return "🌤️ Widget Meteo di oggi";
         if (provider.endsWith("AltitudeWidget")) return "⛰️ Widget Altitudine";
         if (provider.endsWith("GpxWidget")) return "🛰️ Widget Registrazione GPX";
+        if (provider.endsWith("LiveWidget")) return "📈 Widget Tempo reale";
         return "Widget SkyGuardian";
     }
     private String description() {
@@ -397,12 +412,16 @@ public class WidgetConfigActivity extends Activity {
         WidgetPrefs p = new WidgetPrefs(this, id);
         p.save(place, lat, lon, daily ? WidgetPrefs.MODE_DAILY : WidgetPrefs.MODE_TAP, hour, minute, alpha, dur);
         if (needsPlace()) WidgetPrefs.rememberPlace(this, place, lat, lon);
+        if (livePreset != null && !livePreset.equals(new WidgetPrefs(this, id).str("lpresetSaved", ""))) {
+            LiveWidget.applyPreset(p, livePreset);
+            p.putStr("lpresetSaved", livePreset);
+        }
         try {
             Class<?> cls = Class.forName(provider);
             WidgetScheduler.schedule(this, cls, id);
             // primo aggiornamento (il meteo scarica i dati): stesso percorso del tocco
             Intent i = new Intent(this, cls).setAction(WidgetKit.ACTION_REFRESH).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-            if (provider.endsWith("AltitudeWidget") || provider.endsWith("GpxWidget")) {
+            if (provider.endsWith("AltitudeWidget") || provider.endsWith("GpxWidget") || provider.endsWith("LiveWidget")) {
                 BaseWidget w = BaseWidget.forClassName(provider);
                 if (w != null) w.draw(this, id);
             } else sendBroadcast(i);

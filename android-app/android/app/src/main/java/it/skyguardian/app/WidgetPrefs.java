@@ -50,6 +50,12 @@ final class WidgetPrefs {
     void setDuration(int s) { sp.edit().putInt(k("dur"), s).apply(); }
     void setRetry(boolean r) { sp.edit().putBoolean(k("retry"), r).apply(); }
 
+    // ---------- valori generici (widget Tempo reale: fonte, intervallo, preset)
+    String str(String f, String def) { return sp.getString(k(f), def); }
+    void putStr(String f, String v) { sp.edit().putString(k(f), v).apply(); }
+    long lng(String f, long def) { return sp.getLong(k(f), def); }
+    void putLng(String f, long v) { sp.edit().putLong(k(f), v).apply(); }
+
     void clear() {
         SharedPreferences.Editor e = sp.edit();
         for (String key : sp.getAll().keySet()) if (key.startsWith("w" + id + ".")) e.remove(key);

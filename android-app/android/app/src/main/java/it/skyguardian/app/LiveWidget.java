@@ -1,0 +1,206 @@
+package it.skyguardian.app;
+
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.view.Gravity;
+import android.widget.RemoteViews;
+
+import java.util.Locale;
+
+/**
+ * Widget Tempo reale: la parte in tempo reale del pannello GPS Tracking (velocità, altitudine con GPS,
+ * barometro e terreno, velocità verticale) con ▶/⏹. Misura e ridisegno sempre a 1 Hz (LiveService).
+ * Scelte proprie di ogni widget, con chip toccabili: fonte (complessiva → barometro → GPS), intervallo
+ * (5 s … 5 min), preset (Trekking ↔ Volo: il volo è attivo solo con Volo). Unità metriche, piedi in piccolo.
+ * Stringendo il widget si perde prima il dettaglio (pressione/QNH, righe dei metodi), poi la velocità
+ * verticale; per ultime restano velocità e altitudine.
+ */
+public class LiveWidget extends BaseWidget {
+    static final String ACTION_STOP = "it.skyguardian.app.widget.LIVE_STOP";
+    static final String ACTION_CYCLE = "it.skyguardian.app.widget.LIVE_CYCLE";
+    static final long[] WINDOWS = { 5000, 10000, 30000, 60000, 300000 };
+    static final String[] WIN_LABEL = { "5 s", "10 s", "30 s", "1 min", "5 min" };
+    static final String[] SRC = { "combined", "baro", "gps" };
+    private static final double M_TO_FT = 3.280839895, FT_MIN_PER_MS = 196.850394;
+
+    @Override String panel() { return "sectionTracking"; }
+    @Override boolean scheduled() { return false; }
+    @Override int defaultW() { return 360; }
+    @Override int defaultH() { return 420; }
+
+    static String src(WidgetPrefs p) { return p.str("lsrc", "combined"); }
+    static long win(WidgetPrefs p) { return p.lng("lwin", 300000); }
+    static boolean flight(WidgetPrefs p) { return "plane".equals(p.str("lpreset", "trekking")); }
+
+    /** Preset: Trekking (complessiva, 5 min, volo spento) o Volo (GPS, 10 s, volo sempre) */
+    static void applyPreset(WidgetPrefs p, String preset) {
+        p.putStr("lpreset", preset);
+        if ("plane".equals(preset)) { p.putStr("lsrc", "gps"); p.putLng("lwin", 10000); }
+        else { p.putStr("lsrc", "combined"); p.putLng("lwin", 300000); }
+    }
+
+    static void updateAll(Context ctx) {
+        AppWidgetManager m = AppWidgetManager.getInstance(ctx);
+        int[] ids = m.getAppWidgetIds(new ComponentName(ctx, LiveWidget.class));
+        if (ids == null) return;
+        LiveWidget w = new LiveWidget();
+        for (int id : ids) w.draw(ctx, id);
+    }
+
+    @Override
+    public void onReceive(Context ctx, Intent intent) {
+        String a = intent.getAction();
+        int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0);
+        if (ACTION_STOP.equals(a)) { LiveService.requestStop(); return; }
+        if (ACTION_CYCLE.equals(a)) {
+            WidgetPrefs p = new WidgetPrefs(ctx, id);
+            int what = intent.getIntExtra(WidgetKit.EXTRA_VALUE, 0);
+            if (what == 0) { int i = indexOf(SRC, src(p)); p.putStr("lsrc", SRC[(i + 1) % SRC.length]); }
+            else if (what == 1) { int i = 0; for (int k = 0; k < WINDOWS.length; k++) if (WINDOWS[k] == win(p)) i = k; p.putLng("lwin", WINDOWS[(i + 1) % WINDOWS.length]); }
+            else applyPreset(p, flight(p) ? "trekking" : "plane");
+            draw(ctx.getApplicationContext(), id);
+            return;
+        }
+        super.onReceive(ctx, intent);
+    }
+    private static int indexOf(String[] a, String v) { for (int i = 0; i < a.length; i++) if (a[i].equals(v)) return i; return 0; }
+
+    @Override
+    void refresh(Context ctx, int id, WidgetPrefs p, boolean scheduledRun) { draw(ctx, id); }
+
+    // ---------- formati (metrico, piedi in piccolo)
+    private static String num(double v) { return String.format(Locale.ITALY, "%,d", Math.round(v)); }
+    private static String alt(double m) { return AltitudeCalc.fin(m) ? num(m) + " m" : "—"; }
+    private static String ft(double m) { return AltitudeCalc.fin(m) ? num(m * M_TO_FT) + " ft" : ""; }
+    private static String pm(double s) { return "± " + AltitudeCalc.roundSigma(s) + " m"; }
+    private static String sign(long v) { return v > 0 ? "+" + String.format(Locale.ITALY, "%,d", v) : v < 0 ? "−" + String.format(Locale.ITALY, "%,d", -v) : "0"; }
+    private static String srcName(String s) { return "baro".equals(s) ? "barometro" : "gps".equals(s) ? "GPS" : "quota complessiva"; }
+    private static String fromSrc(String s) { return "baro".equals(s) ? "dal barometro" : "gps".equals(s) ? "dal GPS" : "dalla quota complessiva"; }
+    private static String winLabel(long w) { for (int i = 0; i < WINDOWS.length; i++) if (WINDOWS[i] == w) return WIN_LABEL[i]; return (w / 1000) + " s"; }
+
+    @Override
+    RemoteViews render(Context ctx, int id, WidgetPrefs p, WidgetKit.Size s) {
+        boolean on = LiveService.running();
+        PendingIntent play = WidgetKit.action(ctx, WidgetActionActivity.LIVE_START, id, 0);
+        PendingIntent stop = WidgetKit.broadcast(ctx, LiveWidget.class, ACTION_STOP, id, 6, 0);
+        RemoteViews rv = WidgetKit.withSettings(ctx, id, WidgetKit.root(ctx, p.alpha(), null, WidgetKit.openApp(ctx, panel(), id)));
+        float W = WidgetKit.innerW(s), H = WidgetKit.innerH(s);
+        LiveService.View v = on ? LiveService.view(ctx, src(p), win(p), flight(p)) : null;
+        LiveService.State st = LiveService.state;
+        LiveCalc.Result r = v != null ? v.r : null;
+        boolean fresh = st != null && System.currentTimeMillis() - st.lastFix < 5000;
+        double speed = fresh ? st.speed : Double.NaN;
+        String speedTxt = AltitudeCalc.fin(speed) ? String.format(Locale.ITALY, "%.1f", speed * 3.6) : "—";
+        String speedSub = !on ? "premi ▶ per misurare" : !fresh ? "in attesa del GPS…"
+            : "± " + String.format(Locale.ITALY, "%.1f", (AltitudeCalc.fin(st.speedAcc) && st.speedAcc > 0 ? st.speedAcc : Math.max(0.3, (AltitudeCalc.fin(st.hAcc) ? st.hAcc : 20) / 12)) * 3.6) + " km/h"
+              + (v != null && v.flight && AltitudeCalc.fin(speed) ? " · " + Math.round(speed * 1.943844) + " kn" : "");
+        double h = r != null && r.fin != null ? r.fin.h : Double.NaN;
+        double sg = r != null && r.fin != null ? r.fin.sigma : Double.NaN;
+        double vs = v != null ? v.vs : Double.NaN;
+        String vsMain = AltitudeCalc.fin(vs) ? sign(Math.round(vs * 3600)) : "—";
+        String vsFt = AltitudeCalc.fin(vs) ? "(" + (vs >= 0 ? "+" : "−") + String.format(Locale.ITALY, "%.1f", Math.abs(vs * FT_MIN_PER_MS)) + " ft/min)" : "";
+        int vsColor = !AltitudeCalc.fin(vs) ? WidgetKit.DIM : vs * 3600 > 10 ? WidgetKit.EMERALD : vs * 3600 < -10 ? WidgetKit.SKY : WidgetKit.WHITE;
+        String arrow = !AltitudeCalc.fin(vs) ? "" : Math.abs(vs * 3600) < 10 ? "→ " : vs > 0 ? "↑ " : "↓ ";
+        RemoteViews btn = on ? WidgetKit.button(ctx, "⏹ Stop", R.drawable.widget_btn_red, stop) : WidgetKit.button(ctx, "▶ Play", R.drawable.widget_btn_green, play);
+
+        // ---------- 1x1 e 2x1/3x1 (una riga): velocità e altitudine, ▶/⏹
+        if (s.rows == 1 || (s.cols == 1)) {
+            if (s.cols == 1) {
+                rv.setInt(R.id.w_content, "setGravity", Gravity.CENTER_HORIZONTAL);
+                float sp = WidgetKit.fit(H - 30, 4, W, 9, 7, 16);
+                WidgetKit.add(rv, WidgetKit.lineC(ctx, WidgetKit.txt().b(speedTxt, WidgetKit.WHITE).small(" km/h", WidgetKit.SOFT).get(), sp * 1.2f, WidgetKit.WHITE));
+                WidgetKit.add(rv, WidgetKit.lineC(ctx, WidgetKit.txt().b(alt(h), WidgetKit.WHITE).get(), sp * 1.2f, WidgetKit.WHITE));
+                WidgetKit.add(rv, WidgetKit.lineC(ctx, ft(h), sp * 0.75f, WidgetKit.MUTED));
+                WidgetKit.add(rv, WidgetKit.spacer(ctx));
+                WidgetKit.add(rv, WidgetKit.rowOf(ctx, WidgetKit.smallButton(ctx, on ? "⏹" : "▶", on ? R.drawable.widget_btn_red : R.drawable.widget_btn_green, on ? stop : play)));
+                return rv;
+            }
+            float colW = (W - 50) / 2;
+            float sp = WidgetKit.fit(H, 3.2f, colW, 10, 8, 18);
+            RemoteViews line = WidgetKit.rowFill(ctx);
+            RemoteViews c1 = WidgetKit.col(ctx), c2 = WidgetKit.col(ctx);
+            WidgetKit.addTo(c1, WidgetKit.lineC(ctx, "velocità", sp * 0.6f, WidgetKit.MUTED));
+            WidgetKit.addTo(c1, WidgetKit.lineC(ctx, WidgetKit.txt().b(speedTxt, WidgetKit.WHITE).small(" km/h", WidgetKit.SOFT).get(), sp * 1.3f, WidgetKit.WHITE));
+            WidgetKit.addTo(c2, WidgetKit.lineC(ctx, "altitudine", sp * 0.6f, WidgetKit.MUTED));
+            WidgetKit.addTo(c2, WidgetKit.lineC(ctx, WidgetKit.txt().b(alt(h), WidgetKit.WHITE).get(), sp * 1.3f, WidgetKit.WHITE));
+            WidgetKit.addTo(c2, WidgetKit.lineC(ctx, AltitudeCalc.fin(sg) ? pm(sg) + " · " + ft(h) : ft(h), sp * 0.6f, WidgetKit.MUTED));
+            WidgetKit.addTo(line, c1);
+            WidgetKit.addTo(line, c2);
+            WidgetKit.addTo(line, WidgetKit.smallButton(ctx, on ? "⏹" : "▶", on ? R.drawable.widget_btn_red : R.drawable.widget_btn_green, on ? stop : play));
+            WidgetKit.add(rv, line);
+            return rv;
+        }
+
+        // ---------- da 2 righe in su
+        boolean vsShown = s.cols >= 3 || s.rows >= 3;             // nel 2x2 restano velocità e altitudine
+        boolean methods = s.rows >= 3 && s.cols >= 3;             // righe GPS / barometro / terreno
+        boolean qnh = s.rows >= 4 && s.cols >= 3;                 // pressione e QNH
+        boolean chips = s.cols >= 3;
+        float lines = 2.6f + 2.6f + (vsShown ? 2.4f : 0) + (methods ? 3.2f : 0) + (qnh ? 1.4f : 0) + (chips ? 1.6f : 0) + 0.6f;
+        float sp = WidgetKit.fit(H - 34, lines, W, 34, 7.5f, 13);
+        float big = Math.min(sp * 2.6f, W / (6 * (WidgetKit.CHAR_EM + 0.03f)));
+
+        if (v != null && v.flight) WidgetKit.add(rv, WidgetKit.lineC(ctx, "✈️ In volo (preset Volo): barometro e terreno esclusi", sp * 0.8f, WidgetKit.SKY));
+        // velocità
+        WidgetKit.add(rv, WidgetKit.lineC(ctx, "VELOCITÀ GPS", sp * 0.75f, WidgetKit.MUTED));
+        WidgetKit.add(rv, WidgetKit.lineC(ctx, WidgetKit.txt().b(speedTxt, WidgetKit.WHITE).small(" km/h", WidgetKit.SOFT).get(), big, WidgetKit.WHITE));
+        WidgetKit.add(rv, WidgetKit.lineC(ctx, speedSub + (fresh && s.rows >= 3 && AltitudeCalc.fin(st.hAcc) ? " · ±" + Math.round(st.hAcc) + " m" + (st.sats >= 0 ? " · " + st.sats + " sat" : "") : ""), sp * 0.8f, WidgetKit.MUTED));
+        // altitudine
+        WidgetKit.add(rv, WidgetKit.lineC(ctx, "ALTITUDINE", sp * 0.75f, WidgetKit.MUTED));
+        WidgetKit.add(rv, WidgetKit.lineC(ctx, WidgetKit.txt().b(alt(h), WidgetKit.WHITE).small(AltitudeCalc.fin(sg) ? "  " + pm(sg) : "", WidgetKit.SOFT).get(), big * 0.85f, WidgetKit.WHITE));
+        String altSub = ft(h) + (r != null && r.fin != null ? " · " + r.fin.n + (r.fin.n == 1 ? " metodo" : " metodi") + (r.fin.n > 1 ? ", accordo " + r.fin.agreement : "") : "");
+        WidgetKit.add(rv, WidgetKit.lineC(ctx, altSub, sp * 0.8f, WidgetKit.MUTED));
+        if (methods) {
+            RemoteViews m = WidgetKit.vbox(ctx);
+            m.setInt(R.id.w_box, "setGravity", Gravity.START);
+            WidgetKit.addTo(m, methodLine(ctx, "🛰️ GPS", r != null ? r.gps : null, r != null ? r.w("gps") : 0, r != null && r.fin != null, on ? "in attesa del fix" : "—", sp));
+            String bDet = v != null && v.flight ? (r != null && AltitudeCalc.fin(r.cabin) ? "escluso: cabina (" + alt(r.cabin) + ")" : "escluso in volo")
+                : (r != null && r.pres != null ? "QNH in arrivo…" : st != null && !st.barometer ? "sensore assente" : on ? "in attesa…" : "—");
+            WidgetKit.addTo(m, methodLine(ctx, "🧭 Barometro", v != null && v.flight ? null : r != null ? r.baro : null, r != null ? r.w("baro") : 0, r != null && r.fin != null, bDet, sp));
+            String dDet = v != null && v.flight ? "escluso in volo" : on ? "in arrivo…" : "—";
+            WidgetKit.addTo(m, methodLine(ctx, "🗻 Terreno", v != null && v.flight ? null : r != null ? r.dem : null, r != null ? r.w("dem") : 0, r != null && r.fin != null, dDet, sp));
+            WidgetKit.add(rv, m);
+        }
+        if (qnh && r != null) {
+            StringBuilder q = new StringBuilder(r.pres != null ? "Pressione " + String.format(Locale.ITALY, "%.2f", r.pres.p) + " hPa" : "");
+            if (!r.flight) for (AltitudeCalc.Baro b : r.baroList) q.append(" · ").append(b.src.label).append(" ").append(String.format(Locale.ITALY, "%.1f ±%.1f", b.src.qnh, b.src.sigma));
+            if (AltitudeCalc.fin(r.qnhGps)) q.append(" · dal GPS ").append(String.format(Locale.ITALY, "%.1f ±%.1f", r.qnhGps, r.qnhGpsSigma));
+            WidgetKit.add(rv, WidgetKit.blockC(ctx, q.toString(), sp * 0.72f, WidgetKit.DIM, 2));
+        }
+        if (vsShown) {
+            WidgetKit.add(rv, WidgetKit.spacer(ctx));
+            WidgetKit.add(rv, WidgetKit.lineC(ctx, "VELOCITÀ VERTICALE", sp * 0.75f, WidgetKit.MUTED));
+            WidgetKit.add(rv, WidgetKit.lineC(ctx, WidgetKit.txt().b(arrow + vsMain, vsColor).c(" m/h ", WidgetKit.SOFT).small(vsFt, WidgetKit.MUTED).get(), big * 0.8f, vsColor));
+            String part = v != null && AltitudeCalc.fin(vs) && v.span < win(p) * 0.9 ? " (finora " + (v.span < 60000 ? v.span / 1000 + " s" : v.span / 60000 + " min") + ")" : "";
+            WidgetKit.add(rv, WidgetKit.lineC(ctx, fromSrc(v != null ? v.vsSrc : src(p)) + ", ultimi " + winLabel(win(p)) + part, sp * 0.72f, WidgetKit.DIM));
+        } else WidgetKit.add(rv, WidgetKit.spacer(ctx));
+        if (chips) {   // chip toccabili: fonte, intervallo, preset
+            RemoteViews c = WidgetKit.row(ctx);
+            WidgetKit.addTo(c, chip(ctx, "📈 " + srcName(src(p)), WidgetKit.broadcast(ctx, LiveWidget.class, ACTION_CYCLE, id, 7, 0), sp));
+            WidgetKit.addTo(c, WidgetKit.gap(ctx));
+            WidgetKit.addTo(c, chip(ctx, "⏱ " + winLabel(win(p)), WidgetKit.broadcast(ctx, LiveWidget.class, ACTION_CYCLE, id, 8, 1), sp));
+            WidgetKit.addTo(c, WidgetKit.gap(ctx));
+            WidgetKit.addTo(c, chip(ctx, flight(p) ? "✈️ Volo" : "🥾 Trekking", WidgetKit.broadcast(ctx, LiveWidget.class, ACTION_CYCLE, id, 9, 2), sp));
+            WidgetKit.add(rv, c);
+            WidgetKit.add(rv, WidgetKit.gap(ctx));
+        }
+        WidgetKit.add(rv, WidgetKit.rowOf(ctx, btn));
+        return rv;
+    }
+
+    private static RemoteViews chip(Context ctx, String label, PendingIntent pi, float sp) {
+        RemoteViews b = WidgetKit.button(ctx, label, R.drawable.widget_btn_slate, pi);
+        b.setTextViewTextSize(R.id.w_t, android.util.TypedValue.COMPLEX_UNIT_DIP, Math.max(9, sp * 0.85f));
+        return b;
+    }
+
+    private static RemoteViews methodLine(Context ctx, String label, AltitudeCalc.Estimate e, double w, boolean showW, String detail, float sp) {
+        WidgetKit.Txt t = WidgetKit.txt().add(label + "  ");
+        if (e != null) { t.b(alt(e.h), WidgetKit.WHITE).c(" " + pm(e.sigma), WidgetKit.SOFT); if (showW) t.small("  peso " + Math.round(w * 100) + "%", WidgetKit.DIM); }
+        else t.c(detail, WidgetKit.DIM);
+        return WidgetKit.line(ctx, t.get(), sp, WidgetKit.TEXT);
+    }
+}
