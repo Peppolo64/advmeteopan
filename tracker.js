@@ -27,11 +27,13 @@
         extras: { acc: true, sats: true, speed: true, course: true, pressure: true }, fullGnss: false, keepAwake: true,
     };
     const PROFILES = {
-        walk: { label: 'Camminata / escursione', intervalS: 2, minDistanceM: 2, maxHAcc: 20, maxSpeedAccKmh: 3, minSpeedKmh: 1.2, maxSpeedKmh: 25, warmupAcc: 15, autoPause: true, autoPauseKmh: 1.0, autoPauseS: 30, elevation: 'combined', fullGnss: false },
-        run: { label: 'Corsa', intervalS: 1, minDistanceM: 2, maxHAcc: 15, maxSpeedAccKmh: 3, minSpeedKmh: 3, maxSpeedKmh: 35, warmupAcc: 12, autoPause: true, autoPauseKmh: 2.5, autoPauseS: 10, elevation: 'combined', fullGnss: false },
-        bike: { label: 'Bicicletta', intervalS: 1, minDistanceM: 3, maxHAcc: 20, maxSpeedAccKmh: 4, minSpeedKmh: 4, maxSpeedKmh: 90, warmupAcc: 15, autoPause: true, autoPauseKmh: 3, autoPauseS: 10, elevation: 'combined', fullGnss: false },
+        walk: { label: 'Camminata / escursione', intervalS: 2, minDistanceM: 2, maxHAcc: 20, maxSpeedAccKmh: 3, minSpeedKmh: 1.2, maxSpeedKmh: 25, warmupAcc: 15, autoPause: true, autoPauseKmh: 1.0, autoPauseS: 30, elevation: 'full', fullGnss: false },
+        run: { label: 'Corsa', intervalS: 1, minDistanceM: 2, maxHAcc: 15, maxSpeedAccKmh: 3, minSpeedKmh: 3, maxSpeedKmh: 35, warmupAcc: 12, autoPause: true, autoPauseKmh: 2.5, autoPauseS: 10, elevation: 'full', fullGnss: false },
+        bike: { label: 'Bicicletta', intervalS: 1, minDistanceM: 3, maxHAcc: 20, maxSpeedAccKmh: 4, minSpeedKmh: 4, maxSpeedKmh: 90, warmupAcc: 15, autoPause: true, autoPauseKmh: 3, autoPauseS: 10, elevation: 'full', fullGnss: false },
         car: { label: 'Auto / moto', intervalS: 1, minDistanceM: 5, maxHAcc: 30, maxSpeedAccKmh: 6, minSpeedKmh: 5, maxSpeedKmh: 250, warmupAcc: 20, autoPause: false, autoPauseKmh: 3, autoPauseS: 30, elevation: 'gps', fullGnss: false },
-        survey: { label: 'Rilievo di precisione', intervalS: 1, minDistanceM: 0, maxHAcc: 8, maxSpeedAccKmh: 1.5, minSpeedKmh: 0.5, maxSpeedKmh: 20, warmupAcc: 5, autoPause: false, autoPauseKmh: 0.5, autoPauseS: 60, elevation: 'combined', fullGnss: true },
+        survey: { label: 'Rilievo di precisione', intervalS: 1, minDistanceM: 0, maxHAcc: 8, maxSpeedAccKmh: 1.5, minSpeedKmh: 0.5, maxSpeedKmh: 20, warmupAcc: 5, autoPause: false, autoPauseKmh: 0.5, autoPauseS: 60, elevation: 'full', fullGnss: true },
+        plane: { label: '✈️ Volo in aereo', intervalS: 1, minDistanceM: 20, maxHAcc: 60, maxSpeedAccKmh: 30, minSpeedKmh: 5, maxSpeedKmh: 1200, warmupAcc: 40, autoPause: false, autoPauseKmh: 3, autoPauseS: 60, elevation: 'gps', fullGnss: false, flight: true,
+                 vs: { src: 'gps', win: 10000, unit: 'ftmin', altUnit: 'ft' } },
         battery: { label: 'Risparmio batteria', intervalS: 10, minDistanceM: 10, maxHAcc: 40, maxSpeedAccKmh: 8, minSpeedKmh: 1.5, maxSpeedKmh: 150, warmupAcc: 30, autoPause: true, autoPauseKmh: 1.5, autoPauseS: 60, elevation: 'gps', fullGnss: false },
     };
     function settingsFor(profile, base) {
@@ -46,10 +48,18 @@
         o.maxHAcc = clamp(o.maxHAcc, 2, 500, 25); o.maxSpeedAccKmh = clamp(o.maxSpeedAccKmh, 0.2, 100, 5);
         o.minSpeedKmh = clamp(o.minSpeedKmh, 0, 50, 1.5); o.maxSpeedKmh = clamp(o.maxSpeedKmh, 2, 2000, 40);
         o.warmupAcc = clamp(o.warmupAcc, 2, 500, 15); o.autoPauseKmh = clamp(o.autoPauseKmh, 0, 50, 1); o.autoPauseS = clamp(o.autoPauseS, 3, 3600, 20);
-        if (!['gps', 'baro', 'combined'].includes(o.elevation)) o.elevation = 'combined';
+        if (!['gps', 'baro', 'combined', 'full'].includes(o.elevation)) o.elevation = 'combined';
+        o.flight = !!o.flight;
+        // velocità verticale e unità del percorso (dal riquadro all'avvio, modificabili dopo dal grafico)
+        const vs = Object.assign({ src: 'baro', win: 10000, unit: 'mh', altUnit: 'm' }, (s && s.vs) || {});
+        o.vs = { src: ['baro', 'combined', 'gps'].includes(vs.src) ? vs.src : 'baro', win: VS_WINDOWS.some(([ms]) => ms === +vs.win) ? +vs.win : 10000,
+                 unit: vs.unit === 'ftmin' ? 'ftmin' : 'mh', altUnit: vs.altUnit === 'ft' ? 'ft' : 'm' };
         o.autoPause = !!o.autoPause; o.fullGnss = !!o.fullGnss; o.keepAwake = o.keepAwake !== false;
         return o;
     }
+
+    const VS_WINDOWS = [[5000, '5 s'], [10000, '10 s'], [30000, '30 s'], [60000, '1 min'], [300000, '5 min'], [600000, '10 min'], [900000, '15 min'], [1800000, '30 min'], [3600000, '1 h']];
+    const M_TO_FT = 3.280839895, FT_MIN_PER_MS = 196.850394;
 
     // ---------------------------------------------------------------- punti
     function distanceM(a, b) {
@@ -136,11 +146,141 @@
             if (use.length) {
                 const off = use.map(([d]) => d).sort((a, b) => a - b)[use.length >> 1];
                 kept.forEach((p, i) => { p.ele = Number.isFinite(baroH[i]) ? baroH[i] + off : gpsH[i]; });
-                source = S.elevation;
+                source = S.elevation === 'baro' ? 'baro' : 'combined';   // «full» senza i dati scaricati: si parte dalla combinata
             }
         }
         if (source === 'gps') kept.forEach((p, i) => { p.ele = gpsH[i]; });
-        return { points: kept, rejected, autoPauses, pauses, settings: S, elevationSource: source, gapMs };
+        // complessiva: barometro tarato sul QNH storico + GPS + terreno (dati scaricati a posteriori: opts.altData)
+        let full = null;
+        if (S.elevation === 'full' && opts.altData && kept.length) {
+            full = fullAltitudes(kept, opts.altData, { geoidN, geoidSig: opts.geoidSig, flight: S.flight });
+            if (full) { kept.forEach((p, i) => { if (Number.isFinite(full.ele[i])) p.ele = full.ele[i]; p.flight = full.flight[i]; }); source = 'full'; }
+        }
+        if (source !== 'full') { const fl = flightFlags(kept, null, S.flight); kept.forEach((p, i) => { p.flight = fl[i]; }); }
+        return { points: kept, rejected, autoPauses, pauses, settings: S, elevationSource: source, gapMs, full,
+                 elevationWanted: S.elevation, fullMissing: S.elevation === 'full' && !full };
+    }
+
+    // ---------------------------------------------------------------- quota complessiva a posteriori
+    // In volo (oltre 200 km/h, o più di 300 m sopra il terreno a più di 50 km/h; tenuto 60 s) barometro e terreno non valgono.
+    function flightFlags(pts, demH, forced) {
+        const raw = pts.map((p, i) => forced || p.v > 200 / 3.6 || (demH && Number.isFinite(demH[i]) && Number.isFinite(p.ele) && p.ele - demH[i] > 300 && p.v > 50 / 3.6));
+        const out = raw.slice();
+        let lastOn = -Infinity;
+        for (let i = 0; i < pts.length; i++) { if (raw[i]) lastOn = pts[i].t; else if (pts[i].t - lastOn < 60000) out[i] = true; }
+        lastOn = Infinity;
+        for (let i = pts.length - 1; i >= 0; i--) { if (raw[i]) lastOn = pts[i].t; else if (lastOn - pts[i].t < 60000) out[i] = true; }
+        return out;
+    }
+    /** QNH del modello all'istante t, dal campione più vicino (interpolazione oraria) */
+    function qnhAt(altData, t, lat, lon) {
+        const S = altData && altData.qnh;
+        if (!S || !S.length) return null;
+        let best = null, bd = Infinity;
+        S.forEach(x => { const d = distanceM({ lat, lon }, x) / 1000; if (d < bd) { bd = d; best = x; } });
+        const tt = best.times;
+        if (!tt || !tt.length || t < tt[0] - 3600000 || t > tt[tt.length - 1] + 3600000) return null;
+        let i = 0;
+        while (i < tt.length - 2 && tt[i + 1] <= t) i++;
+        const w = tt.length > 1 ? Math.max(0, Math.min(1, (t - tt[i]) / (tt[i + 1] - tt[i]))) : 0;
+        const lerp = a => a.length > 1 ? a[i] * (1 - w) + a[i + 1] * w : a[0];
+        return { qnh: lerp(best.p), temp: best.temp ? lerp(best.temp) : NaN, elev: best.elev || 0, sigma: Math.hypot(0.8, bd / 50), distKm: bd };
+    }
+    /** Quota del terreno all'istante t (campioni lungo il percorso, interpolati nel tempo; NaN oltre 2 minuti) */
+    function demAt(altData, t) {
+        const D = altData && altData.dem;
+        if (!D || !D.t || !D.t.length) return NaN;
+        let lo = 0, hi = D.t.length - 1;
+        if (t <= D.t[0]) return t >= D.t[0] - 120000 ? D.h[0] : NaN;
+        if (t >= D.t[hi]) return t <= D.t[hi] + 120000 ? D.h[hi] : NaN;
+        while (hi - lo > 1) { const m = (lo + hi) >> 1; if (D.t[m] <= t) lo = m; else hi = m; }
+        if (D.t[hi] - D.t[lo] > 240000) return NaN;
+        const w = (t - D.t[lo]) / (D.t[hi] - D.t[lo]);
+        return D.h[lo] * (1 - w) + D.h[hi] * w;
+    }
+    /**
+     * Quota complessiva della traccia. Il barometro tarato sul QNH storico dà il profilo (liscio); la sua costante si
+     * corregge con la media pesata (inverso delle varianze, come nel pannello Altitudine) di: nessuna correzione
+     * (errore del sensore e del QNH), scarto mediano dal GPS, scarto mediano dal terreno. In volo: solo GPS.
+     * Senza pressione: media pesata punto per punto di GPS e terreno.
+     */
+    function fullAltitudes(pts, altData, o) {
+        const A = root.SkyAltimeter && root.SkyAltimeter.calc;
+        if (!A) return null;
+        const geoidSig = Number.isFinite(o.geoidSig) ? o.geoidSig : 1;
+        const gpsH = pts.map(p => gpsAltitude(p, o.geoidN));
+        const gpsS = pts.map(p => Math.hypot(Number.isFinite(p.vAcc) && p.vAcc > 0 ? p.vAcc : 1.5 * (Number.isFinite(p.hAcc) ? p.hAcc : 20), Number.isFinite(p.msl) ? 0.5 : geoidSig));
+        const demH = pts.map(p => demAt(altData, p.t));
+        pts.forEach((p, i) => { p.ele = Number.isFinite(p.ele) ? p.ele : gpsH[i]; });
+        const flight = flightFlags(pts, demH, o.flight);
+        const baroQ = pts.map((p, i) => {
+            if (!Number.isFinite(p.p)) return NaN;
+            const q = qnhAt(altData, p.t, p.lat, p.lon);
+            if (!q) return NaN;
+            const hRef = Number.isFinite(gpsH[i]) ? gpsH[i] : q.elev;
+            return A.baroEstimate({ p: p.p, sigmaMean: 0.05 }, { qnh: q.qnh, sigma: q.sigma, refElev: 0, topTempC: Number.isFinite(q.temp) ? q.temp - 0.0065 * (hRef - q.elev) : null }, 1.0).h;
+        });
+        const ground = pts.map((p, i) => !flight[i]);
+        const nBaro = baroQ.filter((h, i) => Number.isFinite(h) && ground[i]).length;
+        const med = a => { const v = a.filter(Number.isFinite).sort((x, y) => x - y); return v.length ? v[v.length >> 1] : NaN; };
+        const ele = new Array(pts.length).fill(NaN);
+        let info = { method: 'pointwise', offset: 0, weights: null, agreement: null, nBaro, nDem: demH.filter(Number.isFinite).length };
+        if (nBaro >= Math.max(3, pts.length * 0.5)) {
+            const pr = med(pts.map(p => p.p));
+            const k = A.metersPerHpa(pr, 1013.25);
+            const qs = med(pts.map(p => { const q = qnhAt(altData, p.t, p.lat, p.lon); return q ? q.sigma : NaN; }));
+            const est = [{ id: 'baro', h: 0, sigma: Math.hypot(k * 1.0, k * (Number.isFinite(qs) ? qs : 1)) }];   // sensore ±1 hPa + QNH
+            const dg = pts.map((p, i) => ground[i] ? gpsH[i] - baroQ[i] : NaN).filter(Number.isFinite);
+            const dd = pts.map((p, i) => ground[i] ? demH[i] - baroQ[i] : NaN).filter(Number.isFinite);
+            // campioni indipendenti: GPS circa uno ogni 15 s, terreno circa uno ogni 20 punti
+            const span = (pts[pts.length - 1].t - pts[0].t) / 1000;
+            if (dg.length >= 3) est.push({ id: 'gps', h: med(dg), sigma: Math.max(1, med(gpsS) / Math.sqrt(Math.max(1, Math.min(dg.length, span / 15)))) });
+            if (dd.length >= 3) est.push({ id: 'dem', h: med(dd), sigma: Math.max(2, 5 / Math.sqrt(Math.max(1, dd.length / 20))) });
+            const c = A.combine(est);
+            const off = c ? c.h : 0;
+            pts.forEach((p, i) => { ele[i] = flight[i] ? gpsH[i] : (Number.isFinite(baroQ[i]) ? baroQ[i] + off : gpsH[i]); });
+            info = Object.assign(info, { method: 'baro', offset: off, sigma: c ? c.sigma : NaN, weights: c ? Object.fromEntries(c.weights.map(x => [x.id, x.w])) : null, agreement: c ? c.agreement : null });
+        } else {
+            pts.forEach((p, i) => {
+                const e = [{ id: 'gps', h: gpsH[i], sigma: gpsS[i] }];
+                if (!flight[i] && Number.isFinite(demH[i])) e.push({ id: 'dem', h: demH[i], sigma: Math.hypot(5, 0.15 * (p.hAcc || 10)) });
+                const c = A.combine(e.filter(x => Number.isFinite(x.h)));
+                ele[i] = c ? c.h : gpsH[i];
+            });
+        }
+        return { ele, flight, demH, info };
+    }
+
+    /**
+     * Velocità verticale (m/s) di ogni punto: retta ai minimi quadrati sugli ultimi winMs (finestra mobile, O(n)).
+     * src: 'baro' (pressione, QNH fisso), 'gps' (quota GPS), 'combined' (quota della traccia).
+     */
+    function vsSeries(pts, src, winMs, geoidN) {
+        const h = pts.map(p => src === 'baro' ? baroRel(p) : src === 'gps' ? gpsAltitude(p, geoidN) : p.ele);
+        const out = new Array(pts.length).fill(NaN);
+        if (!pts.length) return out;
+        const t0 = pts[0].t;
+        let a = 0, n = 0, st = 0, sh = 0, stt = 0, sth = 0;
+        const add = (i, sgn) => { const t = (pts[i].t - t0) / 1000; n += sgn; st += sgn * t; sh += sgn * h[i]; stt += sgn * t * t; sth += sgn * t * h[i]; };
+        for (let i = 0; i < pts.length; i++) {
+            if (Number.isFinite(h[i])) add(i, 1);
+            while (a < i && pts[a].t < pts[i].t - winMs) { if (Number.isFinite(h[a])) add(a, -1); a++; }
+            let first = a;
+            while (first < i && !Number.isFinite(h[first])) first++;
+            const span = pts[i].t - pts[first].t;
+            if (n >= 3 && span >= Math.min(2000, winMs * 0.4)) {
+                // ricentrare evita la perdita di precisione sulle somme lunghe
+                const tm = st / n, den = stt - n * tm * tm;
+                if (den > 1e-6) out[i] = (sth - tm * sh) / den;
+            }
+        }
+        return out;
+    }
+    function vsStats(vs) {
+        const v = vs.filter(Number.isFinite);
+        if (!v.length) return null;
+        const up = v.filter(x => x > 0.003);
+        return { maxUp: Math.max(...v), maxDown: Math.min(...v), avgUp: up.length ? up.reduce((a, b) => a + b, 0) / up.length : 0 };
     }
 
     // ---------------------------------------------------------------- app sospesa o GPS senza segnale?
@@ -338,6 +478,8 @@
             if (X.acc && Number.isFinite(p.speedAcc)) sg.push(`<sg:speedacc>${p.speedAcc.toFixed(2)}</sg:speedacc>`);
             if (X.sats && Number.isFinite(p.satsL5)) sg.push(`<sg:satsl5>${p.satsL5}</sg:satsl5>`);
             if (X.pressure && Number.isFinite(p.p)) sg.push(`<sg:pressure>${p.p.toFixed(2)}</sg:pressure>`);
+            if (Number.isFinite(p.vs)) sg.push(`<sg:vspeed>${p.vs.toFixed(3)}</sg:vspeed>`);   // velocità verticale (m/s)
+            if (p.flight) sg.push('<sg:flight>1</sg:flight>');
             const ext = tpx.length || sg.length ? `<extensions>${tpx.length ? `<gpxtpx:TrackPointExtension>${tpx.join('')}</gpxtpx:TrackPointExtension>` : ''}${sg.join('')}</extensions>` : '';
             return `      <trkpt lat="${p.lat.toFixed(7)}" lon="${p.lon.toFixed(7)}">${Number.isFinite(p.ele) ? `<ele>${p.ele.toFixed(1)}</ele>` : ''}<time>${new Date(p.t).toISOString()}</time>${X.sats && Number.isFinite(p.sats) ? `<sat>${p.sats}</sat>` : ''}${ext}</trkpt>`;
         };
@@ -346,7 +488,7 @@
 <gpx version="1.1" creator="SkyGuardian${opts.version ? ' ' + esc(opts.version) : ''}" xmlns="http://www.topografix.com/GPX/1/1"
      xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v2" xmlns:sg="https://skyguardian.app/gpx/1">
   <metadata><name>${esc(opts.name || 'Percorso')}</name><time>${new Date(first ? first.t : Date.now()).toISOString()}</time>
-    <desc>${esc(`Profilo ${S.profile}; intervallo ${S.intervalS} s; distanza minima ${S.minDistanceM} m; precisione massima ${S.maxHAcc} m; quota ${proc.elevationSource}`)}</desc></metadata>
+    <desc>${esc(`Profilo ${S.profile}; intervallo ${S.intervalS} s; distanza minima ${S.minDistanceM} m; precisione massima ${S.maxHAcc} m; quota ${proc.elevationSource}; velocità verticale (sg:vspeed, m/s) da ${S.vs.src} su ${S.vs.win / 1000} s`)}</desc></metadata>
   <trk><name>${esc(opts.name || 'Percorso')}</name>
 ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n')}
   </trk>
@@ -408,7 +550,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
     }
 
     const SAVER_LABELS = ['spento', 'Standard', 'Massimo'];
-    const calc = { GAP_MS, BEAT_MS, SAVER_LABELS, SYSTEM_CAUSES, CAUSE_LABELS, causeIntervals, causeOf, fromBeat, subtractIntervals, intersectIntervals, suspendedIntervals, conditionsOf, DEFAULTS, PROFILES, terrariumElevation, contourInterval, contourSegments, settingsFor, normalizeSettings, distanceM, fromArray, toArray, speedSigma, gpsAltitude,
+    const calc = { VS_WINDOWS, M_TO_FT, FT_MIN_PER_MS, flightFlags, qnhAt, demAt, fullAltitudes, vsSeries, vsStats, GAP_MS, BEAT_MS, SAVER_LABELS, SYSTEM_CAUSES, CAUSE_LABELS, causeIntervals, causeOf, fromBeat, subtractIntervals, intersectIntervals, suspendedIntervals, conditionsOf, DEFAULTS, PROFILES, terrariumElevation, contourInterval, contourSegments, settingsFor, normalizeSettings, distanceM, fromArray, toArray, speedSigma, gpsAltitude,
                    process, stats, speedSeries, toGpx, parseRecovered, fmtDuration, fmtPace, kmh };
 
     // =====================================================================
@@ -449,7 +591,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         const el = opts.elements, plugin = opts.plugin || null;
         const geoidAt = opts.geoidAt || (() => NaN);
         const version = opts.version || '';
-        const state = { open: false, tracking: false, paused: false, background: false, startedAt: 0, endedAt: 0, raw: [], pauses: [],
+        const state = { altData: null, vsView: null, altBusy: null, open: false, tracking: false, paused: false, background: false, startedAt: 0, endedAt: 0, raw: [], pauses: [],
                         live: null, watchId: null, previewId: null, handles: [], map: null, layers: null, renderPending: false,
                         geoidN: NaN, viewing: null, settings: loadSettings(), power: null, archive: [] };
 
@@ -548,6 +690,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                     ${check('keepAwake', 'Processore sempre sveglio in background', 'Evita che il GPS si addormenti a schermo spento (solo app, solo durante la registrazione).')}
                     <label class="block bg-slate-900/50 border border-slate-700 rounded-lg p-2"><span class="text-[12px] text-slate-200">Fonte della quota</span>
                         <select data-k="elevation" ${dis} class="mt-1 w-full px-1.5 py-1 text-sm bg-slate-700 border border-slate-600 rounded text-white disabled:opacity-50">
+                            <option value="full" ${S.elevation === 'full' ? 'selected' : ''}>Complessiva: barometro su QNH storico + GPS + terreno (a fine percorso, serve la rete)</option>
                             <option value="combined" ${S.elevation === 'combined' ? 'selected' : ''}>Combinata: barometro tarato sul GPS di tutto il percorso</option>
                             <option value="baro" ${S.elevation === 'baro' ? 'selected' : ''}>Barometro tarato sul GPS del primo minuto</option>
                             <option value="gps" ${S.elevation === 'gps' ? 'selected' : ''}>Solo GPS</option>
@@ -621,6 +764,10 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             stopPreview();
             state.raw = []; state.pauses = []; state.beats = []; state.viewing = null; state.paused = false; state.background = background; state.endedAt = 0;
             state.trackSettings = normalizeSettings(state.settings);
+            const lc = opts.liveConfig ? opts.liveConfig() : null;
+            if (lc && state.settings.profile !== 'plane') state.trackSettings.vs = { src: lc.src, win: lc.win, unit: lc.unit, altUnit: lc.altUnit };
+            if (lc && lc.flight === 'on') state.trackSettings.flight = true;
+            state.altData = null;
             if (plugin) {
                 try {
                     await attachTrackListeners();
@@ -689,7 +836,8 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             if (state.paused) closePause(Date.now());
             state.paused = false;
             state.endedAt = Date.now();
-            await saveToArchive({ startedAt: state.startedAt, endedAt: state.endedAt, background: state.background, settings: state.trackSettings, raw: state.raw, pauses: state.pauses, beats: state.beats });
+            const saved = await saveToArchive({ startedAt: state.startedAt, endedAt: state.endedAt, background: state.background, settings: state.trackSettings, raw: state.raw, pauses: state.pauses, beats: state.beats });
+            if (saved) ensureAltData(saved);
             if (plugin && plugin.markArchived) await plugin.markArchived().catch(() => {});   // il file nativo non va più recuperato
             renderAll();
             if (state.open && document.visibilityState !== 'hidden') startPreview();
@@ -711,6 +859,62 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             return { v: 3, distance: st.distance, elapsed: st.elapsed, avg: st.avg, points: proc.points.length, classified: st.classified, legacy: st.legacy,
                      suspendedTime: st.suspendedTime, noSignalTime: st.noSignalTime, gapTime: st.gapTime, causeTime: st.causeTime, conditions: st.conditions };
         }
+        // ---------- quota complessiva: QNH storico lungo il percorso e quota del terreno, scaricati una volta e salvati
+        async function fetchJsonT(url, ms) {
+            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(() => ctrl.abort(), ms || 15000) : null;
+            try { const r = await fetch(url, ctrl ? { signal: ctrl.signal } : {}); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+            finally { if (timer) clearTimeout(timer); }
+        }
+        async function fetchAltData(raw) {
+            const pts = raw.filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon) && Number.isFinite(p.t));
+            if (pts.length < 2) return null;
+            // campioni di QNH: punti distanti almeno 15 km tra loro (al massimo 8)
+            const samples = [];
+            for (const p of pts) { if (samples.length >= 8) break; if (samples.every(x => distanceM(x, p) > 15000)) samples.push({ lat: p.lat, lon: p.lon }); }
+            const day = ms => new Date(ms).toISOString().slice(0, 10);
+            const t0 = pts[0].t - 3600000, t1 = pts[pts.length - 1].t + 3600000;
+            const old = Date.now() - t0 > 85 * 86400000;
+            const base = old ? 'https://archive-api.open-meteo.com/v1/archive' : 'https://api.open-meteo.com/v1/forecast';
+            const d = await fetchJsonT(`${base}?latitude=${samples.map(x => x.lat.toFixed(4)).join(',')}&longitude=${samples.map(x => x.lon.toFixed(4)).join(',')}`
+                + `&hourly=pressure_msl,temperature_2m&start_date=${day(t0)}&end_date=${day(t1)}&timezone=GMT&timeformat=unixtime`);
+            const arr = Array.isArray(d) ? d : [d];
+            const qnh = arr.map((x, i) => {
+                const keep = x.hourly.time.map((t, k) => [t * 1000, x.hourly.pressure_msl[k], x.hourly.temperature_2m[k]]).filter(([, p]) => Number.isFinite(p));
+                return { lat: samples[i].lat, lon: samples[i].lon, elev: x.elevation, times: keep.map(k => k[0]), p: keep.map(k => k[1]), temp: keep.map(k => Number.isFinite(k[2]) ? k[2] : NaN) };
+            }).filter(x => x.times.length);
+            // quota del terreno: un punto ogni 20 s o 100 m (al massimo 1000, a gruppi di 100)
+            let thin = [];
+            pts.forEach(p => { const l = thin[thin.length - 1]; if (!l || p.t - l.t >= 20000 || distanceM(l, p) >= 100) thin.push(p); });
+            if (thin.length > 1000) { const k = Math.ceil(thin.length / 1000); thin = thin.filter((p, i) => i % k === 0); }
+            const dem = { t: [], h: [] };
+            for (let i = 0; i < thin.length; i += 100) {
+                const g = thin.slice(i, i + 100);
+                try {
+                    const e = await fetchJsonT(`https://api.open-meteo.com/v1/elevation?latitude=${g.map(p => p.lat.toFixed(5)).join(',')}&longitude=${g.map(p => p.lon.toFixed(5)).join(',')}`);
+                    g.forEach((p, k) => { if (Number.isFinite(e.elevation[k])) { dem.t.push(p.t); dem.h.push(e.elevation[k]); } });
+                } catch (err) { /* senza terreno: resta barometro + GPS */ }
+            }
+            if (!qnh.length && !dem.t.length) return null;
+            return { v: 1, at: Date.now(), qnh, dem };
+        }
+        async function ensureAltData(rec) {
+            if (!rec || rec.altData || normalizeSettings(rec.settings).elevation !== 'full') return;
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+            if (state.altBusy === rec.id) return;
+            state.altBusy = rec.id;
+            try {
+                const data = await fetchAltData(rec.points.map(fromArray));
+                if (data) {
+                    const fresh = await archive.get(rec.id).catch(() => null) || rec;
+                    fresh.altData = data;
+                    await archive.put(fresh);
+                    if (state.viewing === rec.id) { state.altData = data; recompute(); }
+                }
+            } catch (e) { /* offline o servizio non raggiungibile: si riprova all'apertura */ }
+            state.altBusy = null;
+        }
+
         async function saveToArchive(t, nameSuffix) {
             if (!t.raw.length) { say('Percorso senza punti: non salvato.', 4000); return null; }
             const d = new Date(t.startedAt);
@@ -812,7 +1016,9 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             if (a === 'open' && !state.tracking) {
                 state.viewing = id; state.raw = rec.points.map(fromArray); state.pauses = rec.pauses || []; state.beats = rec.beats || []; state.startedAt = rec.startedAt; state.endedAt = rec.endedAt;
                 state.background = rec.background; state.trackSettings = normalizeSettings(rec.settings);
+                state.altData = rec.altData || null; state.vsView = null;
                 state.drawnCount = -1;
+                if (!rec.altData) ensureAltData(rec);
                 renderArchive(); render();
             }
         }
@@ -821,7 +1027,12 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             const d = new Date(rec.startedAt);
             const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
             const name = `skyguardian-${stamp}.gpx`;
-            const proc = process(raw, { settings: rec.settings, pauses: rec.pauses, geoidN: Number.isFinite(state.geoidN) ? state.geoidN : (raw[0] ? geoidAt(raw[0].lat, raw[0].lon) : NaN) });
+            if (!rec.altData && normalizeSettings(rec.settings).elevation === 'full') { await ensureAltData(rec); rec = await archive.get(rec.id).catch(() => rec) || rec; }
+            const gN = Number.isFinite(state.geoidN) ? state.geoidN : (raw[0] ? geoidAt(raw[0].lat, raw[0].lon) : NaN);
+            const proc = process(raw, { settings: rec.settings, pauses: rec.pauses, geoidN: gN, altData: rec.altData });
+            const V = proc.settings.vs;
+            const vs = vsSeries(proc.points, V.src, V.win, gN);
+            proc.points.forEach((p, i) => { p.vs = vs[i]; });
             const gpx = toGpx(proc, { name: rec.name, version });
             if (plugin) { try { await plugin.exportGpx({ name, gpx }); } catch (e) { say('GPX: ' + (e.message || e)); } return; }
             const url = URL.createObjectURL(new Blob([gpx], { type: 'application/gpx+xml' }));
@@ -879,8 +1090,37 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             requestAnimationFrame(() => { state.renderPending = false; render(); });
         }
         function recompute() { state.drawnCount = -1; scheduleRender(); }
+        /** Velocità verticale e unità in uso: quelle del percorso, o quelle cambiate dal grafico */
+        function vsConfig(proc) { return Object.assign({}, (proc && proc.settings && proc.settings.vs) || normalizeSettings(state.settings).vs, state.vsView || {}); }
+        function renderVsControls(on, V) {
+            if (!el.chartModes) return;
+            let box = document.getElementById('trkVsCtl');
+            if (!box) {
+                box = document.createElement('div');
+                box.id = 'trkVsCtl';
+                box.className = 'mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-400';
+                el.chartModes.parentElement.insertAdjacentElement('afterend', box);
+                box.addEventListener('change', async e => {
+                    const t = e.target.closest('[data-vs]');
+                    if (!t) return;
+                    state.vsView = Object.assign({}, state.vsView || {}, { [t.dataset.vs]: t.dataset.vs === 'win' ? +t.value : t.value });
+                    // si salva nel percorso: grafico, statistiche e GPX lo useranno anche in seguito
+                    if (state.tracking && state.trackSettings) state.trackSettings.vs = Object.assign({}, state.trackSettings.vs, state.vsView);
+                    else if (state.viewing) {
+                        const rec = await archive.get(state.viewing).catch(() => null);
+                        if (rec) { rec.settings = Object.assign({}, rec.settings, { vs: Object.assign({}, normalizeSettings(rec.settings).vs, state.vsView) }); await archive.put(rec).catch(() => {}); state.trackSettings = normalizeSettings(rec.settings); }
+                    }
+                    recompute();
+                });
+            }
+            box.classList.toggle('hidden', !on);
+            if (!on) return;
+            const o = (k, list) => `<select data-vs="${k}" class="px-1 py-0.5 bg-slate-700 border border-slate-600 rounded text-white text-[11px]">${list.map(([v, t]) => `<option value="${v}" ${String(V[k]) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+            const html = `Velocità verticale: ${o('src', [['baro', 'barometro'], ['combined', 'quota della traccia'], ['gps', 'GPS']])} su ${o('win', VS_WINDOWS)} ${o('unit', [['mh', 'm/h'], ['ftmin', 'ft/min']])} · quota ${o('altUnit', [['m', 'm'], ['ft', 'ft']])}`;
+            if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+        }
         function currentProc() {
-            return process(state.raw, { settings: state.trackSettings || state.settings, pauses: state.pauses, geoidN: state.geoidN });
+            return process(state.raw, { settings: state.trackSettings || state.settings, pauses: state.pauses, geoidN: state.geoidN, altData: state.altData });
         }
         function render() {
             const p = state.live;
@@ -888,7 +1128,8 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             if (fresh && Number.isFinite(p.speed)) {
                 const sg = speedSigma(p);
                 el.speed.textContent = kmh(p.speed);
-                el.speedErr.textContent = `± ${kmh(sg.sigma)} km/h${sg.estimated ? ' (stimato)' : ''}`;
+                const kn = opts.liveInFlight && opts.liveInFlight() ? ` · ${Math.round(p.speed * 1.943844)} kn` : '';   // in volo anche in nodi
+                el.speedErr.textContent = `± ${kmh(sg.sigma)} km/h${sg.estimated ? ' (stimato)' : ''}${kn}`;
             } else {
                 el.speed.textContent = '—';
                 el.speedErr.textContent = state.tracking && state.paused ? 'in pausa · GPS spento' : fresh ? 'velocità non fornita dal GPS' : (state.open ? 'in attesa del segnale GPS…' : '');
@@ -900,16 +1141,27 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             const proc = currentProc();
             const st = stats(proc, { startedAt: state.startedAt, now, live: state.tracking && !state.paused, beats: state.beats });
             const cell = (k, v, sub) => `<div class="bg-slate-900/60 border border-slate-700 rounded-lg p-2"><div class="text-[10px] uppercase tracking-wide text-slate-400">${k}</div><div class="text-lg font-bold text-white leading-tight">${v}</div>${sub ? `<div class="text-[10px] text-slate-500">${sub}</div>` : ''}</div>`;
-            const eleSrc = { gps: 'dal GPS', baro: 'dal barometro', combined: 'barometro + GPS' }[st.elevationSource];
+            const eleSrc = { gps: 'dal GPS', baro: 'dal barometro', combined: 'barometro + GPS', full: 'complessiva' }[st.elevationSource]
+                + (proc.fullMissing ? (state.tracking ? ' (complessiva a fine percorso)' : state.altBusy ? ' (complessiva in calcolo…)' : ' (complessiva: serve la rete)') : '');
+            const V = vsConfig(proc);
+            const altF = m => !Number.isFinite(m) ? '—' : V.altUnit === 'ft' ? `${Math.round(m * M_TO_FT).toLocaleString('it-IT')} ft` : `${Math.round(m).toLocaleString('it-IT')} m`;
+            const vsF = ms => !Number.isFinite(ms) ? '—' : V.unit === 'ftmin' ? `${ms > 0 ? '+' : ''}${Math.round(ms * FT_MIN_PER_MS).toLocaleString('it-IT')} ft/min` : `${ms > 0 ? '+' : ''}${Math.round(ms * 3600).toLocaleString('it-IT')} m/h`;
+            const vsArr = proc.points.length ? vsSeries(proc.points, V.src, V.win, state.geoidN) : [];
+            const vst = vsStats(vsArr);
+            state.vsCache = { proc, vs: vsArr, V };
+            const vsSub = `${{ baro: 'barometro', combined: 'quota', gps: 'GPS' }[V.src]} · ${(VS_WINDOWS.find(([x]) => x === V.win) || [0, ''])[1]}`;
             el.stats.innerHTML = has ? [
                 cell('Velocità media', `${kmh(st.avg)} km/h`, `escluse le pause · ${fmtPace(st.avg)}`),
                 cell('Media in movimento', `${kmh(st.avgMoving)} km/h`, fmtPace(st.avgMoving)),
                 cell('Distanza', `${(st.distance / 1000).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km`, `${proc.points.length} punti validi`),
                 cell('Durata', fmtDuration(st.elapsed), `in movimento ${fmtDuration(st.moving)}${st.pauseTime ? ` · pause ${fmtDuration(st.pauseTime)}` : ''}`),
                 cell('Velocità massima', `${kmh(st.max)} km/h`),
-                cell('Quota', Number.isFinite(st.altitude) ? `${Math.round(st.altitude)} m` : '—', `s.l.m. · ${eleSrc}`),
-                cell('Salita', `${Math.round(st.gain)} m`, eleSrc),
-                cell('Discesa', `${Math.round(st.loss)} m`, eleSrc),
+                cell('Quota', altF(st.altitude), `s.l.m. · ${eleSrc}`),
+                cell('Salita', altF(st.gain), eleSrc),
+                cell('Discesa', altF(st.loss), eleSrc),
+                cell('Salita più rapida', vst ? vsF(vst.maxUp) : '—', vsSub),
+                cell('Discesa più rapida', vst ? vsF(vst.maxDown) : '—', vsSub),
+                cell('Media in salita', vst ? vsF(vst.avgUp) : '—', 'velocità verticale media quando sale'),
             ].join('') : '';
             const rj = proc.rejected, rjTot = Object.values(rj).reduce((a, b) => a + b, 0);
             el.filterNote.textContent = has && (rjTot || proc.autoPauses.length)
@@ -942,14 +1194,17 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             const c = el.chart;
             const w = c.clientWidth, h = c.clientHeight;
             if (!w || !h) return;
-            const mode = state.chartMode, showV = mode !== 'alt', showA = mode !== 'speed';
+            const mode = state.chartMode, vsMode = mode === 'vs', showV = mode !== 'alt' && !vsMode, showA = mode !== 'speed';
+            const V = vsConfig(proc), af = V.altUnit === 'ft' ? M_TO_FT : 1;
+            renderVsControls(vsMode, V);
             if (el.chartModes) el.chartModes.querySelectorAll('[data-mode]').forEach(b => {
                 const on = b.dataset.mode === mode;
                 b.classList.toggle('bg-blue-600', on); b.classList.toggle('text-white', on); b.classList.toggle('text-slate-300', !on);
             });
             if (el.chartLegend) el.chartLegend.innerHTML = [
                 showV && '<span class="text-sky-400">━</span> velocità', showV && '<span class="text-amber-400">┅</span> media',
-                showA && '<span class="text-emerald-400">━</span> altitudine', '<span class="text-yellow-300">■</span> fermato dal sistema', '<span class="text-red-400">■</span> senza segnale', '<span class="text-slate-400">■</span> pausa'].filter(Boolean).join(' · ');
+                vsMode && `<span style="color:#a78bfa">━</span> velocità verticale (${V.unit === 'ftmin' ? 'ft/min' : 'm/h'})`,
+                showA && `<span class="text-emerald-400">━</span> altitudine (${V.altUnit})`, '<span class="text-yellow-300">■</span> fermato dal sistema', '<span class="text-red-400">■</span> senza segnale', '<span class="text-slate-400">■</span> pausa'].filter(Boolean).join(' · ');
             const dpr = Math.min(window.devicePixelRatio || 1, 3);
             if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
             const ctx = c.getContext('2d');
@@ -958,11 +1213,11 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             const t0 = state.startedAt || (proc.points[0] && proc.points[0].t) || now, t1 = Math.max(now, t0 + 60000);
             const series = speedSeries(proc, { startedAt: t0, now: state.tracking ? now : null, paused: state.paused });
             const vmax = Math.max(10, ...series.map(s => s[1])) * 1.15;
-            const eles = proc.points.map(p => p.ele).filter(Number.isFinite);
+            const eles = proc.points.map(p => p.ele * af).filter(Number.isFinite);
             let amin = eles.length ? Math.min(...eles) : 0, amax = eles.length ? Math.max(...eles) : 100;
             const span = Math.max(20, amax - amin);
             amin = Math.floor((amin - span * 0.1) / 5) * 5; amax = Math.ceil((amax + span * 0.1) / 5) * 5;
-            const L = showV ? 34 : 6, R = showA ? 40 : 6, B = 18, T = 8;
+            const L = showV ? 34 : vsMode ? 46 : 6, R = showA ? 40 : 6, B = 18, T = 8;
             const X = t => L + (t - t0) / (t1 - t0) * (w - L - R);
             const Yv = v => T + (1 - v / vmax) * (h - T - B), Ya = a => T + (1 - (a - amin) / (amax - amin)) * (h - T - B);
             ctx.font = '10px system-ui, sans-serif'; ctx.lineWidth = 1;
@@ -994,13 +1249,34 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                 proc.points.forEach(p => { if (!Number.isFinite(p.ele)) return; if (p.newSeg || !segs.length) segs.push([]); segs[segs.length - 1].push(p); });
                 segs.forEach(sg => {
                     if (!showV && sg.length > 1) {
-                        ctx.fillStyle = 'rgba(52,211,153,0.15)'; ctx.beginPath();
-                        ctx.moveTo(X(sg[0].t), h - B); sg.forEach(p => ctx.lineTo(X(p.t), Ya(p.ele))); ctx.lineTo(X(sg[sg.length - 1].t), h - B); ctx.closePath(); ctx.fill();
+                        ctx.fillStyle = vsMode ? 'rgba(52,211,153,0.08)' : 'rgba(52,211,153,0.15)'; ctx.beginPath();
+                        ctx.moveTo(X(sg[0].t), h - B); sg.forEach(p => ctx.lineTo(X(p.t), Ya(p.ele * af))); ctx.lineTo(X(sg[sg.length - 1].t), h - B); ctx.closePath(); ctx.fill();
                     }
-                    ctx.strokeStyle = '#34d399'; ctx.lineWidth = 1.8; ctx.beginPath();
-                    sg.forEach((p, i) => { if (i) ctx.lineTo(X(p.t), Ya(p.ele)); else ctx.moveTo(X(p.t), Ya(p.ele)); });
+                    ctx.strokeStyle = vsMode ? 'rgba(52,211,153,0.45)' : '#34d399'; ctx.lineWidth = vsMode ? 1.2 : 1.8; ctx.beginPath();
+                    sg.forEach((p, i) => { if (i) ctx.lineTo(X(p.t), Ya(p.ele * af)); else ctx.moveTo(X(p.t), Ya(p.ele * af)); });
                     ctx.stroke();
                 });
+            }
+            // velocità verticale (asse a sinistra, simmetrico attorno allo zero)
+            if (vsMode) {
+                const k = V.unit === 'ftmin' ? FT_MIN_PER_MS : 3600;
+                const vs = (state.vsCache && state.vsCache.proc === proc) ? state.vsCache.vs : vsSeries(proc.points, V.src, V.win, state.geoidN);
+                const vals = vs.filter(Number.isFinite).map(v => v * k);
+                const m = Math.max(V.unit === 'ftmin' ? 100 : 60, ...vals.map(Math.abs)) * 1.15;
+                const Yz = v => T + (1 - (v + m) / (2 * m)) * (h - T - B);
+                const steps = [10, 20, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 50000];
+                const st2 = steps.find(x => m / x <= 3) || 100000;
+                ctx.fillStyle = '#c4b5fd'; ctx.textAlign = 'right';
+                for (let v = -Math.floor(m / st2) * st2; v <= m; v += st2) { gridLine(Yz(v)); ctx.fillText((v > 0 ? '+' : '') + v.toLocaleString('it-IT'), L - 4, Yz(v) + 3); }
+                ctx.strokeStyle = 'rgba(196,181,253,0.5)'; ctx.beginPath(); ctx.moveTo(L, Yz(0)); ctx.lineTo(w - R, Yz(0)); ctx.stroke();
+                ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 1.8; ctx.beginPath();
+                let pen = false;
+                proc.points.forEach((p, i) => {
+                    if (!Number.isFinite(vs[i]) || p.newSeg) { pen = false; if (!Number.isFinite(vs[i])) return; }
+                    const x = X(p.t), y = Yz(vs[i] * k);
+                    if (pen) ctx.lineTo(x, y); else { ctx.moveTo(x, y); pen = true; }
+                });
+                ctx.stroke();
             }
             // velocità e media
             if (showV) {
@@ -1242,7 +1518,10 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         init();
         /** Nuova frequenza dell'anteprima GPS (1/2/3 Hz) */
         function restartPreview() { if (state.previewOn) { stopPreview(); startPreview(); } }
-        return { setOpen, onVisibility, restartPreview, get tracking() { return state.tracking; }, get points() { return state.raw; } };
+        return { setOpen, onVisibility, restartPreview, get tracking() { return state.tracking; }, get points() { return state.raw; },
+                 setLiveConfig(cfg) { state.liveCfg = cfg; },
+                 /** Profilo «Volo in aereo» (scelto o in registrazione): il riquadro considera sempre il volo */
+                 get flightProfile() { return !!(state.tracking ? state.trackSettings && state.trackSettings.flight : normalizeSettings(state.settings).flight); } };
     }
 
     const api = { calc, createPanel, archive };

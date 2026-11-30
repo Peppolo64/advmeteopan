@@ -50,4 +50,23 @@ ok('offline o senza barometro: solo le fonti disponibili', () => {
     assert.strictEqual(none.final, null);
 });
 
+ok('in volo: barometro (cabina) e terreno esclusi, solo GPS; rilevamento del volo', () => {
+    const fixes = [{ t: T, lat: 41.9, lon: 12.5, hAcc: 5, msl: 10700, vAcc: 10, speed: 225 }];
+    const r = L.instant(A, { fixes, pressures: [{ t: T, hPa: 790 }], sources: [{ id: 'model', label: 'modello', qnh: 1015, sigma: 0.8, refElev: 0 }], dem: { h: 400, slope: 0 }, geoidN: NaN, geoidSig: 3, flight: true });
+    assert.strictEqual(r.final.n, 1); assert.strictEqual(r.weights.gps, 1); assert.strictEqual(r.weights.baro, 0);
+    near(r.cabin, A.isaAltitude(790, 1013.25), 1e-9, 'quota della cabina');
+    assert.ok(L.flightNow(225, NaN), 'oltre 200 km/h');
+    assert.ok(L.flightNow(30, 1500) && !L.flightNow(5, 1500), 'alto sul terreno ma solo se in movimento');
+    assert.ok(!L.flightNow(20, 50), 'in auto: no');
+});
+
+ok('scelte del riquadro: intervalli, unità, preimpostazioni', () => {
+    assert.deepStrictEqual(L.WINDOWS.map(w => w[1]), ['5 s', '10 s', '30 s', '1 min', '5 min', '10 min', '15 min', '30 min', '1 h']);
+    assert.deepStrictEqual(L.normalize({ src: 'x', win: 7, unit: 'y', hz: 9 }), L.DEFAULTS);
+    assert.strictEqual(L.normalize(L.PRESETS.plane).unit, 'ftmin'); assert.strictEqual(L.normalize(L.PRESETS.climb).win, 1800000);
+    const f = L.fmtVs(1, 'ftmin'), m = L.fmtVs(-0.1, 'mh');
+    assert.strictEqual(f.unit, 'ft/min'); assert.strictEqual(f.main, '+197'); assert.ok(/\+3\.?600 m\/h/.test(f.alt));
+    assert.strictEqual(m.main, '−360'); assert.strictEqual(L.fmtVs(NaN, 'mh').main, '—');
+});
+
 console.log(`\n${n} test superati`);

@@ -269,4 +269,70 @@ ok('recupero con i battiti e intervalli', () => {
     assert.deepStrictEqual(C.intersectIntervals([[0, 10000]], [[5000, 20000]]), [[5000, 10000]]);
 });
 
+// ---------------------------------------------------------------- velocità verticale e quota complessiva
+require(path.join(__dirname, '..', 'www', 'altimeter.js'));
+ok('velocità verticale della traccia: finestra mobile (barometro, GPS, quota), come nel riquadro', () => {
+    const pts = [];
+    for (let s2 = 0; s2 <= 1200; s2++) {   // 20 minuti: 10 min di salita a 600 m/h, poi 10 min di discesa a 300 m/h
+        const h = s2 <= 600 ? s2 / 6 : 100 - (s2 - 600) / 12;
+        const hPa = 1013.25 * Math.pow(1 - h / 44330.77, 5.25588);
+        pts.push({ t: T0 + s2 * 1000, lat: LAT0, lon: LON0, msl: h + (s2 % 2 ? 2 : -2), p: hPa, ele: h, v: 1 });
+    }
+    const baro = C.vsSeries(pts, 'baro', 30000), gps = C.vsSeries(pts, 'gps', 60000), comb = C.vsSeries(pts, 'combined', 600000);
+    near(baro[300] * 3600, 600, 1, 'salita dal barometro'); near(baro[900] * 3600, -300, 1, 'discesa dal barometro');
+    near(gps[300] * 3600, 600, 30, 'salita dal GPS rumoroso (1 min)');
+    near(comb[600] * 3600, 600, 1, 'quota su 10 min alla fine della salita');
+    assert.ok(Number.isNaN(baro[1]), 'meno di 3 punti: non disponibile');
+    const st2 = C.vsStats(baro);
+    near(st2.maxUp * 3600, 600, 1); near(st2.maxDown * 3600, -300, 1); near(st2.avgUp * 3600, 600, 20);
+    // confronto con la regressione di livealt.js
+    const L = require(path.join(__dirname, '..', '..', 'livealt.js')).calc;
+    const ser = pts.map(p => ({ t: p.t, h: 44330.77 * (1 - Math.pow(p.p / 1013.25, 1 / 5.25588)) }));
+    near(C.vsSeries(pts, 'baro', 30000)[700], L.slope(ser.slice(0, 701), pts[700].t, 30000), 1e-6, 'stessa retta del riquadro');
+});
+
+ok('quota complessiva: barometro su QNH storico, costante corretta con GPS e terreno; in volo solo GPS', () => {
+    const qnhSeries = { lat: LAT0, lon: LON0, elev: 50, times: [T0 - 3600e3, T0, T0 + 3600e3, T0 + 7200e3], p: [1015, 1014, 1013, 1012], temp: [15, 15, 15, 15] };
+    const altData = { v: 1, qnh: [qnhSeries], dem: { t: [], h: [] } };
+    const pts = [];
+    for (let s2 = 0; s2 <= 1800; s2 += 2) {
+        const t = T0 + s2 * 1000, h = 300 + s2 / 10;   // salita costante da 300 a 480 m
+        const q = C.qnhAt(altData, t, LAT0, LON0).qnh;
+        const hPa = q * Math.pow(1 - h / 44330.77, 5.25588) + 0.5;   // barometro starato di +0,5 hPa (circa −4 m)
+        altData.dem.t.push(t); altData.dem.h.push(h + 1);           // terreno con +1 m
+        pts.push({ t, lat: LAT0, lon: LON0, hAcc: 4, vAcc: 5, msl: h + (s2 % 4 ? 3 : -3), p: hPa, v: 1.2 });
+    }
+    near(C.qnhAt(altData, T0 + 1800e3, LAT0, LON0).qnh, 1013.5, 1e-9, 'QNH interpolato nel tempo');
+    near(C.demAt(altData, T0 + 1001e3), 401.1, 0.2, 'terreno interpolato');
+    const r = C.fullAltitudes(pts, altData, { geoidN: NaN, flight: false });
+    assert.strictEqual(r.info.method, 'baro');
+    const err = r.ele.map((e, i) => e - (300 + (pts[i].t - T0) / 10000));
+    near(err.reduce((a, b) => a + b, 0) / err.length, 0, 2.5, 'errore medio');
+    assert.ok(Math.max(...err) - Math.min(...err) < 1.5, 'profilo liscio come il barometro');
+    assert.ok(r.info.weights.gps > 0 && r.info.weights.dem > 0 && r.info.weights.baro > 0, 'pesi di barometro, GPS e terreno');
+    const fl = C.fullAltitudes(pts.map(p => Object.assign({}, p, { v: 230 })), altData, { geoidN: NaN, flight: false });
+    assert.ok(fl.flight.every(Boolean), 'oltre 200 km/h: in volo');
+    near(fl.ele[10], pts[10].msl, 1e-9, 'in volo la quota è quella GPS');
+    // nel processo: elevazione «full» con i dati, ripiego senza dati
+    const raw = pts.map(p => Object.assign({}, p, { speed: 1.2, speedAcc: 0.3 }));
+    const S = Object.assign({}, RAW, { elevation: 'full' });
+    const withData = C.process(raw, { settings: S, altData });
+    assert.strictEqual(withData.elevationSource, 'full'); assert.ok(!withData.fullMissing);
+    const noData = C.process(raw, { settings: S });
+    assert.ok(noData.fullMissing && noData.elevationSource !== 'full', 'senza dati: quota combinata, «complessiva» in attesa');
+});
+
+ok('profilo «Volo in aereo», impostazioni della velocità verticale e GPX con sg:vspeed', () => {
+    const s2 = C.settingsFor('plane');
+    assert.ok(s2.flight && s2.elevation === 'gps' && s2.maxSpeedKmh >= 1000 && !s2.autoPause);
+    const ns = C.normalizeSettings(s2);
+    assert.deepStrictEqual(ns.vs, { src: 'gps', win: 10000, unit: 'ftmin', altUnit: 'ft' });
+    assert.strictEqual(C.normalizeSettings({ vs: { win: 12345, src: 'x' } }).vs.win, 10000, 'intervallo non valido');
+    assert.strictEqual(C.settingsFor('walk').elevation, 'full');
+    const proc = C.process(walk(60, 5), { settings: RAW });
+    proc.points.forEach((p, i) => { p.vs = i > 3 ? 0.25 : NaN; });
+    const gpx = C.toGpx(proc, { name: 't' });
+    assert.ok(gpx.includes('<sg:vspeed>0.250</sg:vspeed>') && /velocità verticale/.test(gpx));
+});
+
 console.log(`\n${n} test superati`);
