@@ -199,7 +199,7 @@ public class LiveService extends Service implements SensorEventListener {
                     List<AltitudeCalc.QnhSource> out = new ArrayList<>();
                     try {
                         List<AltitudeCalc.Metar> ms = AltitudeCalc.nearestMetar(AltitudeService.metars(lat, lon), lat, lon, System.currentTimeMillis());
-                        if (!ms.isEmpty()) { AltitudeCalc.Metar m = ms.get(0); out.add(new AltitudeCalc.QnhSource("metar", "METAR " + m.icao, m.altim, AltitudeCalc.metarQnhSigma(m), m.elev, m.temp, Double.NaN)); }
+                        if (!ms.isEmpty()) { AltitudeCalc.Metar m = ms.get(0); out.add(new AltitudeCalc.QnhSource("metar", "METAR " + m.icao + String.format(Locale.ITALY, " · %.0f km, %.0f min fa", m.distKm, m.ageH * 60), m.altim, AltitudeCalc.metarQnhSigma(m), m.elev, m.temp, Double.NaN)); }
                     } catch (Exception ignored) { }
                     try {
                         JSONObject c = new JSONObject(WidgetNet.get(String.format(Locale.ROOT,

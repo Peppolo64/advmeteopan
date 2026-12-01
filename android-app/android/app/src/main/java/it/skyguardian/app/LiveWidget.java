@@ -135,10 +135,11 @@ public class LiveWidget extends BaseWidget {
         }
 
         // ---------- 4x2 e 4x3: due colonne (velocità e altitudine | metodi e QNH), poi velocità verticale e comandi
-        if (s.cols >= 4 && s.rows <= 3) {
-            float topH = H - 34 - 6;
+        if (s.cols >= 4) {
+            boolean tall = s.rows >= 4;   // 4x4, 4x5: testo più grande e riquadro QNH completo
+            float topH = tall ? H * 0.5f : H - 34 - 6;
             float colW = (W - 10) / 2;
-            float sp = WidgetKit.fit(topH, 2.2f * 2 + 1.6f * 2 + 2.2f, colW, 30, 7.5f, 13);
+            float sp = WidgetKit.fit(topH, 2.2f * 2 + 1.6f * 2 + 2.2f, colW, 30, 7.5f, tall ? 15 : 13);
             float big = Math.min(sp * 2.3f, colW / (7 * (WidgetKit.CHAR_EM + 0.03f)));
             RemoteViews top = WidgetKit.row(ctx);
             RemoteViews left = WidgetKit.col(ctx);
@@ -160,11 +161,30 @@ public class LiveWidget extends BaseWidget {
                 StringBuilder q = new StringBuilder(r.pres != null ? String.format(Locale.ITALY, "%.2f hPa", r.pres.p) : "");
                 if (!r.flight) for (AltitudeCalc.Baro b : r.baroList) q.append(" · ").append(b.src.label.replace("METAR ", "")).append(" ").append(String.format(Locale.ITALY, "%.1f", b.src.qnh));
                 if (AltitudeCalc.fin(r.qnhGps)) q.append(" · GPS ").append(String.format(Locale.ITALY, "%.1f", r.qnhGps));
-                if (q.length() > 0) WidgetKit.addTo(right, WidgetKit.block(ctx, "QNH: " + q, sp * 0.72f, WidgetKit.DIM, 2));
+                if (q.length() > 0 && !tall) WidgetKit.addTo(right, WidgetKit.block(ctx, "QNH: " + q.toString().replaceAll(" · [0-9]+ km, [0-9]+ min fa", ""), sp * 0.72f, WidgetKit.DIM, 2));
             }
             WidgetKit.addTo(top, right);
             WidgetKit.add(rv, WidgetKit.spacer(ctx));
             WidgetKit.add(rv, top);
+            if (tall && r != null) {   // QNH: come è stato calcolato, fonte per fonte
+                RemoteViews qb = WidgetKit.vbox(ctx);
+                qb.setInt(R.id.w_box, "setGravity", Gravity.START);
+                float qs = sp * 0.85f;
+                WidgetKit.addTo(qb, WidgetKit.line(ctx, WidgetKit.txt().b("QNH", WidgetKit.SOFT).c(r.pres != null ? String.format(Locale.ITALY, " · pressione misurata %.2f hPa", r.pres.p) : " · barometro assente", WidgetKit.MUTED).get(), qs, WidgetKit.SOFT));
+                if (r.flight) WidgetKit.addTo(qb, WidgetKit.line(ctx, "in volo: QNH non usato (la cabina è pressurizzata)", qs, WidgetKit.DIM));
+                else {
+                    for (AltitudeCalc.Baro b : r.baroList) {
+                        String name = b.src.label.startsWith("METAR") ? "✈️ " + b.src.label : "🌐 Modello Open-Meteo";
+                        WidgetKit.addTo(qb, WidgetKit.line(ctx, WidgetKit.txt().add(name + "  ").b(String.format(Locale.ITALY, "%.1f", b.src.qnh), WidgetKit.WHITE)
+                            .c(String.format(Locale.ITALY, " ±%.1f hPa", b.src.sigma), WidgetKit.SOFT).small("  → " + alt(b.h) + (b.corrected ? " (corr. temperatura)" : ""), WidgetKit.MUTED).get(), qs, WidgetKit.TEXT));
+                    }
+                    if (r.baroList.isEmpty()) WidgetKit.addTo(qb, WidgetKit.line(ctx, on ? "METAR e modello in arrivo (serve la rete)…" : "—", qs, WidgetKit.DIM));
+                    if (AltitudeCalc.fin(r.qnhGps)) WidgetKit.addTo(qb, WidgetKit.line(ctx, WidgetKit.txt().add("🛰️ Dal GPS  ").b(String.format(Locale.ITALY, "%.1f", r.qnhGps), WidgetKit.WHITE)
+                        .c(String.format(Locale.ITALY, " ±%.1f hPa", r.qnhGpsSigma), WidgetKit.SOFT).small("  (controllo: non entra nella media)", WidgetKit.MUTED).get(), qs, WidgetKit.TEXT));
+                }
+                WidgetKit.add(rv, WidgetKit.spacer(ctx));
+                WidgetKit.add(rv, qb);
+            }
             WidgetKit.add(rv, WidgetKit.spacer(ctx));
             String part = v != null && AltitudeCalc.fin(vs) && v.span < win(p) * 0.9 ? " (finora " + (v.span < 60000 ? v.span / 1000 + " s" : v.span / 60000 + " min") + ")" : "";
             WidgetKit.add(rv, WidgetKit.lineC(ctx, WidgetKit.txt().b(arrow + vsMain, vsColor).c(" m/h ", WidgetKit.SOFT).small(vsFt + "  " + fromSrc(v != null ? v.vsSrc : src(p)) + ", " + winLabel(win(p)) + part, WidgetKit.MUTED).get(), Math.min(big * 0.75f, W / (48 * WidgetKit.CHAR_EM)), vsColor));
