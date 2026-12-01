@@ -134,6 +134,50 @@ public class LiveWidget extends BaseWidget {
             return rv;
         }
 
+        // ---------- 4x2 e 4x3: due colonne (velocità e altitudine | metodi e QNH), poi velocità verticale e comandi
+        if (s.cols >= 4 && s.rows <= 3) {
+            float topH = H - 34 - 6;
+            float colW = (W - 10) / 2;
+            float sp = WidgetKit.fit(topH, 2.2f * 2 + 1.6f * 2 + 2.2f, colW, 30, 7.5f, 13);
+            float big = Math.min(sp * 2.3f, colW / (7 * (WidgetKit.CHAR_EM + 0.03f)));
+            RemoteViews top = WidgetKit.row(ctx);
+            RemoteViews left = WidgetKit.col(ctx);
+            if (v != null && v.flight) WidgetKit.addTo(left, WidgetKit.lineC(ctx, "✈️ In volo", sp * 0.8f, WidgetKit.SKY));
+            WidgetKit.addTo(left, WidgetKit.lineC(ctx, WidgetKit.txt().b(speedTxt, WidgetKit.WHITE).small(" km/h", WidgetKit.SOFT).get(), big, WidgetKit.WHITE));
+            WidgetKit.addTo(left, WidgetKit.lineC(ctx, speedSub + (fresh && AltitudeCalc.fin(st.hAcc) ? " · ±" + Math.round(st.hAcc) + " m" + (st.sats >= 0 ? " · " + st.sats + " sat" : "") : ""), sp * 0.75f, WidgetKit.MUTED));
+            WidgetKit.addTo(left, WidgetKit.lineC(ctx, WidgetKit.txt().b(alt(h), WidgetKit.WHITE).small(AltitudeCalc.fin(sg) ? "  " + pm(sg) : "", WidgetKit.SOFT).get(), big * 0.9f, WidgetKit.WHITE));
+            WidgetKit.addTo(left, WidgetKit.lineC(ctx, ft(h) + (r != null && r.fin != null ? " · " + r.fin.n + (r.fin.n == 1 ? " metodo" : " metodi") + (r.fin.n > 1 ? ", accordo " + r.fin.agreement : "") : ""), sp * 0.75f, WidgetKit.MUTED));
+            WidgetKit.addTo(top, left);
+            WidgetKit.addTo(top, WidgetKit.gap(ctx));
+            RemoteViews right = WidgetKit.col(ctx);
+            right.setInt(R.id.w_box, "setGravity", Gravity.START | Gravity.CENTER_VERTICAL);
+            WidgetKit.addTo(right, methodLine(ctx, "🛰️ GPS", r != null ? r.gps : null, r != null ? r.w("gps") : 0, r != null && r.fin != null, on ? "in attesa del fix" : "—", sp));
+            String bDet = v != null && v.flight ? (r != null && AltitudeCalc.fin(r.cabin) ? "escluso: cabina (" + alt(r.cabin) + ")" : "escluso in volo")
+                : (r != null && r.pres != null ? "QNH in arrivo…" : st != null && !st.barometer ? "sensore assente" : on ? "in attesa…" : "—");
+            WidgetKit.addTo(right, methodLine(ctx, "🧭 Baro", v != null && v.flight ? null : r != null ? r.baro : null, r != null ? r.w("baro") : 0, r != null && r.fin != null, bDet, sp));
+            WidgetKit.addTo(right, methodLine(ctx, "🗻 Terreno", v != null && v.flight ? null : r != null ? r.dem : null, r != null ? r.w("dem") : 0, r != null && r.fin != null, v != null && v.flight ? "escluso in volo" : on ? "in arrivo…" : "—", sp));
+            if (r != null) {
+                StringBuilder q = new StringBuilder(r.pres != null ? String.format(Locale.ITALY, "%.2f hPa", r.pres.p) : "");
+                if (!r.flight) for (AltitudeCalc.Baro b : r.baroList) q.append(" · ").append(b.src.label.replace("METAR ", "")).append(" ").append(String.format(Locale.ITALY, "%.1f", b.src.qnh));
+                if (AltitudeCalc.fin(r.qnhGps)) q.append(" · GPS ").append(String.format(Locale.ITALY, "%.1f", r.qnhGps));
+                if (q.length() > 0) WidgetKit.addTo(right, WidgetKit.block(ctx, "QNH: " + q, sp * 0.72f, WidgetKit.DIM, 2));
+            }
+            WidgetKit.addTo(top, right);
+            WidgetKit.add(rv, WidgetKit.spacer(ctx));
+            WidgetKit.add(rv, top);
+            WidgetKit.add(rv, WidgetKit.spacer(ctx));
+            String part = v != null && AltitudeCalc.fin(vs) && v.span < win(p) * 0.9 ? " (finora " + (v.span < 60000 ? v.span / 1000 + " s" : v.span / 60000 + " min") + ")" : "";
+            WidgetKit.add(rv, WidgetKit.lineC(ctx, WidgetKit.txt().b(arrow + vsMain, vsColor).c(" m/h ", WidgetKit.SOFT).small(vsFt + "  " + fromSrc(v != null ? v.vsSrc : src(p)) + ", " + winLabel(win(p)) + part, WidgetKit.MUTED).get(), Math.min(big * 0.75f, W / (48 * WidgetKit.CHAR_EM)), vsColor));
+            WidgetKit.add(rv, WidgetKit.spacer(ctx));
+            RemoteViews c = WidgetKit.row(ctx);   // chip e ▶/⏹ sulla stessa riga
+            WidgetKit.addTo(c, chip(ctx, "📈 " + ("combined".equals(src(p)) ? "complessiva" : srcName(src(p))), WidgetKit.broadcast(ctx, LiveWidget.class, ACTION_CYCLE, id, 7, 0), sp));
+            WidgetKit.addTo(c, chip(ctx, "⏱ " + winLabel(win(p)), WidgetKit.broadcast(ctx, LiveWidget.class, ACTION_CYCLE, id, 8, 1), sp));
+            WidgetKit.addTo(c, chip(ctx, flight(p) ? "✈️ Volo" : "🥾 Trekking", WidgetKit.broadcast(ctx, LiveWidget.class, ACTION_CYCLE, id, 9, 2), sp));
+            WidgetKit.addTo(c, btn);
+            WidgetKit.add(rv, c);
+            return rv;
+        }
+
         // ---------- da 2 righe in su
         boolean vsShown = s.cols >= 3 || s.rows >= 3;             // nel 2x2 restano velocità e altitudine
         boolean methods = s.rows >= 3 && s.cols >= 3;             // righe GPS / barometro / terreno
