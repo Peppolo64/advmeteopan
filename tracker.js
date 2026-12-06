@@ -1130,9 +1130,10 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         }
         function diagText(d) {
             const saver = d.powerSaveMode ? ` Il risparmio energetico${d.saverLevel === 2 ? ' MASSIMO' : ''} è attivo${[1, 2, 3, 4].includes(d.locationPowerSaveMode) ? ' e limita il GPS' : ''}: prova a disattivarlo.` : '';
-            if (d.location === false) return '📍 Permesso di posizione negato.';
-            if (d.gpsOn === false) return '📍 GPS spento nelle impostazioni di Android.';
-            if (!d.running) return '📍 GPS non avviato.' + saver;
+            if (d.fine === false && d.coarse) return '📍 SkyGuardian ha solo la posizione APPROSSIMATIVA e Android non le accende il GPS: Impostazioni → App → SkyGuardian → Autorizzazioni → Posizione → attiva «Usa posizione precisa».';
+            if (d.fine === false) return '📍 Permesso di posizione negato: Impostazioni → App → SkyGuardian → Autorizzazioni → Posizione → «Consenti solo mentre l\'app è in uso» e «Usa posizione precisa».';
+            if (d.gpsOn === false || d.providerEnabled === false || d.lastError === 'disabled') return '📍 Posizione disattivata nelle impostazioni di Android (tendina rapida «Posizione»): riprovo da solo appena la attivi.';
+            if (!d.running) return `📍 GPS non avviato${d.lastError ? ` (${d.lastError})` : ''}: riprovo ogni 3 s.` + saver;
             if (d.gnssRunning === 0 || !(d.gnssAgeMs >= 0) || d.gnssAgeMs > 10000) return '📍 Il sistema non sta facendo funzionare il GPS (nessun dato dai satelliti).' + saver;
             const sats = `${d.satsVisible >= 0 ? d.satsVisible : '?'} satelliti visti, ${d.satsUsed >= 0 ? d.satsUsed : '?'} usati`;
             if (d.satsUsed < 4) return `📍 ${sats}: segnale insufficiente per una posizione (meglio all'aperto, lontano da muri e finestre).`;

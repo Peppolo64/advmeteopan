@@ -84,10 +84,22 @@ final class TrackRecorder implements SensorEventListener {
     boolean isRunning() { return running; }
     boolean isFullGnssActive() { return fullGnssActive; }
 
-    /** @return false se il GPS è spento o manca il permesso */
+    /** Motivo dell'ultimo avvio fallito: "" (nessuno), "disabled" (posizione spenta), "coarse" (solo posizione approssimativa), "permission", altro */
+    volatile String lastError = "";
+
+    static boolean hasFine(Context c) {
+        return Build.VERSION.SDK_INT < 23 || c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+    static boolean hasCoarse(Context c) {
+        return Build.VERSION.SDK_INT < 23 || c.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** @return false se il GPS è spento o manca il permesso (il motivo in lastError) */
     boolean start(Options o) {
         if (running) return true;
-        if (locationManager == null || !locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) return false;
+        if (locationManager == null) { lastError = "no_manager"; return false; }
+        if (!hasFine(context)) { lastError = hasCoarse(context) ? "coarse" : "permission"; return false; }   // il GPS richiede la posizione precisa
+        if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) { lastError = "disabled"; return false; }
         listener = new LocationListener() {
             @Override public void onLocationChanged(Location location) { handle(location); }
             @Override public void onStatusChanged(String provider, int status, Bundle extras) { }
@@ -96,10 +108,12 @@ final class TrackRecorder implements SensorEventListener {
         };
         try {
             locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, Math.max(250L, o.intervalMs), Math.max(0f, o.minDistanceM), listener, Looper.getMainLooper());
-        } catch (SecurityException e) {
+        } catch (Exception e) {
             listener = null;
+            lastError = e instanceof SecurityException ? "permission" : "error: " + e.getMessage();
             return false;
         }
+        lastError = "";
         if (Build.VERSION.SDK_INT >= 24) registerGnssStatus();
         if (o.fullGnss && Build.VERSION.SDK_INT >= 31) registerFullTracking();
         if (pressureSensor != null) sensorManager.registerListener(this, pressureSensor, SensorManager.SENSOR_DELAY_NORMAL);

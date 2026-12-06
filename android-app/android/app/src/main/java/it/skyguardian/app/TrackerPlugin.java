@@ -61,7 +61,7 @@ public class TrackerPlugin extends Plugin {
         if (p != null) p.notifyListeners(event, new JSObject().put("reason", reason));
     }
 
-    private boolean hasLocation() { return getPermissionState("location") == PermissionState.GRANTED; }
+    private boolean hasLocation() { return getPermissionState("location") == PermissionState.GRANTED && TrackRecorder.hasFine(getContext()); }
 
     // ---------- stato, batteria e impostazioni di sistema ----------
     private JSObject power() {
@@ -143,7 +143,7 @@ public class TrackerPlugin extends Plugin {
 
     @PermissionCallback
     private void previewPermission(PluginCall call) {
-        if (hasLocation()) doStartPreview(call); else call.reject("Permesso di posizione negato");
+        if (hasLocation()) doStartPreview(call); else call.reject(TrackRecorder.hasCoarse(getContext()) ? "Serve la posizione PRECISA (ora è approssimativa): Impostazioni → App → SkyGuardian → Autorizzazioni → Posizione → «Usa posizione precisa»" : "Permesso di posizione negato");
     }
 
     private void doStartPreview(PluginCall call) {
@@ -154,6 +154,11 @@ public class TrackerPlugin extends Plugin {
         TrackRecorder.Options o = new TrackRecorder.Options();
         o.intervalMs = 1000 / hz;
         boolean ok = previewRecorder.start(o);
+        // se non parte (posizione spenta, permesso…) si riprova ogni 3 s finché il pannello è aperto
+        previewWanted = true;
+        previewOptions = o;
+        retryHandler.removeCallbacks(previewRetry);
+        if (!ok) retryHandler.postDelayed(previewRetry, 3000);
         call.resolve(new JSObject().put("gps", ok));
     }
 
@@ -162,11 +167,16 @@ public class TrackerPlugin extends Plugin {
     public void gpsDiagnostics(PluginCall call) {
         TrackRecorder r = previewRecorder != null && previewRecorder.isRunning() ? previewRecorder : foregroundRecorder;
         JSObject o = new JSObject();
+        if (r == null) r = previewRecorder;
         if (r != null) {
             long[] d = r.diagnostics();
             o.put("gpsOn", d[0] == 1).put("satsVisible", d[1]).put("satsUsed", d[2]).put("gnssAgeMs", d[3]).put("fixAgeMs", d[4]).put("gnssRunning", d[5]).put("clockOffsetMs", d[6]);
         }
         o.put("running", r != null && r.isRunning());
+        o.put("fine", TrackRecorder.hasFine(getContext())).put("coarse", TrackRecorder.hasCoarse(getContext()));
+        o.put("previewWanted", previewWanted);
+        o.put("lastError", previewRecorder != null ? previewRecorder.lastError : "");
+        try { o.put("providerEnabled", ((android.location.LocationManager) getContext().getSystemService(Context.LOCATION_SERVICE)).isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)); } catch (Exception ignored) { }
         o.put("powerSaveMode", ((PowerManager) getContext().getSystemService(Context.POWER_SERVICE)).isPowerSaveMode());
         o.put("saverLevel", PowerInfo.saverLevel(getContext()));
         o.put("locationPowerSaveMode", PowerInfo.locationPowerSaveMode(getContext()));
@@ -174,8 +184,20 @@ public class TrackerPlugin extends Plugin {
         call.resolve(o);
     }
 
+    private volatile boolean previewWanted;
+    private TrackRecorder.Options previewOptions;
+    private final android.os.Handler retryHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable previewRetry = new Runnable() {
+        @Override public void run() {
+            if (!previewWanted || previewRecorder == null || previewRecorder.isRunning()) return;
+            if (!previewRecorder.start(previewOptions)) retryHandler.postDelayed(this, 3000);
+        }
+    };
+
     @PluginMethod
     public void stopPreview(PluginCall call) {
+        previewWanted = false;
+        retryHandler.removeCallbacks(previewRetry);
         if (previewRecorder != null) previewRecorder.stop();
         call.resolve();
     }
@@ -242,7 +264,7 @@ public class TrackerPlugin extends Plugin {
 
     @PermissionCallback
     private void startPermission(PluginCall call) {
-        if (!hasLocation()) { call.reject("Permesso di posizione negato"); return; }
+        if (!hasLocation()) { call.reject(TrackRecorder.hasCoarse(getContext()) ? "Serve la posizione PRECISA (ora è approssimativa): Impostazioni → App → SkyGuardian → Autorizzazioni → Posizione → «Usa posizione precisa»" : "Permesso di posizione negato"); return; }
         boolean bg = Boolean.TRUE.equals(call.getBoolean("background", false));
         if (bg && Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") == PermissionState.PROMPT) {
             requestPermissionForAlias("notifications", call, "startPermission");
@@ -418,6 +440,8 @@ public class TrackerPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        previewWanted = false;
+        retryHandler.removeCallbacks(previewRetry);
         stopBaroSensor();
         if (previewRecorder != null) previewRecorder.shutdown();
         if (foregroundRecorder != null) { foregroundRecorder.shutdown(); foregroundRecorder = null; TrackStore.end(); }

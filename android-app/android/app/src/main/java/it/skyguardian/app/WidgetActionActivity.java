@@ -40,13 +40,13 @@ public class WidgetActionActivity extends Activity {
         super.onRequestPermissionsResult(code, perms, results);
         done = true;
         if (hasLocation()) run();
-        else Toast.makeText(this, "Serve il permesso di posizione per usare il GPS dal widget", Toast.LENGTH_LONG).show();
+        else Toast.makeText(this, "Serve la posizione PRECISA: Impostazioni → App → SkyGuardian → Autorizzazioni → Posizione → «Usa posizione precisa»", Toast.LENGTH_LONG).show();
         close();
     }
 
     private boolean hasLocation() {
-        return Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-            || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        // il GPS richiede la posizione PRECISA (con la sola approssimativa Android non lo accende)
+        return Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
     private void run() {
