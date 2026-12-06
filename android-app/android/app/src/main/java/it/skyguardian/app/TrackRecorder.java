@@ -108,15 +108,16 @@ final class TrackRecorder implements SensorEventListener {
         };
         try {
             locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, Math.max(250L, o.intervalMs), Math.max(0f, o.minDistanceM), listener, Looper.getMainLooper());
-        } catch (Exception e) {
+        } catch (Throwable e) {
             listener = null;
-            lastError = e instanceof SecurityException ? "permission" : "error: " + e.getMessage();
+            lastError = e instanceof SecurityException ? "permission: " + e.getMessage() : "requestLocationUpdates: " + e;
             return false;
         }
         lastError = "";
-        if (Build.VERSION.SDK_INT >= 24) registerGnssStatus();
-        if (o.fullGnss && Build.VERSION.SDK_INT >= 31) registerFullTracking();
-        if (pressureSensor != null) sensorManager.registerListener(this, pressureSensor, SensorManager.SENSOR_DELAY_NORMAL);
+        // le parti accessorie non devono mai impedire al GPS di funzionare: un errore qui resta solo nella diagnostica
+        try { if (Build.VERSION.SDK_INT >= 24) registerGnssStatus(); } catch (Throwable e) { lastError = "stato satelliti: " + e; }
+        try { if (o.fullGnss && Build.VERSION.SDK_INT >= 31) registerFullTracking(); } catch (Throwable e) { lastError = "GNSS completo: " + e; }
+        try { if (pressureSensor != null) sensorManager.registerListener(this, pressureSensor, SensorManager.SENSOR_DELAY_NORMAL); } catch (Throwable e) { lastError = "barometro: " + e; }
         running = true;
         beatHandler.removeCallbacks(beatTask);
         if (beatSink != null) beatHandler.post(beatTask);

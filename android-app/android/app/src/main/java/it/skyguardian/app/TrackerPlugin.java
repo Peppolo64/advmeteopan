@@ -146,7 +146,18 @@ public class TrackerPlugin extends Plugin {
         if (hasLocation()) doStartPreview(call); else call.reject(TrackRecorder.hasCoarse(getContext()) ? "Serve la posizione PRECISA (ora è approssimativa): Impostazioni → App → SkyGuardian → Autorizzazioni → Posizione → «Usa posizione precisa»" : "Permesso di posizione negato");
     }
 
+    private volatile String previewError = "";
     private void doStartPreview(PluginCall call) {
+        try { doStartPreviewInner(call); }
+        catch (Throwable e) {   // mai un'anteprima muta: l'errore va alla diagnostica e alla pagina
+            previewError = e.toString();
+            previewWanted = true;
+            retryHandler.removeCallbacks(previewRetry);
+            retryHandler.postDelayed(previewRetry, 3000);
+            call.resolve(new JSObject().put("gps", false).put("error", previewError));
+        }
+    }
+    private void doStartPreviewInner(PluginCall call) {
         if (previewRecorder == null) previewRecorder = new TrackRecorder(getContext(), p -> notifyListeners("fix", pointJs(p)));
         // frequenza scelta nel riquadro (1/2/3 Hz): il GPS la usa se il telefono la supporta (spesso massimo 1 Hz)
         int hz = Math.max(1, Math.min(3, call.getInt("hz", 1)));
@@ -175,7 +186,9 @@ public class TrackerPlugin extends Plugin {
         o.put("running", r != null && r.isRunning());
         o.put("fine", TrackRecorder.hasFine(getContext())).put("coarse", TrackRecorder.hasCoarse(getContext()));
         o.put("previewWanted", previewWanted);
-        o.put("lastError", previewRecorder != null ? previewRecorder.lastError : "");
+        o.put("previewExists", previewRecorder != null);
+        String err = previewError.isEmpty() ? (previewRecorder != null ? previewRecorder.lastError : "") : previewError;
+        o.put("lastError", err);
         try { o.put("providerEnabled", ((android.location.LocationManager) getContext().getSystemService(Context.LOCATION_SERVICE)).isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)); } catch (Exception ignored) { }
         o.put("powerSaveMode", ((PowerManager) getContext().getSystemService(Context.POWER_SERVICE)).isPowerSaveMode());
         o.put("saverLevel", PowerInfo.saverLevel(getContext()));
@@ -189,8 +202,14 @@ public class TrackerPlugin extends Plugin {
     private final android.os.Handler retryHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable previewRetry = new Runnable() {
         @Override public void run() {
-            if (!previewWanted || previewRecorder == null || previewRecorder.isRunning()) return;
-            if (!previewRecorder.start(previewOptions)) retryHandler.postDelayed(this, 3000);
+            if (!previewWanted) return;
+            try {
+                if (previewRecorder == null) previewRecorder = new TrackRecorder(getContext(), p -> notifyListeners("fix", pointJs(p)));
+                if (previewRecorder.isRunning()) return;
+                if (previewOptions == null) previewOptions = new TrackRecorder.Options();
+                if (previewRecorder.start(previewOptions)) { previewError = ""; return; }
+            } catch (Throwable e) { previewError = e.toString(); }
+            retryHandler.postDelayed(this, 3000);
         }
     };
 

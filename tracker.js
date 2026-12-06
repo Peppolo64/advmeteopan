@@ -729,8 +729,13 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                     const h = await plugin.addListener('fix', e => onLive(fromArray(e.p))); h.kind = 'fix';
                     state.handles.push(h);
                     const r = await plugin.startPreview({ hz: opts.previewHz ? opts.previewHz() : 1 });
-                    if (!r.gps) say('GPS spento: attivalo nelle impostazioni di Android.');
-                } catch (e) { say('📍 ' + (e.message || e)); state.previewOn = false; }
+                    state.previewErr = r.error || '';
+                } catch (e) {
+                    state.previewErr = e.message || String(e);
+                    say('📍 ' + state.previewErr); state.previewOn = false;
+                    removeHandle('fix');
+                    setTimeout(() => { if (state.open && !state.tracking && document.visibilityState !== 'hidden') startPreview(); }, 5000);
+                }
             } else if (navigator.geolocation) {
                 state.previewId = navigator.geolocation.watchPosition(pos => onLive(fromBrowser(pos)), geoErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
             }
@@ -1126,14 +1131,19 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         function pollDiag() {
             if (state.diagBusy || Date.now() - (state.diagAt || 0) < 3000) return;
             state.diagBusy = true; state.diagAt = Date.now();
-            plugin.gpsDiagnostics().then(d => { state.diag = d; scheduleRender(); }).catch(() => {}).then(() => { state.diagBusy = false; });
+            plugin.gpsDiagnostics().then(d => {
+                state.diag = d;
+                // il pannello è aperto ma l'app nativa non ha l'anteprima attiva: si richiede di nuovo
+                if (d && !d.previewWanted && !d.running && state.open && !state.tracking && document.visibilityState !== 'hidden') { state.previewOn = false; removeHandle('fix'); startPreview(); }
+                scheduleRender();
+            }).catch(() => {}).then(() => { state.diagBusy = false; });
         }
         function diagText(d) {
             const saver = d.powerSaveMode ? ` Il risparmio energetico${d.saverLevel === 2 ? ' MASSIMO' : ''} è attivo${[1, 2, 3, 4].includes(d.locationPowerSaveMode) ? ' e limita il GPS' : ''}: prova a disattivarlo.` : '';
             if (d.fine === false && d.coarse) return '📍 SkyGuardian ha solo la posizione APPROSSIMATIVA e Android non le accende il GPS: Impostazioni → App → SkyGuardian → Autorizzazioni → Posizione → attiva «Usa posizione precisa».';
             if (d.fine === false) return '📍 Permesso di posizione negato: Impostazioni → App → SkyGuardian → Autorizzazioni → Posizione → «Consenti solo mentre l\'app è in uso» e «Usa posizione precisa».';
             if (d.gpsOn === false || d.providerEnabled === false || d.lastError === 'disabled') return '📍 Posizione disattivata nelle impostazioni di Android (tendina rapida «Posizione»): riprovo da solo appena la attivi.';
-            if (!d.running) return `📍 GPS non avviato${d.lastError ? ` (${d.lastError})` : ''}: riprovo ogni 3 s.` + saver;
+            if (!d.running) return `📍 GPS non avviato${d.lastError ? ` (${d.lastError})` : ''}${!d.previewWanted ? ' · anteprima non richiesta' + (state.previewErr ? ': ' + state.previewErr : '') : ''}${!d.previewExists ? ' · GPS non creato' : ''}: riprovo ogni 3 s.` + saver;
             if (d.gnssRunning === 0 || !(d.gnssAgeMs >= 0) || d.gnssAgeMs > 10000) return '📍 Il sistema non sta facendo funzionare il GPS (nessun dato dai satelliti).' + saver;
             const sats = `${d.satsVisible >= 0 ? d.satsVisible : '?'} satelliti visti, ${d.satsUsed >= 0 ? d.satsUsed : '?'} usati`;
             if (d.satsUsed < 4) return `📍 ${sats}: segnale insufficiente per una posizione (meglio all'aperto, lontano da muri e finestre).`;

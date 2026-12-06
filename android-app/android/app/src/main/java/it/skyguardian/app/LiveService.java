@@ -81,7 +81,7 @@ public class LiveService extends Service implements SensorEventListener {
         recorder = new TrackRecorder(this, p -> { synchronized (s) { s.fixes.add(p); } });
         TrackRecorder.Options o = new TrackRecorder.Options();
         o.intervalMs = 1000;
-        recorder.start(o);
+        try { recorder.start(o); } catch (Throwable e) { /* resta nella diagnostica del widget */ }
         sensors = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         Sensor b = sensors != null ? sensors.getDefaultSensor(Sensor.TYPE_PRESSURE) : null;
         s.barometer = b != null;
