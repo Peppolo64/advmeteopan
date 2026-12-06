@@ -79,13 +79,13 @@ public class AltimeterPlugin extends Plugin implements SensorEventListener {
         r.put("sdk", Build.VERSION.SDK_INT);
         r.put("mslAltitude", Build.VERSION.SDK_INT >= 34);
         r.put("model", Build.MANUFACTURER + " " + Build.MODEL);
-        r.put("locationPermission", getPermissionState("location") == PermissionState.GRANTED);
+        r.put("locationPermission", TrackRecorder.hasFine(getContext()));
         call.resolve(r);
     }
 
     @PluginMethod
     public void start(PluginCall call) {
-        if (getPermissionState("location") != PermissionState.GRANTED) {
+        if (!TrackRecorder.hasFine(getContext())) {
             requestPermissionForAlias("location", call, "locationPermissionResult");
             return;
         }
@@ -94,7 +94,7 @@ public class AltimeterPlugin extends Plugin implements SensorEventListener {
 
     @PermissionCallback
     private void locationPermissionResult(PluginCall call) {
-        if (getPermissionState("location") == PermissionState.GRANTED) doStart(call);
+        if (TrackRecorder.hasFine(getContext())) doStart(call);
         else call.reject("Permesso di posizione negato");
     }
 

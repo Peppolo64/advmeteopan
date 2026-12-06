@@ -61,7 +61,12 @@ public class TrackerPlugin extends Plugin {
         if (p != null) p.notifyListeners(event, new JSObject().put("reason", reason));
     }
 
-    private boolean hasLocation() { return getPermissionState("location") == PermissionState.GRANTED && TrackRecorder.hasFine(getContext()); }
+    /**
+     * Permesso per il GPS: si controlla direttamente con Android (posizione precisa). Lo stato «alias» di Capacitor
+     * poteva risultare non concesso pur con il permesso dato: la richiesta che ne seguiva non mostrava nessuna
+     * finestra (il permesso c'è già) e la chiamata restava in sospeso per sempre, con il GPS mai avviato.
+     */
+    private boolean hasLocation() { return TrackRecorder.hasFine(getContext()); }
 
     // ---------- stato, batteria e impostazioni di sistema ----------
     private JSObject power() {
@@ -194,6 +199,7 @@ public class TrackerPlugin extends Plugin {
         o.put("saverLevel", PowerInfo.saverLevel(getContext()));
         o.put("locationPowerSaveMode", PowerInfo.locationPowerSaveMode(getContext()));
         o.put("location", hasLocation());
+        try { o.put("capacitorLocation", String.valueOf(getPermissionState("location"))); } catch (Exception ignored) { }
         call.resolve(o);
     }
 
