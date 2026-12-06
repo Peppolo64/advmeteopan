@@ -157,6 +157,23 @@ public class TrackerPlugin extends Plugin {
         call.resolve(new JSObject().put("gps", ok));
     }
 
+    /** Diagnostica del GPS (anteprima o percorso in primo piano) e limiti del risparmio energetico */
+    @PluginMethod
+    public void gpsDiagnostics(PluginCall call) {
+        TrackRecorder r = previewRecorder != null && previewRecorder.isRunning() ? previewRecorder : foregroundRecorder;
+        JSObject o = new JSObject();
+        if (r != null) {
+            long[] d = r.diagnostics();
+            o.put("gpsOn", d[0] == 1).put("satsVisible", d[1]).put("satsUsed", d[2]).put("gnssAgeMs", d[3]).put("fixAgeMs", d[4]).put("gnssRunning", d[5]).put("clockOffsetMs", d[6]);
+        }
+        o.put("running", r != null && r.isRunning());
+        o.put("powerSaveMode", ((PowerManager) getContext().getSystemService(Context.POWER_SERVICE)).isPowerSaveMode());
+        o.put("saverLevel", PowerInfo.saverLevel(getContext()));
+        o.put("locationPowerSaveMode", PowerInfo.locationPowerSaveMode(getContext()));
+        o.put("location", hasLocation());
+        call.resolve(o);
+    }
+
     @PluginMethod
     public void stopPreview(PluginCall call) {
         if (previewRecorder != null) previewRecorder.stop();

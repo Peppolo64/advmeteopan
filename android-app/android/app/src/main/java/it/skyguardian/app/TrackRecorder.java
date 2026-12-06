@@ -172,15 +172,31 @@ final class TrackRecorder implements SensorEventListener {
         }
     }
 
+    /** Diagnostica per «in attesa del GPS»: satelliti visti/usati, età di satelliti e fix, scarto orologio */
+    private volatile long clockOffsetMs = 0;
+    long[] diagnostics() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        boolean gpsOn = false;
+        try { gpsOn = locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER); } catch (Exception ignored) { }
+        return new long[] { gpsOn ? 1 : 0, satsVisible, satsUsed, lastGnssAt > 0 ? now - lastGnssAt : -1, lastFixAt > 0 ? now - lastFixAt : -1, gnssRunning, clockOffsetMs };
+    }
+
     private void handle(Location location) {
         if (!running) return;
         lastFixAt = android.os.SystemClock.elapsedRealtime();
         final Location loc = new Location(location);
+        // Ora del punto sull'orologio del telefono: età del fix (orologio monotono) sottratta all'ora attuale.
+        // L'ora GPS (getTime) può differire dall'orologio del telefono di secondi o minuti: in quel caso ogni fix
+        // sembrava «vecchio» e l'app restava in attesa del segnale. Lo scarto resta nella diagnostica.
+        long ageMs = Build.VERSION.SDK_INT >= 17 ? Math.max(0, (android.os.SystemClock.elapsedRealtimeNanos() - loc.getElapsedRealtimeNanos()) / 1000000L) : 0;
+        if (ageMs > 60000) ageMs = 0;
+        final long deviceTime = System.currentTimeMillis() - ageMs;
+        clockOffsetMs = loc.getTime() - deviceTime;
         final float pressure = lastPressure;
         final int used = satsUsed, l5 = satsL5;
         executor.execute(() -> {
             double[] p = new double[TrackStore.FIELDS];
-            p[0] = loc.getTime();
+            p[0] = deviceTime;
             p[1] = loc.getLatitude();
             p[2] = loc.getLongitude();
             p[3] = loc.hasAccuracy() ? loc.getAccuracy() : Double.NaN;

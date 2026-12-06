@@ -94,7 +94,7 @@ public class LiveWidget extends BaseWidget {
         boolean fresh = st != null && System.currentTimeMillis() - st.lastFix < 5000;
         double speed = fresh ? st.speed : Double.NaN;
         String speedTxt = AltitudeCalc.fin(speed) ? String.format(Locale.ITALY, "%.1f", speed * 3.6) : "—";
-        String speedSub = !on ? "premi ▶ per misurare" : !fresh ? "in attesa del GPS…"
+        String speedSub = !on ? "premi ▶ per misurare" : !fresh ? waiting(st != null ? st.diag : null, ctx)
             : "± " + String.format(Locale.ITALY, "%.1f", (AltitudeCalc.fin(st.speedAcc) && st.speedAcc > 0 ? st.speedAcc : Math.max(0.3, (AltitudeCalc.fin(st.hAcc) ? st.hAcc : 20) / 12)) * 3.6) + " km/h"
               + (v != null && v.flight && AltitudeCalc.fin(speed) ? " · " + Math.round(speed * 1.943844) + " kn" : "");
         double h = r != null && r.fin != null ? r.fin.h : Double.NaN;
@@ -253,6 +253,16 @@ public class LiveWidget extends BaseWidget {
         }
         WidgetKit.add(rv, WidgetKit.rowOf(ctx, btn));
         return rv;
+    }
+
+    /** Perché non ci sono posizioni (come nel pannello dell'app) */
+    private static String waiting(long[] d, Context ctx) {
+        boolean saver = PowerInfo.locationPowerSaveMode(ctx) > 0;
+        if (d == null) return "in attesa del GPS…";
+        if (d[0] != 1) return "GPS spento nelle impostazioni";
+        if (d[5] == 0 || d[3] < 0 || d[3] > 10000) return "il sistema non fa funzionare il GPS" + (saver ? " (risparmio energetico)" : "");
+        if (d[2] < 4) return "segnale debole: " + Math.max(0, d[1]) + " sat visti, " + Math.max(0, d[2]) + " usati";
+        return d[2] + " sat usati, nessuna posizione" + (saver ? " (risparmio energetico)" : "");
     }
 
     private static RemoteViews chip(Context ctx, String label, PendingIntent pi, float sp) {

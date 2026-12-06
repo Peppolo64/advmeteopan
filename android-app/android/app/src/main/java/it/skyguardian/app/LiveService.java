@@ -47,6 +47,7 @@ public class LiveService extends Service implements SensorEventListener {
         double demH = Double.NaN, demSlope = Double.NaN, demLat = Double.NaN, demLon = Double.NaN; long demAt;
         long flightUntil; long startedAt; boolean barometer;
         double speed = Double.NaN, speedAcc = Double.NaN, hAcc = Double.NaN; int sats = -1, satsL5 = -1; long lastFix;
+        long[] diag;   // TrackRecorder.diagnostics(): GPS acceso, satelliti visti/usati, età satelliti/fix, motore, scarto orologio
     }
     static volatile State state;
     private static volatile LiveService current;
@@ -99,6 +100,7 @@ public class LiveService extends Service implements SensorEventListener {
             State s = state;
             if (s == null) return;
             long now = System.currentTimeMillis();
+            if (recorder != null) s.diag = recorder.diagnostics();
             double avg = Double.NaN;
             synchronized (LiveService.this) { if (pN > 0) avg = pSum / pN; pSum = 0; pN = 0; }
             synchronized (s) {

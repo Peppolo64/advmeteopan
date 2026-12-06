@@ -1122,6 +1122,24 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         function currentProc() {
             return process(state.raw, { settings: state.trackSettings || state.settings, pauses: state.pauses, geoidN: state.geoidN, altData: state.altData });
         }
+        // ---------- diagnostica quando il GPS non dà posizioni
+        function pollDiag() {
+            if (state.diagBusy || Date.now() - (state.diagAt || 0) < 3000) return;
+            state.diagBusy = true; state.diagAt = Date.now();
+            plugin.gpsDiagnostics().then(d => { state.diag = d; scheduleRender(); }).catch(() => {}).then(() => { state.diagBusy = false; });
+        }
+        function diagText(d) {
+            const saver = d.powerSaveMode ? ` Il risparmio energetico${d.saverLevel === 2 ? ' MASSIMO' : ''} è attivo${[1, 2, 3, 4].includes(d.locationPowerSaveMode) ? ' e limita il GPS' : ''}: prova a disattivarlo.` : '';
+            if (d.location === false) return '📍 Permesso di posizione negato.';
+            if (d.gpsOn === false) return '📍 GPS spento nelle impostazioni di Android.';
+            if (!d.running) return '📍 GPS non avviato.' + saver;
+            if (d.gnssRunning === 0 || !(d.gnssAgeMs >= 0) || d.gnssAgeMs > 10000) return '📍 Il sistema non sta facendo funzionare il GPS (nessun dato dai satelliti).' + saver;
+            const sats = `${d.satsVisible >= 0 ? d.satsVisible : '?'} satelliti visti, ${d.satsUsed >= 0 ? d.satsUsed : '?'} usati`;
+            if (d.satsUsed < 4) return `📍 ${sats}: segnale insufficiente per una posizione (meglio all'aperto, lontano da muri e finestre).`;
+            const clock = Math.abs(d.clockOffsetMs || 0) > 2000 ? ` Orologio del telefono sfasato di ${Math.round(Math.abs(d.clockOffsetMs) / 1000)} s rispetto al GPS (l'app lo corregge).` : '';
+            if (d.fixAgeMs < 0 || d.fixAgeMs > 5000) return `📍 ${sats}, ma Android non consegna posizioni${d.fixAgeMs > 0 ? ` da ${Math.round(d.fixAgeMs / 1000)} s` : ''}.${saver}${clock}`;
+            return `📍 ${sats}.${clock}`;
+        }
         function render() {
             const p = state.live;
             const fresh = p && Date.now() - p.t < 5000 && !(state.tracking && state.paused);
@@ -1134,7 +1152,9 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                 el.speed.textContent = '—';
                 el.speedErr.textContent = state.tracking && state.paused ? 'in pausa · GPS spento' : fresh ? 'velocità non fornita dal GPS' : (state.open ? 'in attesa del segnale GPS…' : '');
             }
-            el.fixInfo.textContent = fresh ? `precisione posizione ±${Number.isFinite(p.hAcc) ? Math.round(p.hAcc) : '?'} m${Number.isFinite(p.sats) ? ` · ${p.sats} satelliti${p.satsL5 ? `, ${p.satsL5} su L5` : ''}` : ''}` : '';
+            if (!fresh && state.open && plugin && plugin.gpsDiagnostics) pollDiag(); else state.diag = null;
+            if (!fresh && state.diag) { el.fixInfo.textContent = diagText(state.diag); }
+            else el.fixInfo.textContent = fresh ? `precisione posizione ±${Number.isFinite(p.hAcc) ? Math.round(p.hAcc) : '?'} m${Number.isFinite(p.sats) ? ` · ${p.sats} satelliti${p.satsL5 ? `, ${p.satsL5} su L5` : ''}` : ''}` : '';
             const has = state.raw.length || state.tracking;
             const lastT = state.raw.length ? state.raw[state.raw.length - 1].t : 0;
             const now = Math.max(lastT, state.tracking ? Date.now() : (state.endedAt || lastT));
