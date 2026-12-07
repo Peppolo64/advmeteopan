@@ -177,7 +177,7 @@ ok('accelerazione: accelerometro indipendente dall\'orientamento, GPS uguale tra
     const j = java('AccelProbe', []);
     const near = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= tol, `${m}: ${a} vs ${b}`);
     near(j.levelN, 1, 0.01, 'telefono storto in volo livellato: 1,00 g');
-    near(j.levelDyn, 0.3, 0.2, 'solo vibrazioni nella dinamica');
+    assert.ok(j.levelDyn < 0.1, 'fermo con vibrazioni: dinamica ~0 (media del vettore) ' + j.levelDyn);
     near(j.pullN, 1.5, 0.01, 'richiamata: 1,5 g');
     assert.ok(j.pullVert > 3, 'componente dinamica verso l\'alto: ' + j.pullVert);
     near(j.lon, 2, 1e-6, 'longitudinale 2 m/s²');

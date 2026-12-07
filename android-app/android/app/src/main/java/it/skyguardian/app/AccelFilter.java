@@ -14,7 +14,7 @@ final class AccelFilter {
 
     private double gx = Double.NaN, gy, gz;    // gravità stimata (m/s², riferimento del telefono)
     private long lastNs;
-    private double sumN, sumDyn, sumVert, sumHor, minN = Double.POSITIVE_INFINITY, maxN = Double.NEGATIVE_INFINITY;
+    private double sumN, sdx, sdy, sdz;   // somme del periodo: modulo e VETTORE dinamico (il rumore si annulla nella media)
     private int n;
 
     /** Un campione dell'accelerometro (m/s², come TYPE_ACCELEROMETER) all'istante tNs (ns) */
@@ -25,25 +25,22 @@ final class AccelFilter {
         double k = dt / (TAU_S + dt);
         gx += k * (ax - gx); gy += k * (ay - gy); gz += k * (az - gz);
         double mag = Math.sqrt(ax * ax + ay * ay + az * az);
-        double gm = Math.sqrt(gx * gx + gy * gy + gz * gz);
-        double dx = ax - gx, dy = ay - gy, dz = az - gz;
-        // la gravità misurata dal telefono «spinge verso l'alto»: componente dinamica verticale positiva = verso l'alto
-        double vert = gm > 0 ? (dx * gx + dy * gy + dz * gz) / gm : 0;
-        double dyn = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        double hor = Math.sqrt(Math.max(0, dyn * dyn - vert * vert));
-        double nf = mag / G;
-        sumN += nf; sumDyn += dyn; sumVert += vert; sumHor += hor; n++;
-        minN = Math.min(minN, nf); maxN = Math.max(maxN, nf);
+        sumN += mag / G; sdx += ax - gx; sdy += ay - gy; sdz += az - gz; n++;
     }
 
     /**
-     * Medie dal periodo precedente e azzeramento: [fattore di carico, dinamica |a−g| (m/s²), verticale (m/s²),
-     * orizzontale (m/s²), minimo e massimo del fattore di carico nel periodo, campioni]. NaN senza campioni.
+     * Medie dal periodo precedente e azzeramento: [fattore di carico, dinamica |media(a−g)| (m/s²), verticale (m/s²),
+     * orizzontale (m/s²), fattore di carico (ripetuto per min/max tra periodi), campioni]. NaN senza campioni.
      */
     synchronized double[] take() {
-        double[] r = n == 0 ? new double[] { Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, 0 }
-            : new double[] { sumN / n, sumDyn / n, sumVert / n, sumHor / n, minN, maxN, n };
-        sumN = sumDyn = sumVert = sumHor = 0; n = 0; minN = Double.POSITIVE_INFINITY; maxN = Double.NEGATIVE_INFINITY;
+        if (n == 0) return new double[] { Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, 0 };
+        // dinamica: modulo del vettore MEDIO (non media dei moduli: il rumore del sensore e le vibrazioni
+        // rapide si annullano invece di sommarsi), verticale lungo la gravità stimata (+ verso l'alto)
+        double dx = sdx / n, dy = sdy / n, dz = sdz / n, gm = Math.sqrt(gx * gx + gy * gy + gz * gz);
+        double dyn = Math.sqrt(dx * dx + dy * dy + dz * dz), vert = gm > 0 ? (dx * gx + dy * gy + dz * gz) / gm : 0;
+        double hor = Math.sqrt(Math.max(0, dyn * dyn - vert * vert)), nf = sumN / n;
+        double[] r = { nf, dyn, vert, hor, nf, nf, n };   // min/max = media del periodo (si confrontano le medie di 1 s)
+        sumN = sdx = sdy = sdz = 0; n = 0;
         return r;
     }
 }

@@ -271,18 +271,25 @@ public class LiveWidget extends BaseWidget {
     /** Righe di accelerazione: GPS (longitudinale, laterale, verticale, totale) e accelerometro (carico, dinamica) */
     static CharSequence[] accelLines(LiveService.State st) {
         double[] g = st != null ? LiveService.gpsAccel(st, System.currentTimeMillis()) : new double[] { Double.NaN, Double.NaN, Double.NaN, Double.NaN };
-        WidgetKit.Txt a = WidgetKit.txt().c("ACC. GPS ", WidgetKit.MUTED).add("long " + gm(g[0]) + " · lat " + gm(g[1]) + " · vert " + gm(g[2]) + " · ")
-            .b(AltitudeCalc.fin(g[3]) ? String.format(Locale.ITALY, "%.2f g", g[3] / AccelFilter.G) : "—", WidgetKit.WHITE)
-            .small(AltitudeCalc.fin(g[3]) ? String.format(Locale.ITALY, " (%.2f m/s²)", g[3]) : "", WidgetKit.MUTED);
-        WidgetKit.Txt b = WidgetKit.txt().c("ACCELEROMETRO ", WidgetKit.MUTED);
+        // riga 1: GPS — totale in evidenza (ambra), componenti in piccolo
+        WidgetKit.Txt a = WidgetKit.txt().c("🛰️ GPS  ", WidgetKit.MUTED)
+            .b(AltitudeCalc.fin(g[3]) ? String.format(Locale.ITALY, "%.2f g", g[3] / AccelFilter.G) : "—", WidgetKit.AMBER)
+            .c(AltitudeCalc.fin(g[3]) ? String.format(Locale.ITALY, "  %.2f m/s²", g[3]) : "", WidgetKit.SOFT)
+            .small("   long " + gm(g[0]) + " · lat " + gm(g[1]) + " · vert " + gm(g[2]), WidgetKit.DIM);
+        // riga 2: accelerometro — carico (colore secondo lo scarto da 1 g) e dinamica (azzurro)
+        WidgetKit.Txt b = WidgetKit.txt().c("📱 Carico  ", WidgetKit.MUTED);
         double[] c = st != null ? st.acc : null;
         if (c == null || !AltitudeCalc.fin(c[0])) b.c(st != null && st.accelOn ? "in attesa…" : "spento", WidgetKit.DIM);
         else {
             double mn = Double.POSITIVE_INFINITY, mx = Double.NEGATIVE_INFINITY;
             synchronized (st) { for (double[] h : st.accHist) { mn = Math.min(mn, h[1]); mx = Math.max(mx, h[2]); } }
-            b.add("carico ").b(String.format(Locale.ITALY, "%.2f g", c[0]), WidgetKit.WHITE)
-             .small(String.format(Locale.ITALY, " (%.2f–%.2f/30 s)", mn, mx), WidgetKit.MUTED)
-             .add(String.format(Locale.ITALY, " · dinamica %.2f m/s² (%.2f g) ↕%+.2f ↔%.2f", c[1], c[1] / AccelFilter.G, c[2], c[3]));
+            double dev = Math.abs(c[0] - 1);
+            int col = dev < 0.15 ? WidgetKit.EMERALD : dev < 0.5 ? WidgetKit.AMBER : WidgetKit.RED;
+            b.b(String.format(Locale.ITALY, "%.2f g", c[0]), col)
+             .small(String.format(Locale.ITALY, " (%.2f–%.2f)", mn, mx), WidgetKit.DIM)
+             .c("   Dinamica  ", WidgetKit.MUTED).b(String.format(Locale.ITALY, "%.2f g", c[1] / AccelFilter.G), WidgetKit.SKY)
+             .c(String.format(Locale.ITALY, "  %.2f m/s²", c[1]), WidgetKit.SOFT)
+             .small(String.format(Locale.ITALY, "   ↕%+.2f ↔%.2f g", c[2] / AccelFilter.G, c[3] / AccelFilter.G), WidgetKit.DIM);
         }
         return new CharSequence[] { a.get(), b.get() };
     }

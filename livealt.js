@@ -362,13 +362,15 @@
             const a = state.acc;
             let mn = Infinity, mx = -Infinity;
             state.accHist.forEach(h => { mn = Math.min(mn, h.min); mx = Math.max(mx, h.max); });
+            const dev = a && Number.isFinite(a.n) ? Math.abs(a.n - 1) : 0;
+            const nCol = dev < 0.15 ? '#6ee7b7' : dev < 0.5 ? '#fbbf24' : '#fca5a5';
             const accTxt = a && Number.isFinite(a.n)
-                ? `<div class="flex items-baseline justify-between gap-2"><span class="text-slate-300">📱 Carico</span><span class="tabular-nums"><b class="text-white text-lg">${ms(a.n)} g</b> <span class="text-[10px] text-slate-500">${ms(mn)}–${ms(mx)} negli ultimi 30 s</span></span></div>
-                   <div class="flex items-baseline justify-between gap-2"><span class="text-slate-300">📱 Dinamica</span><span class="tabular-nums text-white">${ms(a.dyn)} m/s² <span class="text-slate-400">(${ms(a.dyn / G0)} g)</span> <span class="text-[10px] text-slate-500">↕ ${gg(a.vert).replace(' g', '')} g · ↔ ${ms(a.hor / G0)} g</span></span></div>`
+                ? `<div class="flex items-baseline justify-between gap-2"><span class="text-slate-300">📱 Carico</span><span class="tabular-nums"><b class="text-lg" style="color:${nCol}">${ms(a.n)} g</b> <span class="text-[10px] text-slate-500">min ${ms(mn)} · max ${ms(mx)} (30 s)</span></span></div>
+                   <div class="flex items-baseline justify-between gap-2"><span class="text-slate-300">📱 Dinamica</span><span class="tabular-nums"><b style="color:#7dd3fc">${ms(a.dyn / G0)} g</b> <span class="text-slate-400">${ms(a.dyn)} m/s²</span> <span class="text-[10px] text-slate-500">↕ ${gg(a.vert)} · ↔ ${ms(a.hor / G0)} g</span></span></div>`
                 : `<div class="text-slate-500">📱 Accelerometro ${state.accAvail === false ? 'assente' : 'in avvio…'}</div>`;
             return `<div class="text-xs uppercase tracking-wide text-slate-400">Accelerazione</div>
                 <div class="mt-1 text-left text-[12px] space-y-0.5 max-w-sm mx-auto">
-                    <div class="flex items-baseline justify-between gap-2"><span class="text-slate-300">🛰️ GPS</span><span class="tabular-nums"><b class="text-white text-lg">${Number.isFinite(g[3]) ? ms(g[3] / G0) + ' g' : '—'}</b> <span class="text-slate-400">${Number.isFinite(g[3]) ? ms(g[3]) + ' m/s²' : ''}</span></span></div>
+                    <div class="flex items-baseline justify-between gap-2"><span class="text-slate-300">🛰️ GPS</span><span class="tabular-nums"><b class="text-lg" style="color:#fbbf24">${Number.isFinite(g[3]) ? ms(g[3] / G0) + ' g' : '—'}</b> <span class="text-slate-400">${Number.isFinite(g[3]) ? ms(g[3]) + ' m/s²' : ''}</span></span></div>
                     <div class="text-right text-[10px] text-slate-500 tabular-nums">long ${gg(g[0])} · lat ${gg(g[1])} · vert ${gg(g[2])} g (3 s; verticale 5 s)</div>
                     ${accTxt}
                 </div>
