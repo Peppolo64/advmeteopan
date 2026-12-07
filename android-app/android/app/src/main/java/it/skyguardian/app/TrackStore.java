@@ -12,14 +12,15 @@ import java.util.Locale;
  * Punti grezzi del percorso in corso (condivisi tra TrackerPlugin e TrackingService). I filtri
  * (precisione, salti, pausa automatica…) sono applicati dalla pagina, sempre sui dati grezzi.
  * Ogni punto: [t (ms), lat, lon, hAcc, speed (m/s), speedAcc, mslAlt, ellAlt, vAcc, pressure (hPa),
- *              satelliti usati, satelliti su L5, direzione (°)]; i valori assenti sono NaN.
+ *              satelliti usati, satelliti su L5, direzione (°), fattore di carico (g), accelerazione dinamica (m/s²)];
+ *              i valori assenti sono NaN (gli ultimi due solo in volo, con l'accelerometro acceso).
  * I punti sono anche scritti su file man mano: se il sistema chiude l'app durante un percorso,
  * alla riapertura il percorso si recupera (recover()). Un percorso fermato fuori dall'app (widget,
  * notifica) termina con «F»: resta da salvare nell'archivio finché la pagina non lo conferma («E»).
  * Se ne inizia un altro prima, il precedente è conservato in track-pending-<inizio>.csv.
  */
 final class TrackStore {
-    static final int FIELDS = 13;
+    static final int FIELDS = 15;   // 13: fattore di carico, 14: accelerazione dinamica (m/s²), solo in volo
 
     interface Listener { void onPoint(double[] p); }
 

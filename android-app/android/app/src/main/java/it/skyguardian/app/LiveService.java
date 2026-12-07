@@ -47,7 +47,9 @@ public class LiveService extends Service implements SensorEventListener {
         double demH = Double.NaN, demSlope = Double.NaN, demLat = Double.NaN, demLon = Double.NaN; long demAt;
         long flightUntil; long startedAt; boolean barometer;
         double speed = Double.NaN, speedAcc = Double.NaN, hAcc = Double.NaN; int sats = -1, satsL5 = -1; long lastFix;
-        long[] diag;   // TrackRecorder.diagnostics(): GPS acceso, satelliti visti/usati, età satelliti/fix, motore, scarto orologio
+        long[] diag;
+        boolean accelOn; double[] acc;                          // ultima media dell'accelerometro (AccelFilter.take)
+        final List<double[]> accHist = new ArrayList<>();       // [t, min, max] per minimo e massimo degli ultimi 30 s   // TrackRecorder.diagnostics(): GPS acceso, satelliti visti/usati, età satelliti/fix, motore, scarto orologio
     }
     static volatile State state;
     private static volatile LiveService current;
@@ -55,6 +57,7 @@ public class LiveService extends Service implements SensorEventListener {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService net = Executors.newSingleThreadExecutor();
     private TrackRecorder recorder;
+    private AccelSensor accel;
     private SensorManager sensors;
     private double pSum; private int pN;
 
@@ -101,6 +104,18 @@ public class LiveService extends Service implements SensorEventListener {
             if (s == null) return;
             long now = System.currentTimeMillis();
             if (recorder != null) s.diag = recorder.diagnostics();
+            // accelerometro acceso solo se almeno un widget Tempo reale è sul preset Volo
+            boolean wantAcc = LiveWidget.anyFlight(LiveService.this);
+            if (wantAcc && accel == null) accel = new AccelSensor(LiveService.this);
+            if (accel != null) { if (wantAcc) accel.start(); else accel.stop(); }
+            synchronized (s) {
+                s.accelOn = accel != null && accel.isOn();
+                if (s.accelOn) {
+                    double[] a = accel.filter.take();
+                    if (a[6] > 0) { s.acc = a; s.accHist.add(new double[] { now, a[4], a[5] }); }
+                } else { s.acc = null; s.accHist.clear(); }
+                while (!s.accHist.isEmpty() && s.accHist.get(0)[0] < now - 30000) s.accHist.remove(0);
+            }
             double avg = Double.NaN;
             synchronized (LiveService.this) { if (pN > 0) avg = pSum / pN; pSum = 0; pN = 0; }
             synchronized (s) {
@@ -164,6 +179,16 @@ public class LiveService extends Service implements SensorEventListener {
     static final class View {
         LiveCalc.Result r; double vs = Double.NaN; long span; String vsSrc; boolean flight; double agl = Double.NaN;
     }
+    /** Accelerazione dal GPS sugli ultimi fix (m/s²): longitudinale, laterale, verticale, totale */
+    static double[] gpsAccel(State s, long now) {
+        synchronized (s) {
+            int n = s.fixes.size();
+            double[] t = new double[n], v = new double[n], c = new double[n], h = new double[n];
+            for (int i = 0; i < n; i++) { double[] f = s.fixes.get(i); t[i] = f[0]; v[i] = f[4]; c[i] = f[12]; h[i] = AltitudeCalc.fin(f[6]) ? f[6] : f[7]; }
+            return LiveCalc.accelGps(t, v, c, h, now);
+        }
+    }
+
     static View view(Context ctx, String src, long winMs, boolean flightPreset) {
         State s = state; LiveService svc = current;
         if (s == null || svc == null) return null;
@@ -231,6 +256,7 @@ public class LiveService extends Service implements SensorEventListener {
 
     private void shutdownAndStop() {
         handler.removeCallbacks(tick);
+        if (accel != null) accel.stop();
         if (recorder != null) recorder.shutdown();
         if (sensors != null) sensors.unregisterListener(this);
         state = null; current = null;
@@ -242,6 +268,7 @@ public class LiveService extends Service implements SensorEventListener {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(tick);
+        if (accel != null) accel.stop();
         if (recorder != null) recorder.shutdown();
         if (sensors != null) sensors.unregisterListener(this);
         if (current == this) { state = null; current = null; LiveWidget.updateAll(this); }

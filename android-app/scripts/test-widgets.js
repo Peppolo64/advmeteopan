@@ -16,7 +16,7 @@ try { execFileSync('javac', ['-version'], { stdio: 'ignore' }); } catch (e) {
     console.log('javac non disponibile: test dei widget saltati'); process.exit(0);
 }
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-widgets-'));
-const pure = ['SunCalc.java', 'AltitudeCalc.java', 'TrackSummary.java', 'LiveCalc.java'].map(f => path.join(SRC, f));
+const pure = ['SunCalc.java', 'AltitudeCalc.java', 'TrackSummary.java', 'LiveCalc.java', 'AccelFilter.java'].map(f => path.join(SRC, f));
 execFileSync('javac', ['-encoding', 'UTF-8', '-d', out, ...pure, ...fs.readdirSync(PROBES).filter(f => f.endsWith('.java')).map(f => path.join(PROBES, f))], { stdio: 'inherit' });
 const java = (cls, args) => {
     const txt = execFileSync('java', ['-cp', out, 'it.skyguardian.app.' + cls, ...args.map(String)], { encoding: 'utf8', maxBuffer: 1 << 26 });
@@ -171,6 +171,23 @@ ok('widget Tempo reale: stima istantanea e velocità verticale identiche al riqu
     assert.strictEqual(j.flightN, 1); near(j.flightH, f.final.h, 'in volo solo GPS');
     const ser = []; for (let i = 0; i <= 30; i++) ser.push({ t: T + i * 333, h: 100 + (300 / 3600) * i * 0.333 });
     near(j.slope, LA.slope(ser, T + 10000, 5000), 'velocità verticale');
+});
+
+ok('accelerazione: accelerometro indipendente dall\'orientamento, GPS uguale tra Java e app', () => {
+    const j = java('AccelProbe', []);
+    const near = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= tol, `${m}: ${a} vs ${b}`);
+    near(j.levelN, 1, 0.01, 'telefono storto in volo livellato: 1,00 g');
+    near(j.levelDyn, 0.3, 0.2, 'solo vibrazioni nella dinamica');
+    near(j.pullN, 1.5, 0.01, 'richiamata: 1,5 g');
+    assert.ok(j.pullVert > 3, 'componente dinamica verso l\'alto: ' + j.pullVert);
+    near(j.lon, 2, 1e-6, 'longitudinale 2 m/s²');
+    near(j.lat, 109 * 3 * Math.PI / 180, 1e-6, 'laterale: velocità media degli ultimi 3 s × rotta (passando per 0°)');
+    near(j.ver, 1, 1e-6, 'verticale 1 m/s²');
+    const LA = require(path.join(__dirname, '..', '..', 'livealt.js')).calc;
+    const T = 1800000000000, t = [], v = [], c = [], h = [];
+    for (let i = 0; i < 7; i++) { t.push(T + i * 1000); v.push(100 + 2 * i); c.push((350 + 3 * i) % 360); h.push(1000 + 0.5 * i * i); }
+    const g = LA.accelGps(t, v, c, h, t[6]);
+    near(g[0], j.lon, 1e-9, 'JS = Java long'); near(g[1], j.lat, 1e-9, 'JS = Java lat'); near(g[2], j.ver, 1e-9, 'JS = Java vert'); near(g[3], j.tot, 1e-9, 'JS = Java totale');
 });
 
 fs.rmSync(out, { recursive: true, force: true });

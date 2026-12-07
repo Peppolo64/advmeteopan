@@ -137,7 +137,8 @@ public class LiveWidget extends BaseWidget {
         // ---------- 4x2 e 4x3: due colonne (velocità e altitudine | metodi e QNH), poi velocità verticale e comandi
         if (s.cols >= 4) {
             boolean tall = s.rows >= 4;   // 4x4, 4x5: testo più grande e riquadro QNH completo
-            float topH = tall ? H * 0.5f : H - 34 - 6;
+            boolean accRows = flight(p);   // preset Volo: due righe di accelerazione
+            float topH = tall ? H * 0.5f : H - 34 - 6 - (accRows ? 26 : 0);
             float colW = (W - 10) / 2;
             float sp = WidgetKit.fit(topH, 2.2f * 2 + 1.6f * 2 + 2.2f, colW, 30, 7.5f, tall ? 15 : 13);
             float big = Math.min(sp * 2.3f, colW / (7 * (WidgetKit.CHAR_EM + 0.03f)));
@@ -188,6 +189,10 @@ public class LiveWidget extends BaseWidget {
             WidgetKit.add(rv, WidgetKit.spacer(ctx));
             String part = v != null && AltitudeCalc.fin(vs) && v.span < win(p) * 0.9 ? " (finora " + (v.span < 60000 ? v.span / 1000 + " s" : v.span / 60000 + " min") + ")" : "";
             WidgetKit.add(rv, WidgetKit.lineC(ctx, WidgetKit.txt().b(arrow + vsMain, vsColor).c(" m/h ", WidgetKit.SOFT).small(vsFt + "  " + fromSrc(v != null ? v.vsSrc : src(p)) + ", " + winLabel(win(p)) + part, WidgetKit.MUTED).get(), Math.min(big * 0.75f, W / (48 * WidgetKit.CHAR_EM)), vsColor));
+            if (accRows) {   // accelerazione: GPS (3 componenti + totale) e accelerometro (carico e dinamica)
+                float as = Math.max(7, Math.min(tall ? sp : sp * 0.85f, W / (62 * WidgetKit.CHAR_EM)));
+                for (CharSequence l : accelLines(st)) WidgetKit.add(rv, WidgetKit.lineC(ctx, l, as, WidgetKit.TEXT));
+            }
             WidgetKit.add(rv, WidgetKit.spacer(ctx));
             RemoteViews c = WidgetKit.row(ctx);   // chip e ▶/⏹ sulla stessa riga
             WidgetKit.addTo(c, chip(ctx, "📈 " + ("combined".equals(src(p)) ? "complessiva" : srcName(src(p))), WidgetKit.broadcast(ctx, LiveWidget.class, ACTION_CYCLE, id, 7, 0), sp));
@@ -253,6 +258,33 @@ public class LiveWidget extends BaseWidget {
         }
         WidgetKit.add(rv, WidgetKit.rowOf(ctx, btn));
         return rv;
+    }
+
+    /** Almeno un widget sul preset Volo: il servizio accende l'accelerometro */
+    static boolean anyFlight(Context ctx) {
+        int[] ids = AppWidgetManager.getInstance(ctx).getAppWidgetIds(new ComponentName(ctx, LiveWidget.class));
+        if (ids != null) for (int id : ids) if (flight(new WidgetPrefs(ctx, id))) return true;
+        return false;
+    }
+
+    private static String gm(double ms2) { return AltitudeCalc.fin(ms2) ? String.format(Locale.ITALY, "%+.2f g", ms2 / AccelFilter.G) : "—"; }
+    /** Righe di accelerazione: GPS (longitudinale, laterale, verticale, totale) e accelerometro (carico, dinamica) */
+    static CharSequence[] accelLines(LiveService.State st) {
+        double[] g = st != null ? LiveService.gpsAccel(st, System.currentTimeMillis()) : new double[] { Double.NaN, Double.NaN, Double.NaN, Double.NaN };
+        WidgetKit.Txt a = WidgetKit.txt().c("ACC. GPS ", WidgetKit.MUTED).add("long " + gm(g[0]) + " · lat " + gm(g[1]) + " · vert " + gm(g[2]) + " · ")
+            .b(AltitudeCalc.fin(g[3]) ? String.format(Locale.ITALY, "%.2f g", g[3] / AccelFilter.G) : "—", WidgetKit.WHITE)
+            .small(AltitudeCalc.fin(g[3]) ? String.format(Locale.ITALY, " (%.2f m/s²)", g[3]) : "", WidgetKit.MUTED);
+        WidgetKit.Txt b = WidgetKit.txt().c("ACCELEROMETRO ", WidgetKit.MUTED);
+        double[] c = st != null ? st.acc : null;
+        if (c == null || !AltitudeCalc.fin(c[0])) b.c(st != null && st.accelOn ? "in attesa…" : "spento", WidgetKit.DIM);
+        else {
+            double mn = Double.POSITIVE_INFINITY, mx = Double.NEGATIVE_INFINITY;
+            synchronized (st) { for (double[] h : st.accHist) { mn = Math.min(mn, h[1]); mx = Math.max(mx, h[2]); } }
+            b.add("carico ").b(String.format(Locale.ITALY, "%.2f g", c[0]), WidgetKit.WHITE)
+             .small(String.format(Locale.ITALY, " (%.2f–%.2f/30 s)", mn, mx), WidgetKit.MUTED)
+             .add(String.format(Locale.ITALY, " · dinamica %.2f m/s² (%.2f g) ↕%+.2f ↔%.2f", c[1], c[1] / AccelFilter.G, c[2], c[3]));
+        }
+        return new CharSequence[] { a.get(), b.get() };
     }
 
     /** Perché non ci sono posizioni (come nel pannello dell'app) */

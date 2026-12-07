@@ -108,6 +108,7 @@ public class GpxWidget extends BaseWidget {
         } catch (Exception e) { return "Camminata"; }
     }
 
+    private static double sq0(double x) { return AltitudeCalc.fin(x) ? x : 0; }
     private static String kmh(double v) { return Double.isNaN(v) ? "—" : String.format(Locale.ITALY, "%.1f", v); }
     private static String km(double m) { return m < 1000 ? Math.round(m) + " m" : String.format(Locale.ITALY, "%.2f km", m / 1000); }
 
@@ -218,6 +219,19 @@ public class GpxWidget extends BaseWidget {
             WidgetKit.add(rv, WidgetKit.imageFill(ctx, WidgetMap.render(ctx, st.latLon, st.segmentStarts, wPx, hPx, dens)));
             WidgetKit.add(rv, WidgetKit.gap(ctx));
         } else WidgetKit.add(rv, WidgetKit.spacer(ctx));
+        if (settings.contains("\"flight\":true")) {   // profilo Volo in aereo: accelerazione GPS e accelerometro
+            java.util.List<double[]> pts = TrackStore.from(Math.max(0, TrackStore.size() - 12));
+            int n = pts.size();
+            double[] t = new double[n], v = new double[n], c = new double[n], h = new double[n];
+            for (int i = 0; i < n; i++) { double[] q = pts.get(i); t[i] = q[0]; v[i] = q[4]; c[i] = q[12]; h[i] = AltitudeCalc.fin(q[6]) ? q[6] : q[7]; }
+            double[] g = LiveCalc.accelGps(t, v, c, h, n > 0 ? (long) t[n - 1] : now);
+            double[] last = n > 0 ? pts.get(n - 1) : null;
+            String gs = AltitudeCalc.fin(g[3]) ? String.format(java.util.Locale.ITALY, "ACC. GPS %.2f g (%.2f m/s²) · long %+.2f lat %+.2f vert %+.2f g", g[3] / AccelFilter.G, g[3], g[0] / AccelFilter.G, sq0(g[1]) / AccelFilter.G, sq0(g[2]) / AccelFilter.G) : "ACC. GPS —";
+            String as = last != null && last.length > 14 && AltitudeCalc.fin(last[13]) ? String.format(java.util.Locale.ITALY, "ACCELEROMETRO carico %.2f g · dinamica %.2f m/s² (%.2f g)", last[13], last[14], last[14] / AccelFilter.G) : "ACCELEROMETRO —";
+            float asp = Math.max(7, Math.min(sp * 0.7f, W / (60 * WidgetKit.CHAR_EM)));
+            WidgetKit.add(rv, WidgetKit.lineC(ctx, gs, asp, WidgetKit.TEXT));
+            WidgetKit.add(rv, WidgetKit.lineC(ctx, as, asp, WidgetKit.TEXT));
+        }
         CharSequence pw = WidgetKit.txt().add("🛰️ " + gpsTxt + "  ").add(power(ctx)).get();
         WidgetKit.add(rv, WidgetKit.line(ctx, pw, Math.max(7.5f, Math.min(sp * 0.7f, W / (WidgetKit.chars(pw) * WidgetKit.CHAR_EM))), WidgetKit.SOFT));
         WidgetKit.add(rv, buttons);

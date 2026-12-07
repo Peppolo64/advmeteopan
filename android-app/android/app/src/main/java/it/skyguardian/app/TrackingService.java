@@ -117,6 +117,7 @@ public class TrackingService extends Service {
             o.intervalMs = Math.round(s.optDouble("intervalS", 1) * 1000);
             o.minDistanceM = (float) s.optDouble("minDistanceM", 0);
             o.fullGnss = s.optBoolean("fullGnss", false);
+            o.accel = s.optBoolean("flight", false);   // profilo Volo in aereo: accelerometro acceso
         } catch (Exception ignored) { }
         return o;
     }

@@ -63,4 +63,62 @@ final class LiveCalc {
         if (r.pres != null) r.cabin = AltitudeCalc.isaAltitude(r.pres.p, 1013.25);
         return r;
     }
+
+    // ---------------------------------------------------------------- accelerazione dal GPS
+    static final long ACC_WIN_MS = 3000, ACC_VERT_WIN_MS = 5000;
+
+    /** Pendenza ai minimi quadrati di y(t) (unità/s) sui punti con t in [now−win, now]; NaN con meno di 3 punti */
+    static double fitSlope(double[] t, double[] y, long now, long win) {
+        double st = 0, sy = 0, stt = 0, sty = 0; int n = 0; double t0 = now - win;
+        for (int i = 0; i < t.length; i++) {
+            if (t[i] < now - win || t[i] > now + 1000 || !AltitudeCalc.fin(y[i])) continue;
+            double x = (t[i] - t0) / 1000.0; st += x; sy += y[i]; stt += x * x; sty += x * y[i]; n++;
+        }
+        double den = n * stt - st * st;
+        return n >= 3 && den > 1e-9 ? (n * sty - st * sy) / den : Double.NaN;
+    }
+    /** Accelerazione (2 × coefficiente quadratico) di y(t) sui punti della finestra; NaN con meno di 4 punti */
+    static double fitCurvature(double[] t, double[] y, long now, long win) {
+        double s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, b0 = 0, b1 = 0, b2 = 0; int n = 0; double t0 = now - win / 2.0;
+        for (int i = 0; i < t.length; i++) {
+            if (t[i] < now - win || t[i] > now + 1000 || !AltitudeCalc.fin(y[i])) continue;
+            double x = (t[i] - t0) / 1000.0, x2 = x * x;
+            s0 += 1; s1 += x; s2 += x2; s3 += x2 * x; s4 += x2 * x2; b0 += y[i]; b1 += x * y[i]; b2 += x2 * y[i]; n++;
+        }
+        if (n < 4) return Double.NaN;
+        // sistema normale 3×3 per y = a + b x + c x² (regola di Cramer)
+        double[][] m = { { s0, s1, s2 }, { s1, s2, s3 }, { s2, s3, s4 } };
+        double d = det(m);
+        if (Math.abs(d) < 1e-9) return Double.NaN;
+        double[][] mc = { { s0, s1, b0 }, { s1, s2, b1 }, { s2, s3, b2 } };
+        return 2 * det(mc) / d;
+    }
+    private static double det(double[][] m) {
+        return m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    }
+    /**
+     * Accelerazione dal GPS (m/s²): [longitudinale (variazione della velocità Doppler, 3 s), laterale (velocità ×
+     * variazione della rotta, 3 s; + virata a destra), verticale (curvatura della quota GPS, 5 s), totale].
+     */
+    static double[] accelGps(double[] t, double[] speed, double[] course, double[] h, long now) {
+        double lon = fitSlope(t, speed, now, ACC_WIN_MS);
+        // rotta srotolata (niente salti 359° → 0°)
+        double[] c = new double[course.length];
+        double prev = Double.NaN, off = 0;
+        for (int i = 0; i < course.length; i++) {
+            if (!AltitudeCalc.fin(course[i])) { c[i] = Double.NaN; continue; }
+            if (AltitudeCalc.fin(prev)) { double d = course[i] - prev; if (d > 180) off -= 360; else if (d < -180) off += 360; }
+            prev = course[i]; c[i] = (course[i] + off) * Math.PI / 180;
+        }
+        double rate = fitSlope(t, c, now, ACC_WIN_MS);
+        double vSum = 0; int vn = 0;
+        for (int i = 0; i < t.length; i++) if (t[i] >= now - ACC_WIN_MS && t[i] <= now + 1000 && AltitudeCalc.fin(speed[i])) { vSum += speed[i]; vn++; }
+        double lat = vn > 0 && AltitudeCalc.fin(rate) ? (vSum / vn) * rate : Double.NaN;
+        // sotto ~2 m/s la rotta GPS non è affidabile
+        if (vn > 0 && vSum / vn < 2) lat = 0;
+        double ver = fitCurvature(t, h, now, ACC_VERT_WIN_MS);
+        double tot = Math.sqrt(sq(lon) + sq(lat) + sq(ver));
+        return new double[] { lon, lat, ver, AltitudeCalc.fin(lon) ? tot : Double.NaN };
+    }
+    private static double sq(double x) { return AltitudeCalc.fin(x) ? x * x : 0; }
 }

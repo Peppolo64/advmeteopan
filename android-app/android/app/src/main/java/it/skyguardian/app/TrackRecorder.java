@@ -33,7 +33,9 @@ final class TrackRecorder implements SensorEventListener {
         long intervalMs = 1000;
         float minDistanceM = 0;
         boolean fullGnss = false;
+        boolean accel = false;   // in volo: accelerometro acceso, media tra un fix e l'altro nel punto
     }
+    private AccelSensor accelSensor;
 
     private final Context context;
     private final FixSink sink;
@@ -118,6 +120,10 @@ final class TrackRecorder implements SensorEventListener {
         try { if (Build.VERSION.SDK_INT >= 24) registerGnssStatus(); } catch (Throwable e) { lastError = "stato satelliti: " + e; }
         try { if (o.fullGnss && Build.VERSION.SDK_INT >= 31) registerFullTracking(); } catch (Throwable e) { lastError = "GNSS completo: " + e; }
         try { if (pressureSensor != null) sensorManager.registerListener(this, pressureSensor, SensorManager.SENSOR_DELAY_NORMAL); } catch (Throwable e) { lastError = "barometro: " + e; }
+        try {
+            if (o.accel) { if (accelSensor == null) accelSensor = new AccelSensor(context); accelSensor.start(); }
+            else if (accelSensor != null) accelSensor.stop();
+        } catch (Throwable e) { lastError = "accelerometro: " + e; }
         running = true;
         beatHandler.removeCallbacks(beatTask);
         if (beatSink != null) beatHandler.post(beatTask);
@@ -141,6 +147,7 @@ final class TrackRecorder implements SensorEventListener {
         }
         fullGnssActive = false;
         if (sensorManager != null) sensorManager.unregisterListener(this);
+        if (accelSensor != null) accelSensor.stop();
     }
 
     void shutdown() {
@@ -208,6 +215,7 @@ final class TrackRecorder implements SensorEventListener {
         final long deviceTime = System.currentTimeMillis() - ageMs;
         clockOffsetMs = loc.getTime() - deviceTime;
         final float pressure = lastPressure;
+        final double[] acc = accelSensor != null && accelSensor.isOn() ? accelSensor.filter.take() : null;
         final int used = satsUsed, l5 = satsL5;
         executor.execute(() -> {
             double[] p = new double[TrackStore.FIELDS];
@@ -225,6 +233,8 @@ final class TrackRecorder implements SensorEventListener {
             p[10] = used >= 0 ? used : Double.NaN;
             p[11] = l5 >= 0 ? l5 : Double.NaN;
             p[12] = loc.hasBearing() ? loc.getBearing() : Double.NaN;
+            p[13] = acc != null ? acc[0] : Double.NaN;
+            p[14] = acc != null ? acc[1] : Double.NaN;
             if (running) sink.onFix(p);
         });
     }

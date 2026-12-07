@@ -71,8 +71,9 @@
     const num = v => (v === null || v === undefined || v === '' || Number.isNaN(+v)) ? NaN : +v;
     // [t, lat, lon, hAcc, speed, speedAcc, mslAlt, ellAlt, vAcc, pressure, sats, satsL5, course]
     const fromArray = a => ({ t: num(a[0]), lat: num(a[1]), lon: num(a[2]), hAcc: num(a[3]), speed: num(a[4]), speedAcc: num(a[5]),
-                              msl: num(a[6]), alt: num(a[7]), vAcc: num(a[8]), p: num(a[9]), sats: num(a[10]), satsL5: num(a[11]), course: num(a[12]) });
-    const toArray = p => [p.t, p.lat, p.lon, p.hAcc, p.speed, p.speedAcc, p.msl, p.alt, p.vAcc, p.p, p.sats, p.satsL5, p.course].map(v => Number.isFinite(v) ? v : null);
+                              msl: num(a[6]), alt: num(a[7]), vAcc: num(a[8]), p: num(a[9]), sats: num(a[10]), satsL5: num(a[11]), course: num(a[12]),
+                              gl: num(a[13]), dyn: num(a[14]) });   // in volo: fattore di carico (g) e accelerazione dinamica (m/s²)
+    const toArray = p => [p.t, p.lat, p.lon, p.hAcc, p.speed, p.speedAcc, p.msl, p.alt, p.vAcc, p.p, p.sats, p.satsL5, p.course, p.gl, p.dyn].map(v => Number.isFinite(v) ? v : null);
 
     function speedSigma(p) {
         if (Number.isFinite(p.speedAcc) && p.speedAcc > 0) return { sigma: p.speedAcc, estimated: false };
@@ -275,6 +276,22 @@
             }
         }
         return out;
+    }
+    /** Accelerazione GPS di ogni punto (m/s²: [long, lat, vert, totale]) con gli ultimi secondi (come il riquadro) */
+    function accelSeries(pts) {
+        const L = root.SkyLiveAlt && root.SkyLiveAlt.calc;
+        if (!L) return pts.map(() => [NaN, NaN, NaN, NaN]);
+        let a = 0;
+        return pts.map((p, i) => {
+            while (a < i && pts[a].t < p.t - 6000) a++;
+            const w = pts.slice(a, i + 1);
+            return L.accelGps(w.map(x => x.t), w.map(x => x.speed), w.map(x => x.course), w.map(x => Number.isFinite(x.msl) ? x.msl : x.alt), p.t);
+        });
+    }
+    function accelStats(pts, acc) {
+        const g = acc.map(x => x[3]).filter(Number.isFinite), gl = pts.map(p => p.gl).filter(Number.isFinite), dyn = pts.map(p => p.dyn).filter(Number.isFinite);
+        if (!g.length && !gl.length) return null;
+        return { maxGps: g.length ? Math.max(...g) : NaN, maxLoad: gl.length ? Math.max(...gl) : NaN, minLoad: gl.length ? Math.min(...gl) : NaN, maxDyn: dyn.length ? Math.max(...dyn) : NaN };
     }
     function vsStats(vs) {
         const v = vs.filter(Number.isFinite);
@@ -479,6 +496,9 @@
             if (X.sats && Number.isFinite(p.satsL5)) sg.push(`<sg:satsl5>${p.satsL5}</sg:satsl5>`);
             if (X.pressure && Number.isFinite(p.p)) sg.push(`<sg:pressure>${p.p.toFixed(2)}</sg:pressure>`);
             if (Number.isFinite(p.vs)) sg.push(`<sg:vspeed>${p.vs.toFixed(3)}</sg:vspeed>`);   // velocità verticale (m/s)
+            if (p.acc && Number.isFinite(p.acc[3])) sg.push(`<sg:accel>${p.acc[3].toFixed(2)}</sg:accel>`);   // accelerazione GPS totale (m/s²)
+            if (Number.isFinite(p.gl)) sg.push(`<sg:gload>${p.gl.toFixed(3)}</sg:gload>`);                    // fattore di carico (g)
+            if (Number.isFinite(p.dyn)) sg.push(`<sg:dynacc>${p.dyn.toFixed(2)}</sg:dynacc>`);                // accelerazione dinamica (m/s²)
             if (p.flight) sg.push('<sg:flight>1</sg:flight>');
             const ext = tpx.length || sg.length ? `<extensions>${tpx.length ? `<gpxtpx:TrackPointExtension>${tpx.join('')}</gpxtpx:TrackPointExtension>` : ''}${sg.join('')}</extensions>` : '';
             return `      <trkpt lat="${p.lat.toFixed(7)}" lon="${p.lon.toFixed(7)}">${Number.isFinite(p.ele) ? `<ele>${p.ele.toFixed(1)}</ele>` : ''}<time>${new Date(p.t).toISOString()}</time>${X.sats && Number.isFinite(p.sats) ? `<sat>${p.sats}</sat>` : ''}${ext}</trkpt>`;
@@ -550,7 +570,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
     }
 
     const SAVER_LABELS = ['spento', 'Standard', 'Massimo'];
-    const calc = { VS_WINDOWS, M_TO_FT, FT_MIN_PER_MS, flightFlags, qnhAt, demAt, fullAltitudes, vsSeries, vsStats, GAP_MS, BEAT_MS, SAVER_LABELS, SYSTEM_CAUSES, CAUSE_LABELS, causeIntervals, causeOf, fromBeat, subtractIntervals, intersectIntervals, suspendedIntervals, conditionsOf, DEFAULTS, PROFILES, terrariumElevation, contourInterval, contourSegments, settingsFor, normalizeSettings, distanceM, fromArray, toArray, speedSigma, gpsAltitude,
+    const calc = { accelSeries, accelStats, VS_WINDOWS, M_TO_FT, FT_MIN_PER_MS, flightFlags, qnhAt, demAt, fullAltitudes, vsSeries, vsStats, GAP_MS, BEAT_MS, SAVER_LABELS, SYSTEM_CAUSES, CAUSE_LABELS, causeIntervals, causeOf, fromBeat, subtractIntervals, intersectIntervals, suspendedIntervals, conditionsOf, DEFAULTS, PROFILES, terrariumElevation, contourInterval, contourSegments, settingsFor, normalizeSettings, distanceM, fromArray, toArray, speedSigma, gpsAltitude,
                    process, stats, speedSeries, toGpx, parseRecovered, fmtDuration, fmtPace, kmh };
 
     // =====================================================================
@@ -1038,6 +1058,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             const V = proc.settings.vs;
             const vs = vsSeries(proc.points, V.src, V.win, gN);
             proc.points.forEach((p, i) => { p.vs = vs[i]; });
+            if (proc.settings.flight) { const acc = accelSeries(proc.points); proc.points.forEach((p, i) => { p.acc = acc[i]; }); }
             const gpx = toGpx(proc, { name: rec.name, version });
             if (plugin) { try { await plugin.exportGpx({ name, gpx }); } catch (e) { say('GPX: ' + (e.message || e)); } return; }
             const url = URL.createObjectURL(new Blob([gpx], { type: 'application/gpx+xml' }));
@@ -1180,6 +1201,9 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             const vsArr = proc.points.length ? vsSeries(proc.points, V.src, V.win, state.geoidN) : [];
             const vst = vsStats(vsArr);
             state.vsCache = { proc, vs: vsArr, V };
+            const accArr = proc.settings.flight && proc.points.length ? accelSeries(proc.points) : null;
+            const accSt = accArr ? accelStats(proc.points, accArr) : null;
+            state.accCache = accArr ? { proc, acc: accArr } : null;
             const vsSub = `${{ baro: 'barometro', combined: 'quota', gps: 'GPS' }[V.src]} · ${(VS_WINDOWS.find(([x]) => x === V.win) || [0, ''])[1]}`;
             el.stats.innerHTML = has ? [
                 cell('Velocità media', `${kmh(st.avg)} km/h`, `escluse le pause · ${fmtPace(st.avg)}`),
@@ -1193,6 +1217,10 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                 cell('Salita più rapida', vst ? vsF(vst.maxUp) : '—', vsSub),
                 cell('Discesa più rapida', vst ? vsF(vst.maxDown) : '—', vsSub),
                 cell('Media in salita', vst ? vsF(vst.avgUp) : '—', 'velocità verticale media quando sale'),
+                ...(accSt ? [
+                    cell('Accel. GPS max', Number.isFinite(accSt.maxGps) ? `${(accSt.maxGps / 9.80665).toLocaleString('it-IT', { maximumFractionDigits: 2, minimumFractionDigits: 2 })} g` : '—', Number.isFinite(accSt.maxGps) ? `${accSt.maxGps.toLocaleString('it-IT', { maximumFractionDigits: 2 })} m/s² · totale` : ''),
+                    cell('Carico max / min', Number.isFinite(accSt.maxLoad) ? `${accSt.maxLoad.toLocaleString('it-IT', { maximumFractionDigits: 2, minimumFractionDigits: 2 })} / ${accSt.minLoad.toLocaleString('it-IT', { maximumFractionDigits: 2, minimumFractionDigits: 2 })} g` : '—', 'accelerometro, media di ogni punto'),
+                ] : []),
             ].join('') : '';
             const rj = proc.rejected, rjTot = Object.values(rj).reduce((a, b) => a + b, 0);
             el.filterNote.textContent = has && (rjTot || proc.autoPauses.length)
@@ -1225,7 +1253,9 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             const c = el.chart;
             const w = c.clientWidth, h = c.clientHeight;
             if (!w || !h) return;
-            const mode = state.chartMode, vsMode = mode === 'vs', showV = mode !== 'alt' && !vsMode, showA = mode !== 'speed';
+            const accMode = state.chartMode === 'acc' && !!(state.accCache && state.accCache.proc === proc);
+            const mode = state.chartMode === 'acc' && !accMode ? 'both' : state.chartMode, vsMode = mode === 'vs', showV = mode !== 'alt' && !vsMode && !accMode, showA = mode !== 'speed' && !accMode;
+            if (el.chartModes) { const b = el.chartModes.querySelector('[data-mode="acc"]'); if (b) b.classList.toggle('hidden', !(state.accCache && state.accCache.proc === proc)); }
             const V = vsConfig(proc), af = V.altUnit === 'ft' ? M_TO_FT : 1;
             renderVsControls(vsMode, V);
             if (el.chartModes) el.chartModes.querySelectorAll('[data-mode]').forEach(b => {
@@ -1235,6 +1265,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             if (el.chartLegend) el.chartLegend.innerHTML = [
                 showV && '<span class="text-sky-400">━</span> velocità', showV && '<span class="text-amber-400">┅</span> media',
                 vsMode && `<span style="color:#a78bfa">━</span> velocità verticale (${V.unit === 'ftmin' ? 'ft/min' : 'm/h'})`,
+                accMode && '<span style="color:#fbbf24">━</span> accelerazione GPS (g)', accMode && '<span style="color:#fb7185">━</span> fattore di carico (g)',
                 showA && `<span class="text-emerald-400">━</span> altitudine (${V.altUnit})`, '<span class="text-yellow-300">■</span> fermato dal sistema', '<span class="text-red-400">■</span> senza segnale', '<span class="text-slate-400">■</span> pausa'].filter(Boolean).join(' · ');
             const dpr = Math.min(window.devicePixelRatio || 1, 3);
             if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
@@ -1248,7 +1279,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             let amin = eles.length ? Math.min(...eles) : 0, amax = eles.length ? Math.max(...eles) : 100;
             const span = Math.max(20, amax - amin);
             amin = Math.floor((amin - span * 0.1) / 5) * 5; amax = Math.ceil((amax + span * 0.1) / 5) * 5;
-            const L = showV ? 34 : vsMode ? 46 : 6, R = showA ? 40 : 6, B = 18, T = 8;
+            const L = showV ? 34 : vsMode || accMode ? 46 : 6, R = showA ? 40 : 6, B = 18, T = 8;
             const X = t => L + (t - t0) / (t1 - t0) * (w - L - R);
             const Yv = v => T + (1 - v / vmax) * (h - T - B), Ya = a => T + (1 - (a - amin) / (amax - amin)) * (h - T - B);
             ctx.font = '10px system-ui, sans-serif'; ctx.lineWidth = 1;
@@ -1287,6 +1318,23 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                     sg.forEach((p, i) => { if (i) ctx.lineTo(X(p.t), Ya(p.ele * af)); else ctx.moveTo(X(p.t), Ya(p.ele * af)); });
                     ctx.stroke();
                 });
+            }
+            // accelerazione: GPS totale e fattore di carico, in g (asse a sinistra)
+            if (accMode) {
+                const acc = state.accCache.acc, G = 9.80665;
+                const vals = acc.map(a => a[3] / G).concat(proc.points.map(p => p.gl)).filter(Number.isFinite);
+                const top = Math.max(1.5, ...vals) * 1.1;
+                const Yg = v => T + (1 - v / top) * (h - T - B);
+                const st3 = top > 4 ? 1 : top > 2 ? 0.5 : 0.25;
+                ctx.fillStyle = '#fda4af'; ctx.textAlign = 'right';
+                for (let v = 0; v <= top; v += st3) { gridLine(Yg(v)); ctx.fillText(v.toLocaleString('it-IT') + ' g', L - 4, Yg(v) + 3); }
+                const line = (get, color) => {
+                    ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.beginPath(); let pen = false;
+                    proc.points.forEach((p, i) => { const v = get(p, i); if (!Number.isFinite(v) || p.newSeg) { pen = false; if (!Number.isFinite(v)) return; } const x = X(p.t), y = Yg(v); if (pen) ctx.lineTo(x, y); else { ctx.moveTo(x, y); pen = true; } });
+                    ctx.stroke();
+                };
+                line((p, i) => acc[i][3] / G, '#fbbf24');
+                line(p => p.gl, '#fb7185');
             }
             // velocità verticale (asse a sinistra, simmetrico attorno allo zero)
             if (vsMode) {

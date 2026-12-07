@@ -261,6 +261,34 @@ public class TrackerPlugin extends Plugin {
         call.resolve(new JSObject().put("barometer", true));
     }
 
+    // ---------- Accelerometro (solo in volo, a pannello aperto): evento «accel» 1/2/3 volte al secondo ----------
+    private AccelSensor accel;
+    private Runnable accelTick;
+    @PluginMethod
+    public void startAccel(PluginCall call) {
+        stopAccelSensor();
+        if (accel == null) accel = new AccelSensor(getContext());
+        if (!accel.available()) { call.resolve(new JSObject().put("accelerometer", false)); return; }
+        accel.start();
+        final long period = 1000 / Math.max(1, Math.min(3, call.getInt("hz", 1)));
+        accelTick = new Runnable() {
+            @Override public void run() {
+                double[] a = accel.filter.take();
+                if (a[6] > 0) notifyListeners("accel", new JSObject().put("t", System.currentTimeMillis()).put("n", a[0]).put("dyn", a[1]).put("vert", a[2]).put("hor", a[3]).put("min", a[4]).put("max", a[5]));
+                baroHandler.postDelayed(this, period);
+            }
+        };
+        baroHandler.postDelayed(accelTick, period);
+        call.resolve(new JSObject().put("accelerometer", true));
+    }
+    @PluginMethod
+    public void stopAccel(PluginCall call) { stopAccelSensor(); call.resolve(); }
+    private void stopAccelSensor() {
+        if (accelTick != null) baroHandler.removeCallbacks(accelTick);
+        accelTick = null;
+        if (accel != null) accel.stop();
+    }
+
     @PluginMethod
     public void stopBaro(PluginCall call) {
         stopBaroSensor();
@@ -465,6 +493,7 @@ public class TrackerPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        stopAccelSensor();
         previewWanted = false;
         retryHandler.removeCallbacks(previewRetry);
         stopBaroSensor();
