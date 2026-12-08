@@ -50,6 +50,7 @@
         o.warmupAcc = clamp(o.warmupAcc, 2, 500, 15); o.autoPauseKmh = clamp(o.autoPauseKmh, 0, 50, 1); o.autoPauseS = clamp(o.autoPauseS, 3, 3600, 20);
         if (!['gps', 'baro', 'combined', 'full'].includes(o.elevation)) o.elevation = 'combined';
         o.flight = !!o.flight;
+        if (!['auto', 'doppler', 'position'].includes(o.speedSrc)) o.speedSrc = 'auto';   // fonte della velocità mostrata
         // velocità verticale e unità del percorso (dal riquadro all'avvio, modificabili dopo dal grafico)
         const vs = Object.assign({ src: 'baro', win: 10000, unit: 'mh', altUnit: 'm' }, (s && s.vs) || {});
         o.vs = { src: ['baro', 'combined', 'gps'].includes(vs.src) ? vs.src : 'baro', win: VS_WINDOWS.some(([ms]) => ms === +vs.win) ? +vs.win : 10000,
@@ -86,6 +87,15 @@
     }
     const baroRel = p => Number.isFinite(p.p) ? ISA_H * (1 - Math.pow(p.p / 1013.25, ISA_K)) : NaN;
     const inPause = (t, pauses) => pauses.some(([a, b]) => t >= a && (!b || t <= b));
+
+    /** Velocità dalla posizione: percorso fatto negli ultimi winMs (stesso tratto) diviso il tempo; NaN con un solo punto */
+    const POS_SPEED_WIN_MS = 5000;
+    function posSpeed(pts, i, winMs) {
+        let j = i, d = 0;
+        while (j > 0 && !pts[j].newSeg && pts[j - 1].t >= pts[i].t - winMs) { d += distanceM(pts[j - 1], pts[j]); j--; }
+        const dt = (pts[i].t - pts[j].t) / 1000;
+        return j < i && dt > 0 ? d / dt : NaN;
+    }
 
     // ---------------------------------------------------------------- filtri, segmenti, pausa automatica
     function process(raw, opts) {
@@ -133,6 +143,11 @@
         kept.forEach((p, i) => {
             const prev = kept[i - 1];
             p.v = Number.isFinite(p.speed) ? p.speed : (prev && !p.newSeg ? distanceM(prev, p) / Math.max(0.5, (p.t - prev.t) / 1000) : 0);
+        });
+        // velocità mostrata (riquadro, grafico, massima, GPX) secondo la fonte scelta; p.v resta per pause e movimento
+        kept.forEach((p, i) => {
+            p.vShow = S.speedSrc === 'doppler' ? (Number.isFinite(p.speed) ? p.speed : NaN)
+                : S.speedSrc === 'position' ? posSpeed(kept, i, POS_SPEED_WIN_MS) : p.v;
         });
         // pausa automatica: velocità sotto soglia per almeno autoPauseS secondi
         const autoPauses = [];
@@ -460,7 +475,7 @@
                 const d = distanceM(prev, p);
                 if (p.v * 3.6 >= S.minSpeedKmh) { out.distance += d; out.moving += p.t - prev.t; }
             }
-            if (Number.isFinite(p.speed) && !p.auto) speeds.push(p.speed);
+            if (Number.isFinite(p.vShow) && !p.auto) speeds.push(p.vShow);
             if (Number.isFinite(p.ele)) {
                 if (!Number.isFinite(ref)) ref = p.ele;
                 else if (p.ele - ref >= threshold) { out.gain += p.ele - ref; ref = p.ele; }
@@ -488,7 +503,8 @@
         if (pts.length && pts[0].t - startedAt > proc.gapMs) zero(startedAt, pts[0].t, kindBetween(startedAt, pts[0].t));
         pts.forEach((p, i) => {
             if (i && p.newSeg) zero(pts[i - 1].t, p.t, kindBetween(pts[i - 1].t, p.t));
-            s.push([p.t, p.auto ? 0 : p.v * 3.6, p.auto ? 'auto' : '']);
+            if (p.auto) s.push([p.t, 0, 'auto']);
+            else if (Number.isFinite(p.vShow)) s.push([p.t, p.vShow * 3.6, '']);
         });
         if (pts.length && opts.now && opts.now - pts[pts.length - 1].t > proc.gapMs) zero(pts[pts.length - 1].t, opts.now, opts.paused ? 'pause' : 'gap');
         return s;
@@ -502,7 +518,8 @@
         proc.points.forEach(p => { if (p.newSeg || !segs.length) segs.push([]); segs[segs.length - 1].push(p); });
         const pt = p => {
             const tpx = [], sg = [];
-            if (X.speed && Number.isFinite(p.speed)) tpx.push(`<gpxtpx:speed>${p.speed.toFixed(2)}</gpxtpx:speed>`);
+            const vs0 = Number.isFinite(p.vShow) ? p.vShow : p.speed;
+            if (X.speed && Number.isFinite(vs0)) tpx.push(`<gpxtpx:speed>${vs0.toFixed(2)}</gpxtpx:speed>`);
             if (X.course && Number.isFinite(p.course)) tpx.push(`<gpxtpx:course>${p.course.toFixed(1)}</gpxtpx:course>`);
             if (X.acc && Number.isFinite(p.hAcc)) sg.push(`<sg:hacc>${p.hAcc.toFixed(1)}</sg:hacc>`);
             if (X.acc && Number.isFinite(p.vAcc)) sg.push(`<sg:vacc>${p.vAcc.toFixed(1)}</sg:vacc>`);
@@ -584,7 +601,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
     }
 
     const SAVER_LABELS = ['spento', 'Standard', 'Massimo'];
-    const calc = { accelSeries, accelStats, VS_WINDOWS, M_TO_FT, FT_MIN_PER_MS, flightFlags, qnhAt, demAt, fullAltitudes, vsSeries, vsStats, GAP_MS, BEAT_MS, SAVER_LABELS, SYSTEM_CAUSES, CAUSE_LABELS, causeIntervals, causeOf, fromBeat, subtractIntervals, intersectIntervals, suspendedIntervals, conditionsOf, DEFAULTS, PROFILES, terrariumElevation, contourInterval, contourSegments, settingsFor, normalizeSettings, distanceM, fromArray, toArray, speedSigma, gpsAltitude,
+    const calc = { posSpeed, accelSeries, accelStats, VS_WINDOWS, M_TO_FT, FT_MIN_PER_MS, flightFlags, qnhAt, demAt, fullAltitudes, vsSeries, vsStats, GAP_MS, BEAT_MS, SAVER_LABELS, SYSTEM_CAUSES, CAUSE_LABELS, causeIntervals, causeOf, fromBeat, subtractIntervals, intersectIntervals, suspendedIntervals, conditionsOf, DEFAULTS, PROFILES, terrariumElevation, contourInterval, contourSegments, settingsFor, normalizeSettings, distanceM, fromArray, toArray, speedSigma, gpsAltitude,
                    process, stats, speedSeries, toGpx, parseRecovered, fmtDuration, fmtPace, kmh };
 
     // =====================================================================
@@ -630,7 +647,10 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                         geoidN: NaN, viewing: null, settings: loadSettings(), power: null, archive: [] };
 
         function loadSettings() { try { return normalizeSettings(JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null') || settingsFor('walk')); } catch (e) { return settingsFor('walk'); } }
-        function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings)); } catch (e) { /* ignora */ } }
+        function saveSettings() {
+            try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings)); } catch (e) { /* ignora */ }
+            if (plugin && plugin.setSpeedSource) plugin.setSpeedSource({ src: normalizeSettings(state.settings).speedSrc }).catch(() => {});   // anche per i widget
+        }
         const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
         function chip(text, color) {
@@ -729,6 +749,12 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                             <option value="baro" ${S.elevation === 'baro' ? 'selected' : ''}>Barometro tarato sul GPS del primo minuto</option>
                             <option value="gps" ${S.elevation === 'gps' ? 'selected' : ''}>Solo GPS</option>
                         </select><span class="text-[10px] text-slate-500">Il barometro (solo app) misura salite e discese molto meglio del GPS.</span></label>
+                    <label class="block bg-slate-900/50 border border-slate-700 rounded-lg p-2"><span class="text-[12px] text-slate-200">Fonte della velocità</span>
+                        <select data-k="speedSrc" class="mt-1 w-full px-1.5 py-1 text-sm bg-slate-700 border border-slate-600 rounded text-white disabled:opacity-50">
+                            <option value="auto" ${S.speedSrc === 'auto' ? 'selected' : ''}>Automatica: Doppler, dalla posizione solo se manca</option>
+                            <option value="doppler" ${S.speedSrc === 'doppler' ? 'selected' : ''}>Doppler: istantanea e precisa (vuota se il GPS non la dà)</option>
+                            <option value="position" ${S.speedSrc === 'position' ? 'selected' : ''}>Posizione: distanza / tempo, media su 5 s</option>
+                        </select><span class="text-[10px] text-slate-500">Riquadro, widget, grafico, velocità massima e GPX. Distanza e pause usano sempre la posizione.</span></label>
                 </div>
                 <div class="mt-2 bg-slate-900/50 border border-slate-700 rounded-lg p-2">
                     <div class="text-[12px] text-slate-200 mb-1">Dati extra nel GPX</div>
@@ -739,6 +765,11 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                 </div>`;
             el.settings.querySelectorAll('[data-k]').forEach(i => i.addEventListener('change', () => {
                 state.settings = normalizeSettings(Object.assign({}, state.settings, { [i.dataset.k]: i.tagName === 'SELECT' ? i.value : +i.value, profile: 'custom' }));
+                // la fonte della velocità vale anche per il percorso in corso o aperto dall'archivio (ricalcolato dai dati grezzi)
+                if (i.dataset.k === 'speedSrc' && state.trackSettings && (state.tracking || state.viewing)) {
+                    state.trackSettings = normalizeSettings(Object.assign({}, state.trackSettings, { speedSrc: i.value }));
+                    if (!state.tracking && state.viewing) archive.get(state.viewing).then(rec => { if (rec) { rec.settings = Object.assign({}, rec.settings, { speedSrc: i.value }); return archive.put(rec); } }).catch(() => {});
+                }
                 saveSettings(); renderSettings(); recompute();
             }));
             el.settings.querySelectorAll('[data-c]').forEach(i => i.addEventListener('change', () => {
@@ -793,6 +824,11 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         function onLive(p) {
             if (!Number.isFinite(state.geoidN) && Number.isFinite(p.lat)) state.geoidN = geoidAt(p.lat, p.lon);
             state.live = p;
+            // storia breve per la velocità dalla posizione (stesso tratto, ultimi 10 s)
+            const H = state.liveHist || (state.liveHist = []);
+            if (!H.length || p.t > H[H.length - 1].t) H.push(Object.assign({}, p, { newSeg: H.length && p.t - H[H.length - 1].t > 5000 }));
+            while (H.length && H[0].t < p.t - 10000) H.shift();
+            if (H.length) H[0].newSeg = false;
             if (opts.onLiveFix) opts.onLiveFix(p);   // altitudine e velocità verticale istantanee
             scheduleRender();
         }
@@ -1186,14 +1222,29 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             if (d.fixAgeMs < 0 || d.fixAgeMs > 5000) return `📍 ${sats}, ma Android non consegna posizioni${d.fixAgeMs > 0 ? ` da ${Math.round(d.fixAgeMs / 1000)} s` : ''}.${saver}${clock}`;
             return `📍 ${sats}.${clock}`;
         }
+        /** Velocità istantanea secondo la fonte scelta: [m/s, ±m/s, etichetta] */
+        function liveSpeed(p) {
+            const src = normalizeSettings(state.tracking ? state.trackSettings : state.settings).speedSrc;
+            const H = state.liveHist || [];
+            const pos = () => { const i = H.length - 1; if (i < 1) return NaN; return posSpeed(H, i, POS_SPEED_WIN_MS); };
+            if (src === 'doppler' || (src === 'auto' && Number.isFinite(p.speed))) {
+                if (!Number.isFinite(p.speed)) return [NaN, NaN, 'Doppler non disponibile'];
+                const sg = speedSigma(p);
+                return [p.speed, sg.sigma, sg.estimated ? 'Doppler (± stimato)' : 'Doppler'];
+            }
+            const v = pos();
+            // errore della velocità media: circa √2 × precisione della posizione / durata
+            const span = H.length > 1 ? Math.min(POS_SPEED_WIN_MS, H[H.length - 1].t - H[0].t) / 1000 : 1;
+            return [v, Math.SQRT2 * (Number.isFinite(p.hAcc) ? p.hAcc : 10) / Math.max(1, span), 'dalla posizione, 5 s'];
+        }
         function render() {
             const p = state.live;
             const fresh = p && Date.now() - p.t < 5000 && !(state.tracking && state.paused);
-            if (fresh && Number.isFinite(p.speed)) {
-                const sg = speedSigma(p);
-                el.speed.textContent = kmh(p.speed);
-                const kn = opts.liveInFlight && opts.liveInFlight() ? ` · ${Math.round(p.speed * 1.943844)} kn` : '';   // in volo anche in nodi
-                el.speedErr.textContent = `± ${kmh(sg.sigma)} km/h${sg.estimated ? ' (stimato)' : ''}${kn}`;
+            const ls = fresh ? liveSpeed(p) : [NaN, NaN, ''];
+            if (fresh && Number.isFinite(ls[0])) {
+                el.speed.textContent = kmh(ls[0]);
+                const kn = opts.liveInFlight && opts.liveInFlight() ? ` · ${Math.round(ls[0] * 1.943844)} kn` : '';   // in volo anche in nodi
+                el.speedErr.textContent = `± ${kmh(ls[1])} km/h · ${ls[2]}${kn}`;
             } else {
                 el.speed.textContent = '—';
                 el.speedErr.textContent = state.tracking && state.paused ? 'in pausa · GPS spento' : fresh ? 'velocità non fornita dal GPS' : (state.open ? 'in attesa del segnale GPS…' : '');

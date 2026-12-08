@@ -14,6 +14,7 @@ final class TrackSummary {
 
     static final class Settings {
         double maxHAcc = 25, warmupAcc = 15, maxSpeedKmh = 40, minSpeedKmh = 1.5, intervalS = 1;
+        String speedSrc = "auto";   // fonte della velocità mostrata (auto / doppler / position)
     }
 
     static final class Result {
@@ -46,6 +47,7 @@ final class TrackSummary {
         boolean warm = false;
         double[] prev = null;
         double ref = Double.NaN;
+        List<double[]> recent = new ArrayList<>();   // punti accettati recenti, per la velocità dalla posizione
         for (double[] p : pts) {
             double acc = p[3];
             // ad alta velocità (aereo) un fix impreciso vale se l'errore è piccolo rispetto allo spostamento (come nell'app)
@@ -71,7 +73,11 @@ final class TrackSummary {
             if (newSegment) r.segmentStarts.add(r.latLon.size());
             r.latLon.add(new double[] { p[1], p[2] });
             r.accepted++;
-            if (fin(p[4])) r.maxKmh = Math.max(r.maxKmh, p[4] * 3.6);
+            if (newSegment) recent.clear();
+            recent.add(p);
+            while (recent.size() > 1 && recent.get(0)[0] < p[0] - 6000) recent.remove(0);
+            double shown = LiveCalc.shownSpeed(s.speedSrc, recent)[0];
+            if (fin(shown)) r.maxKmh = Math.max(r.maxKmh, shown * 3.6);
             double h = fin(p[6]) ? p[6] : p[7];
             if (fin(h)) {
                 r.alt = h;
@@ -85,7 +91,12 @@ final class TrackSummary {
             double[] last = pts.get(pts.size() - 1);
             r.hAcc = last[3];
             if (fin(last[10])) r.sats = (int) last[10];
-            if (fin(last[4]) && now - last[0] < gapMs) r.curKmh = last[4] * 3.6;
+            if (now - last[0] < gapMs) {
+                List<double[]> tail = new ArrayList<>();
+                for (int i = Math.max(0, pts.size() - 8); i < pts.size(); i++) tail.add(pts.get(i));
+                double cur = LiveCalc.shownSpeed(s.speedSrc, tail)[0];
+                if (fin(cur)) r.curKmh = cur * 3.6;
+            }
         }
         r.avgKmh = r.elapsed > 0 ? r.distance / (r.elapsed / 1000.0) * 3.6 : 0;
         return r;

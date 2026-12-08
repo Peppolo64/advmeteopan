@@ -71,6 +71,9 @@ final class WidgetPrefs {
     static double lastLat(Context ctx) { return Double.longBitsToDouble(prefs(ctx).getLong("last.lat", Double.doubleToLongBits(Double.NaN))); }
     static double lastLon(Context ctx) { return Double.longBitsToDouble(prefs(ctx).getLong("last.lon", Double.doubleToLongBits(Double.NaN))); }
 
+    /** Fonte della velocità (auto / doppler / position), scelta nel pannello GPS Tracking */
+    static String speedSource(Context ctx) { return prefs(ctx).getString("speed.src", "auto"); }
+
     /** Impostazioni dell'ultimo percorso avviato dall'app: il widget GPX le riusa */
     static void setLastTrackSettings(Context ctx, String json) { prefs(ctx).edit().putString("track.settings", json).apply(); }
     static String lastTrackSettings(Context ctx) { return prefs(ctx).getString("track.settings", null); }

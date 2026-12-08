@@ -92,10 +92,13 @@ public class LiveWidget extends BaseWidget {
         LiveService.State st = LiveService.state;
         LiveCalc.Result r = v != null ? v.r : null;
         boolean fresh = st != null && System.currentTimeMillis() - st.lastFix < 5000;
-        double speed = fresh ? st.speed : Double.NaN;
+        // velocità secondo la fonte scelta nell'app (Doppler, posizione, automatica)
+        String sSrc = WidgetPrefs.speedSource(ctx);
+        double[] shown = fresh ? LiveService.shownSpeed(st, sSrc) : new double[] { Double.NaN, Double.NaN };
+        double speed = shown[0];
         String speedTxt = AltitudeCalc.fin(speed) ? String.format(Locale.ITALY, "%.1f", speed * 3.6) : "—";
         String speedSub = !on ? "premi ▶ per misurare" : !fresh ? waiting(st != null ? st.diag : null, ctx)
-            : "± " + String.format(Locale.ITALY, "%.1f", (AltitudeCalc.fin(st.speedAcc) && st.speedAcc > 0 ? st.speedAcc : Math.max(0.3, (AltitudeCalc.fin(st.hAcc) ? st.hAcc : 20) / 12)) * 3.6) + " km/h"
+            : "± " + String.format(Locale.ITALY, "%.1f", shown[1] * 3.6) + " km/h" + ("position".equals(sSrc) || ("auto".equals(sSrc) && !AltitudeCalc.fin(st.speed)) ? " · posizione" : " · Doppler")
               + (v != null && v.flight && AltitudeCalc.fin(speed) ? " · " + Math.round(speed * 1.943844) + " kn" : "");
         double h = r != null && r.fin != null ? r.fin.h : Double.NaN;
         double sg = r != null && r.fin != null ? r.fin.sigma : Double.NaN;

@@ -121,4 +121,28 @@ final class LiveCalc {
         return new double[] { lon, lat, ver, AltitudeCalc.fin(lon) ? tot : Double.NaN };
     }
     private static double sq(double x) { return AltitudeCalc.fin(x) ? x * x : 0; }
+
+    /** Velocità dalla posizione: percorso fatto negli ultimi winMs diviso il tempo (punti [t, lat, lon, …]); NaN con un solo punto */
+    static double posSpeed(java.util.List<double[]> pts, long winMs) {
+        int i = pts.size() - 1;
+        if (i < 1) return Double.NaN;
+        double d = 0; int j = i;
+        while (j > 0 && pts.get(j - 1)[0] >= pts.get(i)[0] - winMs && pts.get(j)[0] - pts.get(j - 1)[0] <= 5000) {
+            d += AltitudeCalc.distanceKm(pts.get(j - 1)[1], pts.get(j - 1)[2], pts.get(j)[1], pts.get(j)[2]) * 1000; j--;
+        }
+        double dt = (pts.get(i)[0] - pts.get(j)[0]) / 1000.0;
+        return j < i && dt > 0 ? d / dt : Double.NaN;
+    }
+    /** Velocità mostrata secondo la fonte: [m/s, ± m/s] */
+    static double[] shownSpeed(String src, java.util.List<double[]> pts) {
+        double[] last = pts.isEmpty() ? null : pts.get(pts.size() - 1);
+        if (last == null) return new double[] { Double.NaN, Double.NaN };
+        boolean dop = "doppler".equals(src) || (!"position".equals(src) && AltitudeCalc.fin(last[4]));
+        if (dop) {
+            double acc = AltitudeCalc.fin(last[5]) && last[5] > 0 ? last[5] : Math.max(0.3, (AltitudeCalc.fin(last[3]) ? last[3] : 20) / 12);
+            return new double[] { last[4], acc };
+        }
+        double span = Math.min(5, Math.max(1, (last[0] - pts.get(0)[0]) / 1000.0));
+        return new double[] { posSpeed(pts, 5000), Math.sqrt(2) * (AltitudeCalc.fin(last[3]) ? last[3] : 10) / span };
+    }
 }

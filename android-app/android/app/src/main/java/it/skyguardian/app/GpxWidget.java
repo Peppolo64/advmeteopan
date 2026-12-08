@@ -89,6 +89,7 @@ public class GpxWidget extends BaseWidget {
             s.maxHAcc = o.optDouble("maxHAcc", s.maxHAcc); s.warmupAcc = o.optDouble("warmupAcc", s.warmupAcc);
             s.maxSpeedKmh = o.optDouble("maxSpeedKmh", s.maxSpeedKmh); s.minSpeedKmh = o.optDouble("minSpeedKmh", s.minSpeedKmh);
             s.intervalS = o.optDouble("intervalS", s.intervalS);
+            s.speedSrc = o.optString("speedSrc", "auto");
         } catch (Exception ignored) { }
         return s;
     }

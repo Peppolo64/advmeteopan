@@ -179,6 +179,10 @@ public class LiveService extends Service implements SensorEventListener {
     static final class View {
         LiveCalc.Result r; double vs = Double.NaN; long span; String vsSrc; boolean flight; double agl = Double.NaN;
     }
+    static double[] shownSpeed(State s, String src) {
+        synchronized (s) { return LiveCalc.shownSpeed(src, new ArrayList<>(s.fixes)); }
+    }
+
     /** Accelerazione dal GPS sugli ultimi fix (m/s²): longitudinale, laterale, verticale, totale */
     static double[] gpsAccel(State s, long now) {
         synchronized (s) {

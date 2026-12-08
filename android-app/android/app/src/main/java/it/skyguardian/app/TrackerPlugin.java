@@ -178,6 +178,13 @@ public class TrackerPlugin extends Plugin {
         call.resolve(new JSObject().put("gps", ok));
     }
 
+    /** Fonte della velocità scelta nell'app (auto / doppler / position): la usano anche i widget */
+    @PluginMethod
+    public void setSpeedSource(PluginCall call) {
+        WidgetPrefs.prefs(getContext()).edit().putString("speed.src", call.getString("src", "auto")).apply();
+        call.resolve();
+    }
+
     /** Diagnostica del GPS (anteprima o percorso in primo piano) e limiti del risparmio energetico */
     @PluginMethod
     public void gpsDiagnostics(PluginCall call) {

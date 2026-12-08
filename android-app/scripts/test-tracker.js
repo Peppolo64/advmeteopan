@@ -354,4 +354,20 @@ ok('aereo con profilo «Auto / moto» (max 250 km/h): punti veloci confermati da
     assert.strictEqual(slow.points.length, 0, 'a piedi un fix da 60 m resta impreciso');
 });
 
+ok('fonte della velocità: automatica, Doppler, dalla posizione (media 5 s)', () => {
+    const pts = walk(120, 5).map((p, i) => Object.assign(p, { speed: i % 10 === 0 ? NaN : 5.2 }));   // Doppler 5,2 (a volte assente), posizioni a 5 m/s
+    const base = Object.assign({}, RAW, { maxSpeedAccKmh: 100 });
+    const auto = C.process(pts, { settings: Object.assign({}, base, { speedSrc: 'auto' }) });
+    const dop = C.process(pts, { settings: Object.assign({}, base, { speedSrc: 'doppler' }) });
+    const pos = C.process(pts, { settings: Object.assign({}, base, { speedSrc: 'position' }) });
+    near(auto.points[51].vShow, 5.2, 1e-9, 'automatica = Doppler'); near(auto.points[60].vShow, 5, 0.05, 'automatica senza Doppler = posizione');
+    assert.ok(Number.isNaN(dop.points[60].vShow), 'Doppler assente: vuoto');
+    near(pos.points[51].vShow, 5, 0.05, 'dalla posizione');
+    const sd = C.speedSeries(dop, { startedAt: T0 }), sp = C.speedSeries(pos, { startedAt: T0 });
+    assert.ok(sd.length < sp.length && sd.every(x => Number.isFinite(x[1])), 'nel grafico i punti senza Doppler mancano, senza NaN');
+    near(C.stats(dop, { startedAt: T0, now: T0 + 120000 }).max * 3.6, 18.72, 0.01, 'massima Doppler');
+    near(C.stats(pos, { startedAt: T0, now: T0 + 120000 }).max * 3.6, 18, 0.3, 'massima dalla posizione');
+    assert.strictEqual(C.normalizeSettings({ speedSrc: 'x' }).speedSrc, 'auto');
+});
+
 console.log(`\n${n} test superati`);
