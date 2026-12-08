@@ -32,7 +32,7 @@
         bike: { label: 'Bicicletta', intervalS: 1, minDistanceM: 3, maxHAcc: 20, maxSpeedAccKmh: 4, minSpeedKmh: 4, maxSpeedKmh: 90, warmupAcc: 15, autoPause: true, autoPauseKmh: 3, autoPauseS: 10, elevation: 'full', fullGnss: false },
         car: { label: 'Auto / moto', intervalS: 1, minDistanceM: 5, maxHAcc: 30, maxSpeedAccKmh: 6, minSpeedKmh: 5, maxSpeedKmh: 250, warmupAcc: 20, autoPause: false, autoPauseKmh: 3, autoPauseS: 30, elevation: 'gps', fullGnss: false },
         survey: { label: 'Rilievo di precisione', intervalS: 1, minDistanceM: 0, maxHAcc: 8, maxSpeedAccKmh: 1.5, minSpeedKmh: 0.5, maxSpeedKmh: 20, warmupAcc: 5, autoPause: false, autoPauseKmh: 0.5, autoPauseS: 60, elevation: 'full', fullGnss: true },
-        plane: { label: '✈️ Volo in aereo', intervalS: 1, minDistanceM: 20, maxHAcc: 60, maxSpeedAccKmh: 30, minSpeedKmh: 5, maxSpeedKmh: 1200, warmupAcc: 40, autoPause: false, autoPauseKmh: 3, autoPauseS: 60, elevation: 'gps', fullGnss: false, flight: true,
+        plane: { label: '✈️ Volo in aereo', intervalS: 1, minDistanceM: 20, maxHAcc: 60, maxSpeedAccKmh: 30, minSpeedKmh: 5, maxSpeedKmh: 1200, warmupAcc: 40, autoPause: false, autoPauseKmh: 3, autoPauseS: 60, elevation: 'gps', fullGnss: true, flight: true,
                  vs: { src: 'gps', win: 10000, unit: 'ftmin', altUnit: 'ft' } },
         battery: { label: 'Risparmio batteria', intervalS: 10, minDistanceM: 10, maxHAcc: 40, maxSpeedAccKmh: 8, minSpeedKmh: 1.5, maxSpeedKmh: 150, warmupAcc: 30, autoPause: true, autoPauseKmh: 1.5, autoPauseS: 60, elevation: 'gps', fullGnss: false },
     };
@@ -97,18 +97,32 @@
         const gapMs = Math.max(GAP_MS, 3 * S.intervalS * 1000);
         const kept = [];
         let warm = false, last = null;
+        // Ad alta velocità (aereo, treno) l'errore di posizione conta poco rispetto allo spostamento: un fix «impreciso»
+        // si accetta se l'errore non supera quanto ci si è mossi (al massimo 250 m) e la velocità
+        // Doppler conferma il movimento. Un «salto» oltre la velocità massima del profilo si accetta se la velocità
+        // Doppler lo conferma (scarto ≤ 25% + 10 m/s): è un movimento vero, non un errore.
+        const relaxedAcc = (r, acc) => {
+            if (!last || !Number.isFinite(r.speed) || r.speed < 15 || r.t - last.t > gapMs) return false;
+            const moved = Math.max(distanceM(last, r), r.speed * (r.t - last.t) / 1000);
+            return acc <= Math.min(250, moved);
+        };
         for (const r of raw) {
             if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon) || !Number.isFinite(r.t) || inPause(r.t, pauses)) continue;
             const acc = Number.isFinite(r.hAcc) ? r.hAcc : 30;
-            if (!warm) { if (acc <= S.warmupAcc) warm = true; else { rejected.warmup++; continue; } }
-            if (acc > S.maxHAcc) { rejected.accuracy++; continue; }
+            const fastOk = acc > S.maxHAcc && relaxedAcc(r, acc);
+            if (!warm) { if (acc <= S.warmupAcc || (Number.isFinite(r.speed) && r.speed >= 15 && acc <= 250 && Number.isFinite(r.speedAcc) && r.speedAcc < 2)) warm = true; else { rejected.warmup++; continue; } }
+            if (acc > S.maxHAcc && !fastOk) { rejected.accuracy++; continue; }
             const p = Object.assign({}, r);
-            if (Number.isFinite(p.speedAcc) && p.speedAcc * 3.6 > S.maxSpeedAccKmh) { p.speed = NaN; rejected.speedAcc++; }
+            // incertezza della velocità: la soglia del profilo o il 3% della velocità (ad alta velocità)
+            if (Number.isFinite(p.speedAcc) && p.speedAcc * 3.6 > Math.max(S.maxSpeedAccKmh, 0.03 * (Number.isFinite(p.speed) ? p.speed : 0) * 3.6)) { p.speed = NaN; rejected.speedAcc++; }
             const newSeg = !last || r.t - last.t > gapMs || pauses.some(([a]) => a > last.t && a <= r.t);
             if (!newSeg) {
                 if (r.t - last.t < S.intervalS * 1000 - 300) { rejected.interval++; continue; }
                 const d = distanceM(last, p);
-                if (d / ((r.t - last.t) / 1000) * 3.6 > S.maxSpeedKmh) { rejected.jump++; continue; }
+                const implied = d / ((r.t - last.t) / 1000);
+                const doppler = Number.isFinite(r.speed) ? r.speed : NaN;
+                const confirmed = Number.isFinite(doppler) && Math.abs(implied - doppler) <= 0.25 * doppler + 10;
+                if (implied * 3.6 > S.maxSpeedKmh && !confirmed) { rejected.jump++; continue; }
                 if (d < S.minDistanceM) { rejected.distance++; continue; }
             }
             p.newSeg = newSeg;

@@ -335,4 +335,23 @@ ok('profilo «Volo in aereo», impostazioni della velocità verticale e GPX con 
     assert.ok(gpx.includes('<sg:vspeed>0.250</sg:vspeed>') && /velocità verticale/.test(gpx));
 });
 
+ok('aereo con profilo «Auto / moto» (max 250 km/h): punti veloci confermati dal Doppler accettati, niente pettine', () => {
+    const car = C.settingsFor('car');
+    const pts = [];
+    for (let s2 = 0; s2 <= 300; s2++) {   // 5 minuti a 300 km/h (83,3 m/s), fix «imprecisi» da 60 m come in cabina
+        const v = 83.3, hAcc = s2 < 3 ? 10 : 60;
+        pts.push({ t: T0 + s2 * 1000, lat: LAT0 + s2 * v / M_PER_DEG, lon: LON0, hAcc, speed: v, speedAcc: 1.5, msl: 2000, alt: 2045, vAcc: 20, course: 0 });
+    }
+    pts[150] = Object.assign({}, pts[150], { lat: pts[150].lat + 0.05 });   // un salto vero (5 km): va scartato
+    const proc = C.process(pts, { settings: car });
+    assert.ok(proc.points.length >= 298, 'punti accettati: ' + proc.points.length + ' ' + JSON.stringify(proc.rejected));
+    assert.strictEqual(proc.rejected.jump, 1, 'il salto vero resta scartato');
+    const st = C.stats(proc, { startedAt: T0, now: T0 + 300000 });
+    assert.strictEqual(st.gaps.length, 0, 'nessun buco: niente pettine');
+    near(st.distance, 300 * 83.3, 400, 'distanza');
+    // a bassa velocità il filtro di precisione resta quello del profilo
+    const slow = C.process(walk(60, 5).map(p => Object.assign(p, { hAcc: 60 })), { settings: car });
+    assert.strictEqual(slow.points.length, 0, 'a piedi un fix da 60 m resta impreciso');
+});
+
 console.log(`\n${n} test superati`);

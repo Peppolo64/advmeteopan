@@ -48,8 +48,12 @@ final class TrackSummary {
         double ref = Double.NaN;
         for (double[] p : pts) {
             double acc = p[3];
-            if (!warm) { if (!fin(acc) || acc <= s.warmupAcc) warm = true; else continue; }
-            if (fin(acc) && acc > s.maxHAcc) continue;
+            // ad alta velocità (aereo) un fix impreciso vale se l'errore è piccolo rispetto allo spostamento (come nell'app)
+            boolean fast = fin(p[4]) && p[4] >= 15;
+            double moved = prev != null ? Math.max(AltitudeCalc.distanceKm(prev[1], prev[2], p[1], p[2]) * 1000, fast ? p[4] * (p[0] - prev[0]) / 1000.0 : 0) : 0;
+            boolean relaxed = fast && prev != null && p[0] - prev[0] <= gapMs && fin(acc) && acc <= Math.min(250, moved);
+            if (!warm) { if (!fin(acc) || acc <= s.warmupAcc || (fast && acc <= 250)) warm = true; else continue; }
+            if (fin(acc) && acc > s.maxHAcc && !relaxed) continue;
             boolean newSegment = prev == null;
             if (prev != null) {
                 long dt = (long) (p[0] - prev[0]);
@@ -57,7 +61,9 @@ final class TrackSummary {
                 double d = AltitudeCalc.distanceKm(prev[1], prev[2], p[1], p[2]) * 1000;
                 if (dt > gapMs || pauseBetween(pauses, (long) prev[0], (long) p[0])) newSegment = true;
                 else {
-                    if (d / (dt / 1000.0) > maxMps * 1.5 && d > 2 * Math.max(5, fin(acc) ? acc : 5)) continue;   // salto impossibile
+                    double implied = d / (dt / 1000.0);
+                    boolean confirmed = fin(p[4]) && Math.abs(implied - p[4]) <= 0.25 * p[4] + 10;   // la velocità Doppler conferma
+                    if (implied > maxMps * 1.5 && d > 2 * Math.max(5, fin(acc) ? acc : 5) && !confirmed) continue;   // salto impossibile
                     r.distance += d;
                     if (d / (dt / 1000.0) >= minMps) r.moving += dt;
                 }
@@ -65,7 +71,7 @@ final class TrackSummary {
             if (newSegment) r.segmentStarts.add(r.latLon.size());
             r.latLon.add(new double[] { p[1], p[2] });
             r.accepted++;
-            if (fin(p[4]) && p[4] <= maxMps) r.maxKmh = Math.max(r.maxKmh, p[4] * 3.6);
+            if (fin(p[4])) r.maxKmh = Math.max(r.maxKmh, p[4] * 3.6);
             double h = fin(p[6]) ? p[6] : p[7];
             if (fin(h)) {
                 r.alt = h;
