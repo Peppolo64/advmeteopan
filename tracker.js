@@ -1665,7 +1665,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         return { setOpen, onVisibility, restartPreview, get tracking() { return state.tracking; }, get points() { return state.raw; },
                  setLiveConfig(cfg) { state.liveCfg = cfg; },
                  /** Profilo «Volo in aereo» (scelto o in registrazione): il riquadro considera sempre il volo */
-                 get flightProfile() { return !!(state.tracking ? state.trackSettings && state.trackSettings.flight : normalizeSettings(state.settings).flight); } };
+                 get flightProfile() { return !!(state.tracking && state.trackSettings && state.trackSettings.flight); }   // solo durante un percorso registrato in volo };
     }
 
     const api = { calc, createPanel, archive };

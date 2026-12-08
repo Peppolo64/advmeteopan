@@ -239,9 +239,10 @@
                     });
                     const r = await plugin.startAccel({ hz: cfg.hz });
                     state.accAvail = !!r.accelerometer;
+                    if (!(state.on && flightChosen())) syncAccel();   // scelta cambiata durante l'avvio: si spegne subito
                 } catch (e) { state.accHandle = null; state.accAvail = false; }
-            } else if (!want && state.accHandle) {
-                if (state.accHandle !== 'pending') { try { state.accHandle.remove(); } catch (e) { /* ignora */ } }
+            } else if (!want && state.accHandle && state.accHandle !== 'pending') {
+                { try { state.accHandle.remove(); } catch (e) { /* ignora */ } }
                 state.accHandle = null; state.acc = null; state.accHist = [];
                 if (plugin && plugin.stopAccel) plugin.stopAccel().catch(() => {});
             }
