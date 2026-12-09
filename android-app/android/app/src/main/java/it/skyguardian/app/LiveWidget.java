@@ -109,25 +109,35 @@ public class LiveWidget extends BaseWidget {
         String arrow = !AltitudeCalc.fin(vs) ? "" : Math.abs(vs * 3600) < 10 ? "→ " : vs > 0 ? "↑ " : "↓ ";
         RemoteViews btn = on ? WidgetKit.button(ctx, "⏹ Stop", R.drawable.widget_btn_red, stop) : WidgetKit.button(ctx, "▶ Play", R.drawable.widget_btn_green, play);
 
-        // ---------- 4x1 (e più larghi a una riga): tutto il 4x2 in tre colonne compatte, chip sottili sotto
+        // ---------- 4x1: tutto il 4x2 in tre colonne di larghezza diversa (velocità e altitudine | metodi e QNH |
+        // velocità verticale) più una griglia 2x2 di comandi a destra; margini ridotti per usare tutta l'altezza
         if (s.rows == 1 && s.cols >= 4) {
             boolean fl = flight(p);
-            float topH = H - 17 - 3;
-            float colW = (W - 8) / 3;
-            float u = topH / (1.22f * (1.35f + 0.62f + 1.35f + 0.62f));                    // velocità + altitudine
-            float big = Math.max(9, Math.min(u * 1.35f, colW / (10 * WidgetKit.CHAR_EM)));
-            float sub = Math.max(6.5f, Math.min(u * 0.62f, colW / (24 * WidgetKit.CHAR_EM)));
-            int mLines = 3 + (fl ? 2 : 1);
-            float ms = Math.max(6.5f, Math.min(11, Math.min(topH / (1.22f * mLines), colW / (23 * WidgetKit.CHAR_EM))));
-            RemoteViews top = WidgetKit.row(ctx);
-            // colonna 1: velocità e altitudine
+            float dens = ctx.getResources().getDisplayMetrics().density;
+            rv.setViewPadding(R.id.w_content, Math.round(10 * dens), Math.round(6 * dens), Math.round(24 * dens), Math.round(6 * dens));   // a destra resta l'icona «apri»
+            float H1 = s.hDp - 12, W1 = s.wDp - 34 - 3 * 6;
+            float wsum = 1f + 1.55f + 0.95f + 1.2f;
+            float w1 = W1 * 1f / wsum, w2 = W1 * 1.55f / wsum, w3 = W1 * 0.95f / wsum, w4 = W1 * 1.2f / wsum;
+            float CE = WidgetKit.CHAR_EM;
+            // colonna 1: due valori grandi e tre righe piccole
+            float u1 = H1 / (1.22f * (1.35f * 2 + 0.62f * 3));
+            float big = Math.max(10, Math.min(u1 * 1.35f, w1 / (9 * CE)));
+            float sub = Math.max(6.5f, Math.min(u1 * 0.62f, w1 / (21 * CE)));
+            RemoteViews top = WidgetKit.rowFill(ctx);
             RemoteViews c1 = WidgetKit.col(ctx);
             WidgetKit.addTo(c1, WidgetKit.lineC(ctx, WidgetKit.txt().b(speedTxt, WidgetKit.WHITE).small(" km/h", WidgetKit.SOFT).get(), big, WidgetKit.WHITE));
-            WidgetKit.addTo(c1, WidgetKit.lineC(ctx, speedSub + (fresh && AltitudeCalc.fin(st.hAcc) ? " · ±" + Math.round(st.hAcc) + " m" + (st.sats >= 0 ? " · " + st.sats + " sat" : "") : ""), sub, WidgetKit.MUTED));
+            String sp1 = !on ? "premi ▶" : !fresh ? waiting(st != null ? st.diag : null, ctx)
+                : "± " + String.format(Locale.ITALY, "%.1f", shown[1] * 3.6) + " km/h " + ("position".equals(sSrc) || ("auto".equals(sSrc) && !AltitudeCalc.fin(st.speed)) ? "posizione" : "Doppler");
+            String sp2 = fresh ? (AltitudeCalc.fin(st.hAcc) ? "±" + Math.round(st.hAcc) + " m" : "") + (st.sats >= 0 ? " · " + st.sats + " sat" : "")
+                + (v != null && v.flight && AltitudeCalc.fin(speed) ? " · " + Math.round(speed * 1.943844) + " kn" : "") : "";
+            WidgetKit.addTo(c1, WidgetKit.lineC(ctx, sp1, sub, WidgetKit.MUTED));
+            WidgetKit.addTo(c1, WidgetKit.lineC(ctx, sp2, sub, WidgetKit.MUTED));
             WidgetKit.addTo(c1, WidgetKit.lineC(ctx, WidgetKit.txt().b(alt(h), WidgetKit.WHITE).small(AltitudeCalc.fin(sg) ? " " + pm(sg) : "", WidgetKit.SOFT).get(), big, WidgetKit.WHITE));
-            WidgetKit.addTo(c1, WidgetKit.lineC(ctx, ft(h) + (r != null && r.fin != null ? " · " + r.fin.n + (r.fin.n == 1 ? " metodo" : " metodi") + (r.fin.n > 1 ? ", " + r.fin.agreement : "") : ""), sub, WidgetKit.MUTED));
-            // colonna 2: GPS / barometro / terreno con i pesi, poi QNH (o, in Volo, l'accelerazione)
-            RemoteViews c2 = WidgetKit.col(ctx);
+            WidgetKit.addTo(c1, WidgetKit.lineC(ctx, ft(h) + (r != null && r.fin != null ? " · " + r.fin.n + (r.fin.n == 1 ? " metodo" : " metodi") : ""), sub, WidgetKit.MUTED));
+            // colonna 2: GPS / barometro / terreno con i pesi, poi QNH su due righe (in Volo: accelerazione)
+            int mLines = 5;
+            float ms = Math.max(6.5f, Math.min(11.5f, Math.min(H1 / (1.22f * mLines), w2 / (22 * CE))));
+            RemoteViews c2 = new RemoteViews(ctx.getPackageName(), R.layout.w_col_w155);
             c2.setInt(R.id.w_box, "setGravity", Gravity.START | Gravity.CENTER_VERTICAL);
             WidgetKit.addTo(c2, methodLine(ctx, "🛰️", r != null ? r.gps : null, r != null ? r.w("gps") : 0, r != null && r.fin != null, on ? "GPS in attesa" : "GPS —", ms));
             String bDet = v != null && v.flight ? "baro escluso in volo"
@@ -139,36 +149,43 @@ public class LiveWidget extends BaseWidget {
                 StringBuilder q = new StringBuilder();
                 if (r != null) {
                     if (r.pres != null) q.append(String.format(Locale.ITALY, "%.1f hPa", r.pres.p));
-                    if (!r.flight) for (AltitudeCalc.Baro b : r.baroList) q.append(q.length() > 0 ? " · " : "").append(b.src.label.startsWith("METAR") ? b.src.label.replace("METAR ", "") : "mod.").append(" ").append(String.format(Locale.ITALY, "%.1f", b.src.qnh));
+                    if (!r.flight) for (AltitudeCalc.Baro bb : r.baroList) q.append(q.length() > 0 ? " · " : "").append(bb.src.label.startsWith("METAR") ? bb.src.label.replace("METAR ", "") : "modello").append(" ").append(String.format(Locale.ITALY, "%.1f", bb.src.qnh));
                     if (AltitudeCalc.fin(r.qnhGps)) q.append(q.length() > 0 ? " · " : "").append("GPS ").append(String.format(Locale.ITALY, "%.1f", r.qnhGps));
                 }
-                WidgetKit.addTo(c2, WidgetKit.line(ctx, WidgetKit.txt().c("QNH ", WidgetKit.MUTED).c(q.length() > 0 ? q.toString() : "—", WidgetKit.DIM).get(), ms, WidgetKit.DIM));
+                WidgetKit.addTo(c2, WidgetKit.block(ctx, WidgetKit.txt().c("QNH ", WidgetKit.MUTED).c(q.length() > 0 ? q.toString() : "—", WidgetKit.SOFT).get(), ms, WidgetKit.SOFT, 2));
             }
             // colonna 3: velocità verticale
-            RemoteViews c3 = WidgetKit.col(ctx);
-            WidgetKit.addTo(c3, WidgetKit.lineC(ctx, WidgetKit.txt().b(arrow + vsMain, vsColor).small(" m/h", WidgetKit.SOFT).get(), big, vsColor));
-            WidgetKit.addTo(c3, WidgetKit.lineC(ctx, vsFt.replace("(", "").replace(")", ""), sub, WidgetKit.MUTED));
+            float u3 = H1 / (1.22f * (1.35f + 0.62f * 3));
+            float big3 = Math.max(10, Math.min(u3 * 1.35f, w3 / (9 * CE)));
+            float sub3 = Math.max(6.5f, Math.min(u3 * 0.62f, w3 / (14 * CE)));
+            RemoteViews c3 = new RemoteViews(ctx.getPackageName(), R.layout.w_col_w095);
+            WidgetKit.addTo(c3, WidgetKit.lineC(ctx, WidgetKit.txt().b(arrow + vsMain, vsColor).small(" m/h", WidgetKit.SOFT).get(), big3, vsColor));
+            WidgetKit.addTo(c3, WidgetKit.lineC(ctx, vsFt.replace("(", "").replace(")", ""), sub3, WidgetKit.MUTED));
             String part = v != null && AltitudeCalc.fin(vs) && v.span < win(p) * 0.9 ? " (finora " + (v.span < 60000 ? v.span / 1000 + " s" : v.span / 60000 + " min") + ")" : "";
-            WidgetKit.addTo(c3, WidgetKit.lineC(ctx, fromSrc(v != null ? v.vsSrc : src(p)), sub, WidgetKit.DIM));
-            WidgetKit.addTo(c3, WidgetKit.lineC(ctx, "ultimi " + winLabel(win(p)) + part, sub, WidgetKit.DIM));
+            WidgetKit.addTo(c3, WidgetKit.lineC(ctx, fromSrc(v != null ? v.vsSrc : src(p)), sub3, WidgetKit.DIM));
+            WidgetKit.addTo(c3, WidgetKit.lineC(ctx, "ultimi " + winLabel(win(p)) + part, sub3, WidgetKit.DIM));
+            // colonna 4: comandi 2x2 (fonte, intervallo / preset, ▶⏹), grandi quanto l'altezza permette
+            float cellW = (w4 - 6) / 2;
+            float cs = Math.max(8, Math.min(12, Math.min((H1 - 6) / 2 / 2.4f, (cellW - 6) / (6.5f * CE))));
+            RemoteViews c4 = new RemoteViews(ctx.getPackageName(), R.layout.w_col_w120);
+            String srcLbl = "baro".equals(src(p)) ? "Baro" : "gps".equals(src(p)) ? "GPS" : "Compl.";
+            WidgetKit.addTo(c4, WidgetKit.rowOf(ctx,
+                cell(ctx, "📈 " + srcLbl, R.drawable.widget_btn_slate, WidgetKit.broadcast(ctx, LiveWidget.class, ACTION_CYCLE, id, 7, 0), cs, cellW),
+                WidgetKit.gap(ctx),
+                cell(ctx, "⏱ " + winLabel(win(p)), R.drawable.widget_btn_slate, WidgetKit.broadcast(ctx, LiveWidget.class, ACTION_CYCLE, id, 8, 1), cs, cellW)));
+            WidgetKit.addTo(c4, WidgetKit.gap(ctx));
+            WidgetKit.addTo(c4, WidgetKit.rowOf(ctx,
+                cell(ctx, fl ? "✈️ Volo" : "🥾 Trek", R.drawable.widget_btn_slate, WidgetKit.broadcast(ctx, LiveWidget.class, ACTION_CYCLE, id, 9, 2), cs, cellW),
+                WidgetKit.gap(ctx),
+                cell(ctx, on ? "⏹" : "▶", on ? R.drawable.widget_btn_red : R.drawable.widget_btn_green, on ? stop : play, cs * 1.3f, cellW)));
             WidgetKit.addTo(top, c1);
+            WidgetKit.addTo(top, WidgetKit.gap(ctx));
             WidgetKit.addTo(top, c2);
+            WidgetKit.addTo(top, WidgetKit.gap(ctx));
             WidgetKit.addTo(top, c3);
-            WidgetKit.add(rv, WidgetKit.spacer(ctx));
+            WidgetKit.addTo(top, WidgetKit.gap(ctx));
+            WidgetKit.addTo(top, c4);
             WidgetKit.add(rv, top);
-            WidgetKit.add(rv, WidgetKit.spacer(ctx));
-            // riga sottile: chip (fonte, intervallo, preset) e ▶/⏹
-            float cs = Math.max(7, Math.min(9.5f, W / (44 * WidgetKit.CHAR_EM)));
-            RemoteViews c = WidgetKit.row(ctx);
-            c.setInt(R.id.w_box, "setGravity", Gravity.CENTER);
-            WidgetKit.addTo(c, mini(ctx, "📈 " + ("combined".equals(src(p)) ? "complessiva" : srcName(src(p))), R.drawable.widget_btn_slate, WidgetKit.broadcast(ctx, LiveWidget.class, ACTION_CYCLE, id, 7, 0), cs));
-            WidgetKit.addTo(c, WidgetKit.gap(ctx));
-            WidgetKit.addTo(c, mini(ctx, "⏱ " + winLabel(win(p)), R.drawable.widget_btn_slate, WidgetKit.broadcast(ctx, LiveWidget.class, ACTION_CYCLE, id, 8, 1), cs));
-            WidgetKit.addTo(c, WidgetKit.gap(ctx));
-            WidgetKit.addTo(c, mini(ctx, fl ? (v != null && v.flight ? "✈️ In volo" : "✈️ Volo") : "🥾 Trekking", R.drawable.widget_btn_slate, WidgetKit.broadcast(ctx, LiveWidget.class, ACTION_CYCLE, id, 9, 2), cs));
-            WidgetKit.addTo(c, WidgetKit.gap(ctx));
-            WidgetKit.addTo(c, mini(ctx, on ? "⏹" : "▶", on ? R.drawable.widget_btn_red : R.drawable.widget_btn_green, on ? stop : play, cs + 1));
-            WidgetKit.add(rv, c);
             return rv;
         }
 
@@ -377,8 +394,10 @@ public class LiveWidget extends BaseWidget {
         return new CharSequence[] { a.get(), b.get() };
     }
 
-    private static RemoteViews mini(Context ctx, String label, int bg, PendingIntent pi, float sp) {
-        RemoteViews b = new RemoteViews(ctx.getPackageName(), R.layout.w_chip_mini);
+    /** Chip della griglia di comandi (divide la riga con gli altri) */
+    private static RemoteViews cell(Context ctx, String label, int bg, PendingIntent pi, float sp, float w) {
+        sp = Math.max(7, Math.min(sp, (w - 7) / (label.length() * WidgetKit.CHAR_EM)));   // l'emoji conta due caratteri
+        RemoteViews b = new RemoteViews(ctx.getPackageName(), R.layout.w_chip_cell);
         b.setTextViewText(R.id.w_t, label);
         b.setInt(R.id.w_t, "setBackgroundResource", bg);
         b.setTextViewTextSize(R.id.w_t, android.util.TypedValue.COMPLEX_UNIT_DIP, sp);

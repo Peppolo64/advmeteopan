@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Colonna con peso 0.95 (widget a una riga: colonne di larghezza diversa secondo il contenuto) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_box"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="0.95"
+    android:gravity="center_horizontal"
+    android:orientation="vertical" />
