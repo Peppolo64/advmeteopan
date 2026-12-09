@@ -257,6 +257,35 @@ final class WidgetKit {
     }
     static Txt txt() { return new Txt(); }
 
+    // ---------- misura vera del testo (font del sistema, grassetto e dimensioni relative compresi)
+    private static final android.graphics.Paint MEASURE = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    /** Larghezza del testo in em (multipli della dimensione del carattere) */
+    static float em(CharSequence s, boolean bold) {
+        synchronized (MEASURE) {
+            if (!(s instanceof Spanned)) {
+                MEASURE.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT); MEASURE.setTextSize(100);
+                return MEASURE.measureText(s.toString()) / 100f;
+            }
+            Spanned sp = (Spanned) s; float w = 0;
+            for (int i = 0; i < sp.length(); ) {
+                int n = sp.nextSpanTransition(i, sp.length(), Object.class);
+                boolean b = bold; float rel = 1;
+                for (StyleSpan x : sp.getSpans(i, n, StyleSpan.class)) if ((x.getStyle() & Typeface.BOLD) != 0) b = true;
+                for (RelativeSizeSpan x : sp.getSpans(i, n, RelativeSizeSpan.class)) rel *= x.getSizeChange();
+                MEASURE.setTypeface(b ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT); MEASURE.setTextSize(100 * rel);
+                w += MEASURE.measureText(sp, i, n);
+                i = n;
+            }
+            return w / 100f;
+        }
+    }
+    /** Dimensione (dp) massima perché tutti i testi stiano interi nella larghezza w (con un margine del 6%) */
+    static float fitW(float w, CharSequence... lines) {
+        float max = 0;
+        for (CharSequence l : lines) if (l != null && l.length() > 0) max = Math.max(max, em(l, false));
+        return max > 0 ? w * 0.94f / max : 99;
+    }
+
     // ---------- formati
     static String hhmm(long ms) { return ms == SunCalc.NONE ? "--:--" : fmt("HH:mm", ms, null); }
     static String hhmm(long ms, TimeZone tz) { return ms == SunCalc.NONE ? "--:--" : fmt("HH:mm", ms, tz); }
