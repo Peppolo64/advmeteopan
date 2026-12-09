@@ -93,6 +93,7 @@ public class AltitudeService extends Service implements SensorEventListener {
             Live x = live;
             if (x != null) { x.fixes++; x.lastAcc = p[3]; }
         });
+        recorder.tag = "widget Altitudine";
         TrackRecorder.Options o = new TrackRecorder.Options();
         o.intervalMs = 1000;
         recorder.start(o);   // GPS spento: si misura solo col barometro

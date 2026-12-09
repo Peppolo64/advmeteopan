@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chip sottile per i widget a una riga (4x1): stessa funzione dei chip normali, metà altezza -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_t"
+    android:layout_width="wrap_content"
+    android:layout_height="17dp"
+    android:minWidth="22dp"
+    android:paddingLeft="6dp"
+    android:paddingRight="6dp"
+    android:background="@drawable/widget_btn_slate"
+    android:gravity="center"
+    android:includeFontPadding="false"
+    android:maxLines="1"
+    android:textColor="#FFFFFF"
+    android:textSize="9sp"
+    android:textStyle="bold" />

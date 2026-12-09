@@ -145,7 +145,7 @@ ok('formati: durata, passo, km/h, conversione dei punti', () => {
     assert.strictEqual(C.fmtDuration(3723000), '1:02:03');
     assert.strictEqual(C.fmtPace(1000 / 330), '5:30 min/km');
     assert.strictEqual(C.kmh(5), '18,0');
-    const a = [T0, 38, 13, 3, 1.5, null, 660, 703, 4, 940.1, 25, 7, 181.5, 1.12, 0.8];   // con carico e dinamica (volo)
+    const a = [T0, 38, 13, 3, 1.5, null, 660, 703, 4, 940.1, 25, 7, 181.5, 1.12, 0.8, 1];   // con carico e dinamica (volo), fonte GPS
     assert.deepStrictEqual(C.toArray(C.fromArray(a)), a);
     assert.deepStrictEqual(C.speedSigma({ speedAcc: 0.4 }), { sigma: 0.4, estimated: false });
 });

@@ -82,6 +82,7 @@ public class LiveService extends Service implements SensorEventListener {
         state = s; current = this;
         WidgetNet.BuildConfigInfo.init(this);
         recorder = new TrackRecorder(this, p -> { synchronized (s) { s.fixes.add(p); } });
+        recorder.tag = "widget Tempo reale";
         TrackRecorder.Options o = new TrackRecorder.Options();
         o.intervalMs = 1000;
         try { recorder.start(o); } catch (Throwable e) { /* resta nella diagnostica del widget */ }

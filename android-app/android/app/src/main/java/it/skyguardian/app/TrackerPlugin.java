@@ -142,6 +142,7 @@ public class TrackerPlugin extends Plugin {
     // ---------- Anteprima (solo primo piano) ----------
     @PluginMethod
     public void startPreview(PluginCall call) {
+        TrackRecorder.log("pagina: richiesta anteprima (" + call.getInt("hz", 1) + " Hz), posizione precisa " + (hasLocation() ? "sì" : "no"));
         if (!hasLocation()) { requestPermissionForAlias("location", call, "previewPermission"); return; }
         doStartPreview(call);
     }
@@ -163,7 +164,7 @@ public class TrackerPlugin extends Plugin {
         }
     }
     private void doStartPreviewInner(PluginCall call) {
-        if (previewRecorder == null) previewRecorder = new TrackRecorder(getContext(), p -> notifyListeners("fix", pointJs(p)));
+        if (previewRecorder == null) { previewRecorder = new TrackRecorder(getContext(), p -> notifyListeners("fix", pointJs(p))); previewRecorder.tag = "anteprima"; }
         // frequenza scelta nel riquadro (1/2/3 Hz): il GPS la usa se il telefono la supporta (spesso massimo 1 Hz)
         int hz = Math.max(1, Math.min(3, call.getInt("hz", 1)));
         previewRecorder.stop();
@@ -188,6 +189,16 @@ public class TrackerPlugin extends Plugin {
     /** Diagnostica del GPS (anteprima o percorso in primo piano) e limiti del risparmio energetico */
     @PluginMethod
     public void gpsDiagnostics(PluginCall call) {
+        // il pannello è aperto (lo dice la pagina) ma l'anteprima non è attiva: la si avvia da qui
+        if (Boolean.TRUE.equals(call.getBoolean("ensure", false)) && !previewWanted && hasLocation()) {
+            TrackRecorder.log("diagnostica: anteprima non richiesta dalla pagina, avvio diretto");
+            previewWanted = true;
+            if (previewRecorder == null) { previewRecorder = new TrackRecorder(getContext(), p -> notifyListeners("fix", pointJs(p))); previewRecorder.tag = "anteprima"; }
+            previewOptions = new TrackRecorder.Options();
+            previewOptions.intervalMs = 1000 / Math.max(1, Math.min(3, call.getInt("hz", 1)));
+            retryHandler.removeCallbacks(previewRetry);
+            retryHandler.post(previewRetry);
+        }
         TrackRecorder r = previewRecorder != null && previewRecorder.isRunning() ? previewRecorder : foregroundRecorder;
         JSObject o = new JSObject();
         if (r == null) r = previewRecorder;
@@ -196,6 +207,9 @@ public class TrackerPlugin extends Plugin {
             o.put("gpsOn", d[0] == 1).put("satsVisible", d[1]).put("satsUsed", d[2]).put("gnssAgeMs", d[3]).put("fixAgeMs", d[4]).put("gnssRunning", d[5]).put("clockOffsetMs", d[6]);
         }
         o.put("running", r != null && r.isRunning());
+        JSArray lg = new JSArray();
+        for (String l : TrackRecorder.logLines()) lg.put(l);
+        o.put("log", lg);
         o.put("fine", TrackRecorder.hasFine(getContext())).put("coarse", TrackRecorder.hasCoarse(getContext()));
         o.put("previewWanted", previewWanted);
         o.put("previewExists", previewRecorder != null);
@@ -217,7 +231,7 @@ public class TrackerPlugin extends Plugin {
         @Override public void run() {
             if (!previewWanted) return;
             try {
-                if (previewRecorder == null) previewRecorder = new TrackRecorder(getContext(), p -> notifyListeners("fix", pointJs(p)));
+                if (previewRecorder == null) { previewRecorder = new TrackRecorder(getContext(), p -> notifyListeners("fix", pointJs(p))); previewRecorder.tag = "anteprima"; }
                 if (previewRecorder.isRunning()) return;
                 if (previewOptions == null) previewOptions = new TrackRecorder.Options();
                 if (previewRecorder.start(previewOptions)) { previewError = ""; return; }
@@ -228,6 +242,7 @@ public class TrackerPlugin extends Plugin {
 
     @PluginMethod
     public void stopPreview(PluginCall call) {
+        TrackRecorder.log("pagina: anteprima spenta");
         previewWanted = false;
         retryHandler.removeCallbacks(previewRetry);
         if (previewRecorder != null) previewRecorder.stop();
@@ -352,6 +367,7 @@ public class TrackerPlugin extends Plugin {
         } else {
             foregroundOptions = TrackingService.optionsFrom(json);
             foregroundRecorder = new TrackRecorder(getContext(), TrackStore::add);
+            foregroundRecorder.tag = "percorso";
             foregroundRecorder.setBeatSink(TrackStore::beat);
             ok = foregroundRecorder.start(foregroundOptions);
         }
@@ -486,6 +502,7 @@ public class TrackerPlugin extends Plugin {
     // ---------- Ciclo di vita ----------
     @Override
     protected void handleOnPause() {
+        TrackRecorder.log("app in pausa: anteprima sospesa");
         if (previewRecorder != null) previewRecorder.stop();
         // senza background il percorso si ferma con l'app: il buco apparirà come velocità zero
         if (foregroundRecorder != null) foregroundRecorder.stop();
@@ -495,6 +512,7 @@ public class TrackerPlugin extends Plugin {
     @Override
     protected void handleOnResume() {
         super.handleOnResume();
+        if (previewWanted) { TrackRecorder.log("app ripresa: anteprima riavviata"); retryHandler.removeCallbacks(previewRetry); retryHandler.post(previewRetry); }
         if (foregroundRecorder != null && TrackStore.isActive() && !TrackStore.isBackground() && !TrackStore.isPaused()) foregroundRecorder.start(foregroundOptions);
     }
 

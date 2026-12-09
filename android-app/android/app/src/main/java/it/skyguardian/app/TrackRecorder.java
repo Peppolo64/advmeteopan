@@ -34,6 +34,44 @@ final class TrackRecorder implements SensorEventListener {
         float minDistanceM = 0;
         boolean fullGnss = false;
         boolean accel = false;   // in volo: accelerometro acceso, media tra un fix e l'altro nel punto
+        boolean fused = true;    // anche il Fused Location Provider (se ci sono i Google Play Services)
+    }
+
+    // ---------------------------------------------------------------- Fused Location Provider (Google Play Services)
+    private com.google.android.gms.location.FusedLocationProviderClient fusedClient;
+    private com.google.android.gms.location.LocationCallback fusedCallback;
+    private volatile long lastGpsFixAt = 0;
+
+    private void startFused(Options o) {
+        int ok = com.google.android.gms.common.GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context);
+        if (ok != com.google.android.gms.common.ConnectionResult.SUCCESS) { log(tag + ": Fused non disponibile (Google Play Services: " + ok + "), solo GPS"); return; }
+        fusedClient = com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(context);
+        com.google.android.gms.location.LocationRequest req = new com.google.android.gms.location.LocationRequest.Builder(
+                com.google.android.gms.location.Priority.PRIORITY_HIGH_ACCURACY, Math.max(500L, o.intervalMs))
+            .setMinUpdateIntervalMillis(Math.max(250L, o.intervalMs / 2)).setWaitForAccurateLocation(false).build();
+        fusedCallback = new com.google.android.gms.location.LocationCallback() {
+            @Override public void onLocationResult(com.google.android.gms.location.LocationResult r) {
+                for (Location l : r.getLocations()) onFused(l);
+            }
+        };
+        fusedClient.requestLocationUpdates(req, fusedCallback, Looper.getMainLooper())
+            .addOnSuccessListener(v -> log(tag + ": Fused avviato"))
+            .addOnFailureListener(e -> log(tag + ": Fused rifiutato: " + e));
+        // l'ultima posizione nota (se recente) compare subito, come in Maps
+        fusedClient.getLastLocation().addOnSuccessListener(l -> {
+            if (l == null) return;
+            long age = Build.VERSION.SDK_INT >= 17 ? (android.os.SystemClock.elapsedRealtimeNanos() - l.getElapsedRealtimeNanos()) / 1000000L : 0;
+            if (age < 30000) onFused(l);
+        });
+    }
+    private void stopFused() {
+        if (fusedClient != null && fusedCallback != null) { try { fusedClient.removeLocationUpdates(fusedCallback); } catch (Throwable ignored) { } }
+        fusedClient = null; fusedCallback = null;
+    }
+    /** Il GPS resta la fonte principale: le posizioni Fused servono solo mentre il GPS non ne dà (avvio, al chiuso) */
+    private void onFused(Location l) {
+        if (!running || android.os.SystemClock.elapsedRealtime() - lastGpsFixAt < 2500) return;
+        handle(l, 2);
     }
     private AccelSensor accelSensor;
 
@@ -86,6 +124,18 @@ final class TrackRecorder implements SensorEventListener {
     boolean isRunning() { return running; }
     boolean isFullGnssActive() { return fullGnssActive; }
 
+    // ---------------------------------------------------------------- registro GPS (diagnostica nel pannello)
+    private static final java.util.ArrayDeque<String> LOG = new java.util.ArrayDeque<>();
+    /** Una riga nel registro (ultime 40), con l'ora */
+    static void log(String msg) {
+        String line = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ITALY).format(new java.util.Date()) + " " + msg;
+        synchronized (LOG) { LOG.addLast(line); while (LOG.size() > 40) LOG.removeFirst(); }
+    }
+    static String[] logLines() { synchronized (LOG) { return LOG.toArray(new String[0]); } }
+    /** Nome nel registro: anteprima, percorso, widget, altitudine… */
+    String tag = "GPS";
+    private boolean firstFixLogged;
+
     /** Motivo dell'ultimo avvio fallito: "" (nessuno), "disabled" (posizione spenta), "coarse" (solo posizione approssimativa), "permission", altro */
     volatile String lastError = "";
 
@@ -98,12 +148,13 @@ final class TrackRecorder implements SensorEventListener {
 
     /** @return false se il GPS è spento o manca il permesso (il motivo in lastError) */
     boolean start(Options o) {
-        if (running) return true;
-        if (locationManager == null) { lastError = "no_manager"; return false; }
-        if (!hasFine(context)) { lastError = hasCoarse(context) ? "coarse" : "permission"; return false; }   // il GPS richiede la posizione precisa
-        if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) { lastError = "disabled"; return false; }
+        if (running) { log(tag + ": già attivo"); return true; }
+        log(tag + ": avvio (intervallo " + o.intervalMs + " ms)");
+        if (locationManager == null) { lastError = "no_manager"; log(tag + ": LocationManager assente"); return false; }
+        if (!hasFine(context)) { lastError = hasCoarse(context) ? "coarse" : "permission"; log(tag + ": permesso " + lastError); return false; }   // il GPS richiede la posizione precisa
+        if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) { lastError = "disabled"; log(tag + ": posizione disattivata"); return false; }
         listener = new LocationListener() {
-            @Override public void onLocationChanged(Location location) { handle(location); }
+            @Override public void onLocationChanged(Location location) { lastGpsFixAt = android.os.SystemClock.elapsedRealtime(); handle(location, 1); }
             @Override public void onStatusChanged(String provider, int status, Bundle extras) { }
             @Override public void onProviderEnabled(String provider) { }
             @Override public void onProviderDisabled(String provider) { }
@@ -113,9 +164,14 @@ final class TrackRecorder implements SensorEventListener {
         } catch (Throwable e) {
             listener = null;
             lastError = e instanceof SecurityException ? "permission: " + e.getMessage() : "requestLocationUpdates: " + e;
+            log(tag + ": GPS rifiutato: " + lastError);
             return false;
         }
         lastError = "";
+        firstFixLogged = false;
+        log(tag + ": GPS richiesto ad Android");
+        // in parallelo il Fused Location Provider di Google (come Maps): posizione subito, anche al chiuso
+        try { if (o.fused) startFused(o); } catch (Throwable e) { log(tag + ": Fused non avviato: " + e); }
         // le parti accessorie non devono mai impedire al GPS di funzionare: un errore qui resta solo nella diagnostica
         try { if (Build.VERSION.SDK_INT >= 24) registerGnssStatus(); } catch (Throwable e) { lastError = "stato satelliti: " + e; }
         try { if (o.fullGnss && Build.VERSION.SDK_INT >= 31) registerFullTracking(); } catch (Throwable e) { lastError = "GNSS completo: " + e; }
@@ -131,7 +187,9 @@ final class TrackRecorder implements SensorEventListener {
     }
 
     void stop() {
+        if (running) log(tag + ": fermato");
         running = false;
+        stopFused();
         beatHandler.removeCallbacks(beatTask);
         if (listener != null) {
             try { locationManager.removeUpdates(listener); } catch (Exception ignored) { }
@@ -172,8 +230,8 @@ final class TrackRecorder implements SensorEventListener {
                 satsUsed = used; satsL5 = l5; satsVisible = status.getSatelliteCount();
                 lastGnssAt = android.os.SystemClock.elapsedRealtime();
             }
-            @Override public void onStarted() { gnssRunning = 1; }
-            @Override public void onStopped() { gnssRunning = 0; satsUsed = 0; }
+            @Override public void onStarted() { gnssRunning = 1; log(tag + ": motore GNSS avviato"); }
+            @Override public void onStopped() { gnssRunning = 0; satsUsed = 0; log(tag + ": motore GNSS fermato"); }
         };
         try {
             locationManager.registerGnssStatusCallback(cb, new Handler(Looper.getMainLooper()));
@@ -203,8 +261,9 @@ final class TrackRecorder implements SensorEventListener {
         return new long[] { gpsOn ? 1 : 0, satsVisible, satsUsed, lastGnssAt > 0 ? now - lastGnssAt : -1, lastFixAt > 0 ? now - lastFixAt : -1, gnssRunning, clockOffsetMs };
     }
 
-    private void handle(Location location) {
+    private void handle(Location location, final int src) {
         if (!running) return;
+        if (!firstFixLogged) { firstFixLogged = true; log(tag + ": prima posizione da " + (src == 1 ? "GPS" : "Fused (" + location.getProvider() + ")") + (location.hasAccuracy() ? ", ±" + Math.round(location.getAccuracy()) + " m" : "")); }
         lastFixAt = android.os.SystemClock.elapsedRealtime();
         final Location loc = new Location(location);
         // Ora del punto sull'orologio del telefono: età del fix (orologio monotono) sottratta all'ora attuale.
@@ -235,6 +294,7 @@ final class TrackRecorder implements SensorEventListener {
             p[12] = loc.hasBearing() ? loc.getBearing() : Double.NaN;
             p[13] = acc != null ? acc[0] : Double.NaN;
             p[14] = acc != null ? acc[1] : Double.NaN;
+            p[15] = src;   // 1 GPS, 2 Fused (rete/Wi-Fi o misto)
             if (running) sink.onFix(p);
         });
     }

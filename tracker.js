@@ -73,8 +73,9 @@
     // [t, lat, lon, hAcc, speed, speedAcc, mslAlt, ellAlt, vAcc, pressure, sats, satsL5, course]
     const fromArray = a => ({ t: num(a[0]), lat: num(a[1]), lon: num(a[2]), hAcc: num(a[3]), speed: num(a[4]), speedAcc: num(a[5]),
                               msl: num(a[6]), alt: num(a[7]), vAcc: num(a[8]), p: num(a[9]), sats: num(a[10]), satsL5: num(a[11]), course: num(a[12]),
-                              gl: num(a[13]), dyn: num(a[14]) });   // in volo: fattore di carico (g) e accelerazione dinamica (m/s²)
-    const toArray = p => [p.t, p.lat, p.lon, p.hAcc, p.speed, p.speedAcc, p.msl, p.alt, p.vAcc, p.p, p.sats, p.satsL5, p.course, p.gl, p.dyn].map(v => Number.isFinite(v) ? v : null);
+                              gl: num(a[13]), dyn: num(a[14]),   // in volo: fattore di carico (g) e accelerazione dinamica (m/s²)
+                              src: num(a[15]) });   // fonte: 1 GPS, 2 Fused (rete/Wi-Fi, solo finché il GPS non risponde)
+    const toArray = p => [p.t, p.lat, p.lon, p.hAcc, p.speed, p.speedAcc, p.msl, p.alt, p.vAcc, p.p, p.sats, p.satsL5, p.course, p.gl, p.dyn, p.src].map(v => Number.isFinite(v) ? v : null);
 
     function speedSigma(p) {
         if (Number.isFinite(p.speedAcc) && p.speedAcc > 0) return { sigma: p.speedAcc, estimated: false };
@@ -791,12 +792,15 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             state.previewOn = true;
             if (plugin) {
                 try {
+                    jsLog('richiesta anteprima');
                     const h = await plugin.addListener('fix', e => onLive(fromArray(e.p))); h.kind = 'fix';
                     state.handles.push(h);
                     const r = await plugin.startPreview({ hz: opts.previewHz ? opts.previewHz() : 1 });
                     state.previewErr = r.error || '';
+                    jsLog('anteprima avviata' + (r.error ? ' con errore: ' + r.error : ''));
                 } catch (e) {
                     state.previewErr = e.message || String(e);
+                    jsLog('anteprima rifiutata: ' + state.previewErr);
                     say('📍 ' + state.previewErr); state.previewOn = false;
                     removeHandle('fix');
                     setTimeout(() => { if (state.open && !state.tracking && document.visibilityState !== 'hidden') startPreview(); }, 5000);
@@ -1202,12 +1206,23 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         function pollDiag() {
             if (state.diagBusy || Date.now() - (state.diagAt || 0) < 3000) return;
             state.diagBusy = true; state.diagAt = Date.now();
-            plugin.gpsDiagnostics().then(d => {
+            const ensure = state.open && !state.tracking && document.visibilityState !== 'hidden';
+            plugin.gpsDiagnostics({ ensure, hz: opts.previewHz ? opts.previewHz() : 1 }).then(d => {
                 state.diag = d;
                 // il pannello è aperto ma l'app nativa non ha l'anteprima attiva: si richiede di nuovo
                 if (d && !d.previewWanted && !d.running && state.open && !state.tracking && document.visibilityState !== 'hidden') { state.previewOn = false; removeHandle('fix'); startPreview(); }
                 scheduleRender();
             }).catch(() => {}).then(() => { state.diagBusy = false; });
+        }
+        /** Registro della pagina (si affianca a quello nativo del GPS) */
+        function jsLog(msg) {
+            const d = new Date(), z = n => String(n).padStart(2, '0');
+            (state.jsLog = state.jsLog || []).push(`${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())} pagina JS: ${msg}`);
+            if (state.jsLog.length > 6) state.jsLog.shift();
+        }
+        function diagLog(d) {
+            const lines = [...((d && d.log) || []).slice(-8), ...(state.jsLog || []).slice(-3)].sort();
+            return lines.length ? '\n\nRegistro GPS:\n' + lines.join('\n') : '';
         }
         function diagText(d) {
             const saver = d.powerSaveMode ? ` Il risparmio energetico${d.saverLevel === 2 ? ' MASSIMO' : ''} è attivo${[1, 2, 3, 4].includes(d.locationPowerSaveMode) ? ' e limita il GPS' : ''}: prova a disattivarlo.` : '';
@@ -1230,7 +1245,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             if (src === 'doppler' || (src === 'auto' && Number.isFinite(p.speed))) {
                 if (!Number.isFinite(p.speed)) return [NaN, NaN, 'Doppler non disponibile'];
                 const sg = speedSigma(p);
-                return [p.speed, sg.sigma, sg.estimated ? 'Doppler (± stimato)' : 'Doppler'];
+                return [p.speed, sg.sigma, (sg.estimated ? 'Doppler (± stimato)' : 'Doppler') + (p.src === 2 ? ' · rete/Wi-Fi (Fused)' : '')];
             }
             const v = pos();
             // errore della velocità media: circa √2 × precisione della posizione / durata
@@ -1250,8 +1265,9 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                 el.speedErr.textContent = state.tracking && state.paused ? 'in pausa · GPS spento' : fresh ? 'velocità non fornita dal GPS' : (state.open ? 'in attesa del segnale GPS…' : '');
             }
             if (!fresh && state.open && plugin && plugin.gpsDiagnostics) pollDiag(); else state.diag = null;
-            if (!fresh && state.diag) { el.fixInfo.textContent = diagText(state.diag); }
-            else el.fixInfo.textContent = fresh ? `precisione posizione ±${Number.isFinite(p.hAcc) ? Math.round(p.hAcc) : '?'} m${Number.isFinite(p.sats) ? ` · ${p.sats} satelliti${p.satsL5 ? `, ${p.satsL5} su L5` : ''}` : ''}` : '';
+            el.fixInfo.style.whiteSpace = 'pre-line';
+            if (!fresh && state.diag) { el.fixInfo.textContent = diagText(state.diag) + diagLog(state.diag); }
+            else el.fixInfo.textContent = fresh ? `${p.src === 2 ? 'posizione da rete/Wi-Fi (Fused), GPS in arrivo · ' : ''}precisione posizione ±${Number.isFinite(p.hAcc) ? Math.round(p.hAcc) : '?'} m${Number.isFinite(p.sats) ? ` · ${p.sats} satelliti${p.satsL5 ? `, ${p.satsL5} su L5` : ''}` : ''}` : '';
             const has = state.raw.length || state.tracking;
             const lastT = state.raw.length ? state.raw[state.raw.length - 1].t : 0;
             const now = Math.max(lastT, state.tracking ? Date.now() : (state.endedAt || lastT));

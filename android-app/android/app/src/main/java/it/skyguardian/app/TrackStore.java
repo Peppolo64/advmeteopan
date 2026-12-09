@@ -20,7 +20,7 @@ import java.util.Locale;
  * Se ne inizia un altro prima, il precedente è conservato in track-pending-<inizio>.csv.
  */
 final class TrackStore {
-    static final int FIELDS = 15;   // 13: fattore di carico, 14: accelerazione dinamica (m/s²), solo in volo
+    static final int FIELDS = 16;   // 13: fattore di carico, 14: accelerazione dinamica (m/s²), solo in volo; 15: fonte (1 GPS, 2 Fused)
 
     interface Listener { void onPoint(double[] p); }
 
