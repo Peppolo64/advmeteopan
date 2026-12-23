@@ -10,7 +10,7 @@
     const T = () => window.SkyTheme;
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const same = (a, b) => !!a && !!b && T().FIELDS.every(f => String(a[f.key]).toLowerCase() === String(b[f.key]).toLowerCase());
-    const BTN = 'text-[11px] px-2 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700 transition';
+    const BTN = 'text-[10px] sm:text-[11px] px-1.5 sm:px-2 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700 transition';
 
     // ---------------- stato ----------------
     function activeInfo() {
@@ -44,7 +44,7 @@
 
     // ---------------- disegno ----------------
     function preview(c) {
-        return `<div class="h-14 rounded-lg border p-1.5 flex gap-1.5" style="background:${c.bg};border-color:${c.border}">`
+        return `<div class="h-12 sm:h-14 rounded-lg border p-1.5 flex gap-1.5" style="background:${c.bg};border-color:${c.border}">`
             + `<div class="flex-1 rounded-md border p-1.5" style="background:${c.card};border-color:${c.interactive}">`
             + `<div class="h-1.5 w-3/4 rounded" style="background:${c.text}"></div><div class="h-1 w-1/2 rounded mt-1" style="background:${c.muted}"></div>`
             + `<div class="h-2.5 w-2/3 rounded mt-1.5" style="background:${c.interactive};border:1px solid ${c.border}"></div></div>`
@@ -53,16 +53,16 @@
     }
     function card(kind, id, name, colors, info) {
         const isActive = info.a && info.a.kind === kind && info.a.id === id;
-        const badge = isActive ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">${info.dirty ? 'in uso · modificato' : 'in uso'}</span>` : '';
+        const badge = isActive ? `<span class="shrink-0 whitespace-nowrap text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">${info.dirty ? 'in uso*' : 'in uso'}</span>` : '';
         const actions = kind === 'preset'
-            ? `<button type="button" class="${BTN}" data-th="dup" title="Crea una copia modificabile">⧉ Duplica</button>`
-            : `<button type="button" class="${BTN}" data-th="edit">✏️ Modifica</button>`
-              + `<button type="button" class="${BTN}" data-th="dup">⧉ Duplica</button>`
-              + `<button type="button" class="${BTN}" data-th="ren">🏷️ Rinomina</button>`
-              + `<button type="button" class="${BTN} hover:text-red-300" data-th="del">🗑️</button>`;
-        return `<div class="p-2 rounded-xl border ${isActive ? 'border-cyan-400 bg-cyan-500/5' : 'border-slate-700 bg-slate-900'} space-y-2" data-th-kind="${kind}" data-th-id="${esc(id)}">`
+            ? `<button type="button" class="${BTN}" data-th="dup" title="Crea una copia modificabile" aria-label="Duplica">⧉<span class="hidden sm:inline"> Duplica</span></button>`
+            : `<button type="button" class="${BTN}" data-th="edit" title="Modifica" aria-label="Modifica">✏️<span class="hidden sm:inline"> Modifica</span></button>`
+              + `<button type="button" class="${BTN}" data-th="dup" title="Duplica" aria-label="Duplica">⧉<span class="hidden sm:inline"> Duplica</span></button>`
+              + `<button type="button" class="${BTN}" data-th="ren" title="Rinomina" aria-label="Rinomina">🏷️<span class="hidden sm:inline"> Rinomina</span></button>`
+              + `<button type="button" class="${BTN} hover:text-red-300" data-th="del" title="Elimina" aria-label="Elimina">🗑️</button>`;
+        return `<div class="p-1.5 sm:p-2 rounded-xl border min-w-0 ${isActive ? 'border-cyan-400 bg-cyan-500/5' : 'border-slate-700 bg-slate-900'} space-y-2" data-th-kind="${kind}" data-th-id="${esc(id)}">`
             + `<button type="button" class="block w-full text-left space-y-1.5" data-th="apply" title="Applica">${preview(colors)}`
-            + `<span class="flex items-center justify-between gap-2"><span class="text-sm text-slate-100 truncate">${esc(name)}</span>${badge}</span></button>`
+            + `<span class="flex items-center justify-between gap-1 min-w-0"><span class="text-xs sm:text-sm text-slate-100 truncate">${esc(name)}</span>${badge}</span></button>`
             + `<div class="flex flex-wrap gap-1">${actions}</div></div>`;
     }
     function render() {
@@ -72,7 +72,7 @@
         $('sgThemePresets').innerHTML = Object.keys(th.PRESETS).map(k => card('preset', k, th.PRESETS[k].name, th.PRESETS[k].colors, info)).join('');
         const saved = th.listSaved();
         $('sgThemeSaved').innerHTML = saved.length ? saved.map(t => card('saved', t.id, t.name, t.colors, info)).join('')
-            : '<p class="text-[11px] text-slate-500 sm:col-span-2">Nessun tema salvato. Duplica un preset oppure cambia i colori qui sotto e premi «Salva come nuovo».</p>';
+            : '<p class="text-[11px] text-slate-500 col-span-2">Nessun tema salvato. Duplica un preset oppure cambia i colori qui sotto e premi «Salva come nuovo».</p>';
 
         let head;
         if (info.a && info.a.kind === 'saved') head = `<span class="text-sm text-slate-200">Stai modificando <strong class="text-white">«${esc(info.name)}»</strong></span>`;

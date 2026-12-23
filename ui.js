@@ -201,11 +201,27 @@
         if (d.open) visited.add(b.dataset.sgSnap);
     }
 
+    // ---------------- tendine della pagina Snapshot & App (stato ricordato) ----------------
+    const FOLD_KEY = 'sg-folds-v1';
+    function initFolds() {
+        let st = {};
+        try { st = JSON.parse(localStorage.getItem(FOLD_KEY) || '{}') || {}; } catch (e) { st = {}; }
+        doc.querySelectorAll('details[data-fold]').forEach(d => {
+            const k = d.dataset.fold;
+            if (typeof st[k] === 'boolean') d.open = st[k];
+            d.addEventListener('toggle', () => {
+                st[k] = d.open;
+                try { localStorage.setItem(FOLD_KEY, JSON.stringify(st)); } catch (e) { /* ignora */ }
+            });
+        });
+    }
+
     // ---------------- avvio ----------------
     function init() {
         const v = window.SKY_VERSION ? `v${window.SKY_VERSION}${window.SKY_BUILD ? '.' + window.SKY_BUILD : ''}` : '';
         doc.querySelectorAll('.sg-version').forEach(el => { el.textContent = v; });
 
+        initFolds();
         updateNet();
         window.addEventListener('online', updateNet);
         window.addEventListener('offline', updateNet);

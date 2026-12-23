@@ -73,6 +73,19 @@
 
         /* Forza il tema scuro sui controlli nativi del browser */
         :root { color-scheme: dark; }
+        /* Tendine della pagina Snapshot & App (stato ricordato) */
+        .sg-fold > .sg-foldsum { min-height: 2rem; }
+        .sg-fold[open] > .sg-foldsum .sg-chev { transform: rotate(180deg); }
+        .sg-chev { transition: transform 150ms; }
+        .sg-fold#sgThemeCard > .sg-foldsum + * { margin-top: 1rem; }
+        .sg-fold#sgThemeCard { padding-top: 1rem; padding-bottom: 1rem; }
+        .sg-fold#sgThemeCard[open] { padding-bottom: 1.25rem; }
+        .sg-fold#sgThemeCard > :not(summary) + :not(summary) { margin-top: 1rem; }
+        /* Temi chiari: testo bianco solo dove serve (pulsanti pieni), colore dei campi coerente */
+        html.sg-light { color-scheme: light; }
+        html.sg-light :is([class*="bg-blue-"], [class*="bg-cyan-"], [class*="bg-sky-"], [class*="bg-emerald-"], [class*="bg-red-"], [class*="bg-amber-"]):is(.bg-blue-600, .bg-blue-500, .bg-cyan-600, .bg-emerald-600, .bg-red-600, .bg-amber-600).text-white { color: #fff; }
+        html.sg-light .bg-amber-500.text-slate-950 { color: #1c1917; }
+
 
         /* Filtro avanzato per far diventare "Dark" la mappa cartografica di OpenStreetMap */
         .dark-map .leaflet-layer,
@@ -1182,11 +1195,7 @@
                             <span class="text-[11px] text-slate-500">Snapshot, tile, archivio locale e cookie dell'app (i temi grafici salvati restano). I dati dei siti incorporati si eliminano da Impostazioni › App › SkyGuardian › Archiviazione › Cancella dati.</span>
                         </div>
                     </div>
-                    <div id="sgQnhBox" class="pt-4 border-t border-slate-700 space-y-3">
-                        <div class="flex items-center justify-between gap-2">
-                            <h4 class="text-sm font-semibold text-slate-200">🧭 Mappa QNH negli snapshot</h4>
-                            <button type="button" id="sgQnhReset" class="text-[11px] px-2 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700 transition">Ripristina</button>
-                        </div>
+                    <details id="sgQnhBox" class="sg-fold pt-4 border-t border-slate-700" data-fold="qnh"><summary class="sg-foldsum list-none cursor-pointer select-none flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span class="text-sm font-semibold text-slate-200">🧭 Mappa QNH negli snapshot</span><span class="sg-chev text-slate-400 text-xs">▾</span></summary><div class="space-y-3 pt-3">
                         <p class="text-[11px] text-slate-400">Vale per altimetro e GPS offline (pannello «Posizione e altitudine» aperto). Le scelte sono salvate come predefinite e si applicano al prossimo snapshot; ogni snapshot conserva le proprie. La priorità delle fonti nel calcolo della quota resta quella mostrata nel pannello (pesi e accordo).</p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                             <button type="button" data-qnh-bool="model" role="switch" class="flex items-center gap-3 w-full text-left px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 hover:border-slate-600 transition"><span class="sg-switch"></span><span class="text-sm text-slate-100">Modelli Open-Meteo (griglia)</span></button>
@@ -1197,42 +1206,36 @@
                             <div id="sgQnhModels" class="flex flex-wrap gap-1.5"></div>
                         </div>
                         <div id="sgQnhRows" class="space-y-2"></div>
-                        <div id="sgQnhEstimate" class="text-[11px] font-mono text-amber-300"></div>
-                    </div>
-                    <div id="sgSnapPanelsBox" class="pt-4 border-t border-slate-700 space-y-2">
-                        <div class="flex items-center justify-between gap-2">
-                            <h4 class="text-sm font-semibold text-slate-200">Pannelli inclusi nel prossimo snapshot</h4>
-                            <span id="sgSnapPanelsCount" class="text-[11px] font-mono text-slate-400"></span>
-                        </div>
+                        <div class="flex items-center justify-between gap-2"><div id="sgQnhEstimate" class="text-[11px] font-mono text-amber-300"></div><button type="button" id="sgQnhReset" class="text-[11px] px-2 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700 transition">Ripristina</button></div>
+                    </div></details>
+                    <details id="sgSnapPanelsBox" class="sg-fold pt-4 border-t border-slate-700" data-fold="panels"><summary class="sg-foldsum list-none cursor-pointer select-none flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span class="text-sm font-semibold text-slate-200">Pannelli inclusi nel prossimo snapshot</span><span id="sgSnapPanelsCount" class="text-[11px] font-mono text-slate-400"></span><span class="sg-chev text-slate-400 text-xs">▾</span></summary><div class="space-y-2 pt-3">
                         <p class="text-[11px] text-slate-400">Ogni scheda che visiti resta aperta e viene salvata. Spegni quelle che non ti servono o accendi le altre (si caricano subito).</p>
                         <div id="sgSnapPanels" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5"></div>
-                    </div>
+                    </div></details>
                 </div>
                 <div class="space-y-5">
-                    <div id="sgThemeCard" class="sg-card bg-slate-800 rounded-2xl border border-slate-700 p-5 space-y-4">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <h3 class="text-base font-bold text-white">🎨 Temi</h3>
-                            <div class="flex gap-1.5">
+                    <details id="sgThemeCard" class="sg-fold sg-card bg-slate-800 rounded-2xl border border-slate-700 p-5 space-y-4" data-fold="themes"><summary class="sg-foldsum list-none cursor-pointer select-none flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><h3 class="text-base font-bold text-white">🎨 Temi</h3><span class="sg-chev text-slate-400 text-xs">▾</span></summary><div class="flex justify-end"><div class="flex gap-1.5">
                                 <button type="button" data-sg-theme-act="export" class="text-[11px] px-2.5 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700 transition">⬆️ Esporta</button>
                                 <button type="button" data-sg-theme-act="import" class="text-[11px] px-2.5 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700 transition">⬇️ Importa</button>
-                            </div>
-                        </div>
+                            </div></div>
                         <div id="sgThemeIO" class="hidden space-y-2 p-3 rounded-xl bg-slate-900 border border-slate-700"></div>
-                        <div>
-                            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Preset</div>
-                            <div id="sgThemePresets" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
-                        </div>
-                        <div>
-                            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">I miei temi</div>
-                            <div id="sgThemeSaved" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
-                        </div>
-                        <div class="pt-3 border-t border-slate-700 space-y-3">
+                        <details class="sg-fold" data-fold="th-presets" open>
+                            <summary class="sg-foldsum list-none cursor-pointer select-none flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Preset</span><span class="sg-chev text-slate-400 text-xs">▾</span></summary>
+                            <div id="sgThemePresets" class="grid grid-cols-2 gap-2 pt-2"></div>
+                        </details>
+                        <details class="sg-fold" data-fold="th-saved" open>
+                            <summary class="sg-foldsum list-none cursor-pointer select-none flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">I miei temi</span><span class="sg-chev text-slate-400 text-xs">▾</span></summary>
+                            <div id="sgThemeSaved" class="grid grid-cols-2 gap-2 pt-2"></div>
+                        </details>
+                        <details class="sg-fold pt-3 border-t border-slate-700" data-fold="th-edit">
+                            <summary class="sg-foldsum list-none cursor-pointer select-none flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Modifica colori</span><span class="sg-chev text-slate-400 text-xs">▾</span></summary>
+                            <div class="space-y-3 pt-3">
                             <div id="sgThemeEditHead" class="flex flex-wrap items-center gap-2"></div>
                             <div id="sgThemeMsg" class="text-[11px] text-slate-400 min-h-[1em]"></div>
                             <div id="sgThemeFields" class="space-y-2"></div>
                             <p class="text-[11px] text-slate-400">I colori si vedono subito. Accetta esadecimale (#22d3ee) o RGB (34, 211, 238). I temi restano su questo dispositivo anche dopo «Cancella tutti i dati dell'app»; per portarli dall'app al sito (o viceversa) usa Esporta / Importa.</p>
-                        </div>
-                    </div>
+                            </div></details>
+                    </div></details>
                     <div class="sg-card bg-slate-800 rounded-2xl border border-slate-700 p-5 space-y-2">
                         <h3 class="text-base font-bold text-white">ℹ️ App</h3>
                         <div class="flex items-center gap-3">

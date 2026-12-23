@@ -34,12 +34,30 @@
         oled: { name: 'OLED Ciano', colors: {
             bg: '#000000', surface: '#06090f', card: '#0c111b', interactive: '#131b2b', border: '#263247',
             text: '#f1f5f9', muted: '#94a3b8', accent: '#22d3ee', amber: '#f59e0b', emerald: '#10b981', red: '#ef4444' } },
+        chiaro: { name: 'Chiaro', colors: {
+            bg: '#f1f5f9', surface: '#f8fafc', card: '#ffffff', interactive: '#e2e8f0', border: '#cbd5e1',
+            text: '#0f172a', muted: '#475569', accent: '#2563eb', amber: '#d97706', emerald: '#059669', red: '#dc2626' } },
+        ice: { name: 'Ice', colors: {
+            bg: '#e6f3fb', surface: '#f2f9fe', card: '#ffffff', interactive: '#d3e8f6', border: '#a9cfe6',
+            text: '#0b2a3d', muted: '#476a80', accent: '#0284c7', amber: '#d97706', emerald: '#0d9488', red: '#dc2626' } },
+        sabbia: { name: 'Sabbia', colors: {
+            bg: '#f3ecdd', surface: '#f9f4e8', card: '#fffdf7', interactive: '#e9dfc9', border: '#d3c4a4',
+            text: '#2b2217', muted: '#6e5f49', accent: '#b45309', amber: '#c2410c', emerald: '#4d7c0f', red: '#b91c1c' } },
         notte: { name: 'Visione notturna', colors: {
             bg: '#000000', surface: '#0a0303', card: '#120606', interactive: '#1f0b0b', border: '#3b1414',
             text: '#fecaca', muted: '#b77b7b', accent: '#f87171', amber: '#fb923c', emerald: '#f59e0b', red: '#ef4444' } },
         ambra: { name: 'Ambra', colors: {
             bg: '#000000', surface: '#0a0805', card: '#110e09', interactive: '#1c170f', border: '#3a3020',
             text: '#fef3c7', muted: '#a8a29e', accent: '#fbbf24', amber: '#f97316', emerald: '#84cc16', red: '#ef4444' } },
+        foresta: { name: 'Foresta', colors: {
+            bg: '#030a05', surface: '#07120a', card: '#0c1a10', interactive: '#13271a', border: '#24402d',
+            text: '#e8f5ec', muted: '#8aa595', accent: '#34d399', amber: '#f59e0b', emerald: '#84cc16', red: '#ef4444' } },
+        tramonto: { name: 'Tramonto', colors: {
+            bg: '#0a0508', surface: '#120a0f', card: '#1a0f16', interactive: '#2a1622', border: '#4a2638',
+            text: '#fdeef2', muted: '#b58a99', accent: '#fb7185', amber: '#fb923c', emerald: '#2dd4bf', red: '#ef4444' } },
+        viola: { name: 'Viola notte', colors: {
+            bg: '#05030c', surface: '#0b0716', card: '#120d22', interactive: '#1c1533', border: '#35294f',
+            text: '#f1ecfd', muted: '#a299c0', accent: '#a78bfa', amber: '#f59e0b', emerald: '#34d399', red: '#f87171' } },
         classico: { name: 'Classico (v2)', colors: {
             bg: '#0f172a', surface: '#0f172a', card: '#1e293b', interactive: '#334155', border: '#475569',
             text: '#f1f5f9', muted: '#94a3b8', accent: '#3b82f6', amber: '#f59e0b', emerald: '#10b981', red: '#ef4444' } },
@@ -60,18 +78,27 @@
     function mix(a, b, t) { return a.map((v, i) => v + (b[i] - v) * t); }
     const WHITE = [255, 255, 255], BLACK = [0, 0, 0];
 
+    const luminance = rgb => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]); };
+    /** Tema chiaro: lo sfondo è più luminoso del testo */
+    const isLight = c => luminance(parseHex(c.bg)) > luminance(parseHex(c.text));
+
     /** Scala grigia dell'interfaccia: ogni gradino Tailwind corrisponde a un ruolo */
-    function neutralScale(c) {
+    function neutralScale(c) {   // c: colori già completi
         const bg = parseHex(c.bg), surface = parseHex(c.surface), card = parseHex(c.card), inter = parseHex(c.interactive),
             border = parseHex(c.border), text = parseHex(c.text), muted = parseHex(c.muted);
         return {
-            50: mix(text, WHITE, 0.5), 100: text, 200: mix(muted, text, 0.72), 300: mix(muted, text, 0.42), 400: muted,
+            50: isLight(c) ? text : mix(text, WHITE, 0.5), 100: text, 200: mix(muted, text, 0.72), 300: mix(muted, text, 0.42), 400: muted,
             500: mix(border, muted, 0.5), 600: border, 700: inter, 800: card, 900: surface, 950: bg,
         };
     }
     /** Scala di un colore d'accento a partire dal tono base (gradino 500) */
-    function accentScale(hex) {
+    function accentScale(hex, light) {
         const b = parseHex(hex);
+        // su sfondo chiaro i gradini «testo» (50-400) diventano scuri e quelli «sfondo» (700-950) tinte chiare
+        if (light) return {
+            50: mix(b, BLACK, 0.62), 100: mix(b, BLACK, 0.55), 200: mix(b, BLACK, 0.45), 300: mix(b, BLACK, 0.32), 400: mix(b, BLACK, 0.18),
+            500: b, 600: mix(b, BLACK, 0.12), 700: mix(b, WHITE, 0.5), 800: mix(b, WHITE, 0.72), 900: mix(b, WHITE, 0.84), 950: mix(b, WHITE, 0.9),
+        };
         return {
             50: mix(b, WHITE, 0.9), 100: mix(b, WHITE, 0.8), 200: mix(b, WHITE, 0.62), 300: mix(b, WHITE, 0.42), 400: mix(b, WHITE, 0.2),
             500: b, 600: mix(b, BLACK, 0.16), 700: mix(b, BLACK, 0.32), 800: mix(b, BLACK, 0.48), 900: mix(b, BLACK, 0.6), 950: mix(b, BLACK, 0.74),
@@ -80,8 +107,9 @@
     /** Variabili CSS (--sg-<famiglia>-<gradino>: "r g b") per un insieme di colori */
     function variables(colors) {
         const c = Object.assign({}, DEFAULT, colors || {});
-        const fams = { slate: neutralScale(c), accent: accentScale(c.accent), amber: accentScale(c.amber), emerald: accentScale(c.emerald), red: accentScale(c.red) };
-        const out = {};
+        const light = isLight(c);
+        const fams = { slate: neutralScale(c), accent: accentScale(c.accent, light), amber: accentScale(c.amber, light), emerald: accentScale(c.emerald, light), red: accentScale(c.red, light) };
+        const out = { '--sg-white': light ? parseHex(c.text).join(' ') : '255 255 255' };
         Object.keys(fams).forEach(f => STEPS.forEach(s => { out[`--sg-${f}-${s}`] = fams[f][s].map(Math.round).join(' '); }));
         return out;
     }
@@ -169,6 +197,7 @@
         const st = document.documentElement.style;
         Object.keys(v).forEach(k => st.setProperty(k, v[k]));
         st.setProperty('--sg-bg', c.bg);
+        document.documentElement.classList.toggle('sg-light', isLight(c));
         const meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute('content', c.bg);
     }
@@ -182,6 +211,7 @@
     const tailwindConfig = {
         theme: {
             extend: {
+                textColor: { white: 'rgb(var(--sg-white) / <alpha-value>)' },
                 colors: {
                     slate: family('slate'),
                     blue: family('accent'), cyan: family('accent'), sky: family('accent'),
@@ -196,5 +226,5 @@
         },
     };
 
-    return { STORAGE_KEY, SAVED_KEY, ACTIVE_KEY, MAX_SAVED, PROTECTED_KEYS, newId, cleanName, listSaved, writeSaved, uniqueName, getActive, setActive, exportCode, parseImport, FIELDS, PRESETS, DEFAULT, parseHex, toHex, variables, cssText, sanitize, load, save, reset, apply, tailwindConfig };
+    return { STORAGE_KEY, SAVED_KEY, ACTIVE_KEY, MAX_SAVED, PROTECTED_KEYS, newId, cleanName, listSaved, writeSaved, uniqueName, getActive, setActive, exportCode, parseImport, FIELDS, PRESETS, DEFAULT, isLight, parseHex, toHex, variables, cssText, sanitize, load, save, reset, apply, tailwindConfig };
 });
