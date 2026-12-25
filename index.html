@@ -168,8 +168,12 @@
         html.sg-tabs #sgContent { margin-top: 0; }
         html.sg-tabs #sgContent > .sg-module { margin-top: 0; }
         html.sg-tabs .sg-pane > details > summary { display: none; }
-        html.sg-tabs .sg-pane > details > summary + * { padding-top: 1.25rem; }
-        @media (max-width: 640px) { html.sg-tabs .sg-pane > details > summary + * { padding: 1rem 0.85rem 1rem; } }
+        /* Nessun contenitore esterno: le carte interne stanno direttamente sullo sfondo della pagina */
+        html.sg-tabs .sg-pane > details.sg-panel { background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+        html.sg-tabs .sg-pane > details > summary + * { padding: 0.25rem 0 0.5rem; }
+        html.sg-tabs .sg-pane > details > summary + * > p.text-xs:first-child { margin-top: 0; }
+        /* contenuti incorporati (siti web): a tutta larghezza su telefono */
+        @media (max-width: 639px) { html.sg-tabs .sg-pane > details div:has(> iframe) { margin-left: -0.75rem; margin-right: -0.75rem; border-radius: 0; border-left-width: 0; border-right-width: 0; padding-left: 0; padding-right: 0; } html.sg-tabs .sg-pane > details div:has(> iframe) > iframe { border-radius: 0; } }
         html.sg-tabs .sg-pane > details:not([open]) { display: none; }
         html.sg-tabs .sg-pane > details:not([open]) + .sg-closed { display: block; }
         .sg-closed { padding: 1.5rem; border-radius: 1rem; border: 1px dashed rgb(var(--sg-slate-600)); background: rgb(var(--sg-slate-900)); text-align: center; }
@@ -1979,7 +1983,7 @@
                             <div class="flex items-center gap-4">
                                 <div class="w-16 h-16 shrink-0 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-4xl">${window.SkyWeatherIcons ? SkyWeatherIcons.svg(codeWmo, false, 52, wmoInfo.text) : wmoInfo.icon}</div>
                                 <div class="min-w-0">
-                                    <div class="text-2xl xl:text-[1.7rem] font-extrabold tracking-tight font-mono whitespace-nowrap"><span class="text-blue-300">❄️ ${minT}°</span> <span class="text-slate-600 font-light">/</span> <span class="text-red-400">🔥 ${maxT}°</span></div>
+                                    <div class="text-[clamp(1rem,5vw,1.3rem)] font-extrabold tracking-tight font-mono whitespace-nowrap"><span class="text-blue-300">❄️ ${minT}°</span> <span class="text-slate-600 font-light">/</span> <span class="text-red-400">🔥 ${maxT}°</span></div>
                                     <div class="text-sm font-semibold text-white mt-0.5">${wmoInfo.text}</div>
                                     <div class="text-xs text-slate-400 mt-0.5">Percepita: <span class="font-mono text-blue-200">❄️ ${minApp}°</span> · <span class="font-mono text-red-300">🔥 ${maxApp}°</span></div>
                                 </div>
