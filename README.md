@@ -178,3 +178,5 @@ L'archivio privato viene mantenuto per le 48h dello snapshot. La dimensione most
 
 
 Nella pagina Snapshot & App le sezioni (Mappa QNH, Pannelli inclusi, Temi, Preset, I miei temi, Modifica colori) sono tendine richiudibili; chiuse all'avvio, l'ultimo stato è ricordato sul dispositivo.
+
+**Località predefinite** (Snapshot & App, `sg-places.js`): si aggiungono, modificano, riordinano ed eliminano le voci del menu in alto, con nome e coordinate (digitate, scelte sulla mappa o dalla posizione del dispositivo). La prima è caricata all'avvio; «Ripristina elenco iniziale» torna alle voci di fabbrica. Restano sul dispositivo anche dopo «Cancella tutti i dati dell'app».
