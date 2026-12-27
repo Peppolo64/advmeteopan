@@ -126,7 +126,7 @@ Vercel continua a pubblicare la cartella principale come sito statico. Le config
 
 ## Build APK
 
-Il workflow GitHub Actions `.github/workflows/build-apk.yml` compila entrambi gli APK debug a ogni push su qualsiasi branch; è anche avviabile manualmente dalla scheda **Actions**. Pubblica due artefatti distinti: **SkyGuardian-Android-apk** (`app-debug.apk`) e **SkyGuardian-WearOS-apk** (`wear-debug.apk`).
+Il workflow GitHub Actions `.github/workflows/build-apk.yml` **non parte ai push**: per risparmiare minuti si avvia solo a mano (scheda **Actions** → **Build Android APK** → **Run workflow**, ramo `main`) e compila il solo APK del telefono (debug), pubblicato come artefatto `SkyGuardian-v<versione>.<build>`. L'APK Wear OS non viene più compilato dal workflow.
 
 Per creare l'APK in locale servono Node.js 18+, Java 17 e Android SDK:
 
@@ -137,7 +137,7 @@ npm test
 npx cap add android   # solo la prima volta
 npm run sync
 cd android
-./gradlew :app:assembleDebug :wear:assembleDebug
+./gradlew :app:assembleDebug
 ```
 
 `npm test` verifica la logica degli snapshot, il manifest Android e che i file dell'app siano generati dalla sorgente principale. `npm run test:e2e` è un test browser opzionale e richiede Playwright e Chromium.

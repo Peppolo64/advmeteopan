@@ -1,11 +1,12 @@
-name: Build Android and Wear OS APKs
+name: Build Android APK
 
+# Solo avvio manuale (Actions > Build Android APK > Run workflow) e solo da main, per risparmiare minuti
 on:
   workflow_dispatch:
-  push:
 
 jobs:
   apk:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -36,7 +37,6 @@ jobs:
         run: |
           [ -d android ] || npx cap add android
           npx cap sync android
-          node scripts/build-wear.js
 
       - name: Icona e schermata di avvio (da icon/icon.png)
         run: node scripts/build-icons.js
@@ -71,12 +71,7 @@ jobs:
       - name: Compila APK Android (debug)
         env:
           SKYGUARDIAN_KEYSTORE_PASSWORD: ${{ secrets.SKYGUARDIAN_KEYSTORE_PASSWORD }}
-        run: ./android/gradlew -p android assembleDebug --no-daemon
-
-      - name: Compila APK Wear OS (debug)
-        env:
-          SKYGUARDIAN_KEYSTORE_PASSWORD: ${{ secrets.SKYGUARDIAN_KEYSTORE_PASSWORD }}
-        run: ./android/gradlew -p android :wear:assembleDebug --no-daemon
+        run: ./android/gradlew -p android :app:assembleDebug --no-daemon
 
       - name: Componenti delle librerie nel manifest finale (solo informativo)
         run: |
@@ -87,10 +82,4 @@ jobs:
         with:
           name: SkyGuardian-v${{ env.SKY_VERSION }}.${{ github.run_number }}
           path: android-app/android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: SkyGuardian-Wear-v${{ env.SKY_VERSION }}.${{ github.run_number }}
-          path: android-app/android/wear/build/outputs/apk/debug/*.apk
           if-no-files-found: error
