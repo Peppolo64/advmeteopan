@@ -134,6 +134,10 @@ Snapshot & App → «🎯 Logo»: l'originale più 8 disegni × 12 palette (`sg-
 
 Snapshot & App → «🧭 Barra dei moduli»: ordine, moduli visibili e modulo di apertura (`sg-nav.js`).
 
+## Testi e densità
+
+Snapshot & App → «🔠 Testi e densità»: quattro dimensioni dei testi e densità comoda o compatta (`sg-display.js`).
+
 ## Build APK
 
 Il workflow GitHub Actions `.github/workflows/build-apk.yml` **non parte ai push**: per risparmiare minuti si avvia solo a mano (scheda **Actions** → **Build Android APK** → **Run workflow**, ramo `main`) e compila il solo APK del telefono (debug), pubblicato come artefatto `SkyGuardian-v<versione>.<build>`. L'APK Wear OS non viene più compilato dal workflow.

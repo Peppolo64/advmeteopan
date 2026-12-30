@@ -16,4 +16,10 @@ ok('barra: modulo di apertura', () => {
     assert.strictEqual(Nav.startModule('meteo', Nav.clean({ hidden: ['meteo'] })), 'soleluna');
 });
 
+const Display = require('../www/sg-display.js');
+ok('testi: valori sconosciuti tornano ai predefiniti', () => {
+    assert.deepStrictEqual(Display.clean({ size: 'toString', density: 'x' }), { size: 'normal', density: 'comfort' });
+    assert.deepStrictEqual(Display.clean({ size: 'xl', density: 'compact' }), { size: 'xl', density: 'compact' });
+});
+
 console.log(`\n${n} test superati`);

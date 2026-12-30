@@ -51,6 +51,7 @@
     <script src="https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="sg-display.js"></script>
     <script src="version.js"></script>
     <script src="snapshot.js"></script>
     <script src="sg-places.js"></script>
@@ -111,6 +112,23 @@
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .sg-logo { overflow: hidden; background: linear-gradient(135deg, rgb(var(--sg-accent-500) / 0.18), rgb(var(--sg-accent-700) / 0.18)); border: 1px solid rgb(var(--sg-accent-500) / 0.4); box-shadow: 0 0 18px rgb(var(--sg-accent-500) / 0.15); }
         .sg-glow { box-shadow: 0 0 16px rgb(var(--sg-accent-500) / 0.25); }
+
+        /* Dimensione dei testi (sg-display.js): le misure rem seguono il carattere radice, quelle in px sono scalate qui */
+        html[data-sg-size] { font-size: calc(16px * var(--sg-fs, 1)); }
+        html[data-sg-size] .text-\[10px\] { font-size: calc(10px * var(--sg-fs, 1)); }
+        html[data-sg-size] .text-\[11px\] { font-size: calc(11px * var(--sg-fs, 1)); }
+        html[data-sg-size] .text-\[12px\] { font-size: calc(12px * var(--sg-fs, 1)); }
+        html[data-sg-size] .text-\[15px\] { font-size: calc(15px * var(--sg-fs, 1)); }
+        html[data-sg-size] .text-\[17px\] { font-size: calc(17px * var(--sg-fs, 1)); }
+        html[data-sg-size] .sg-bnav { font-size: calc(10.5px * var(--sg-fs, 1)); }
+        html[data-sg-size] .sg-count, html[data-sg-size] #detectedCityLabel, html[data-sg-size] .sg-net { font-size: calc(10.5px * var(--sg-fs, 1)) !important; }
+        /* Densità compatta: meno margini interni e meno spazio tra i riquadri */
+        html.sg-compact .sg-main .p-6, html.sg-compact .sg-main .p-5 { padding: 0.75rem; }
+        html.sg-compact .sg-main .p-4 { padding: 0.6rem; }
+        html.sg-compact .sg-main .p-3 { padding: 0.45rem; }
+        html.sg-compact .sg-main .gap-6, html.sg-compact .sg-main .gap-4 { gap: 0.6rem; }
+        html.sg-compact .sg-main .space-y-6 > * + *, html.sg-compact .sg-main .space-y-5 > * + *, html.sg-compact .sg-main .space-y-4 > * + * { margin-top: 0.6rem; }
+        html.sg-compact .sg-main .mb-6, html.sg-compact .sg-main .mb-4 { margin-bottom: 0.6rem; }
 
         /* Sidebar (desktop) */
         .sg-sidebar { display: none; }
@@ -205,7 +223,7 @@
 
         /* ===== Wear OS: niente moduli né schede, solo i pannelli consentiti uno sotto l'altro ===== */
         html.wear-app .sg-sidebar, html.wear-app .sg-topbar, html.wear-app .sg-bottomnav,
-        html.wear-app .sg-modhead, html.wear-app .sg-closed, html.wear-app #sgSnapPanelsBox, html.wear-app #sgThemeCard, html.wear-app #sgPlacesCard, html.wear-app #sgLogoCard, html.wear-app #sgNavCard,
+        html.wear-app .sg-modhead, html.wear-app .sg-closed, html.wear-app #sgSnapPanelsBox, html.wear-app #sgThemeCard, html.wear-app #sgPlacesCard, html.wear-app #sgLogoCard, html.wear-app #sgDisplayCard, html.wear-app #sgNavCard,
         html.wear-app .sg-net-inline { display: none !important; }
         html.wear-app body { font-size: 0.875rem; }
         html.wear-app .sg-main { padding: 0.65rem !important; min-height: 0; }
@@ -1273,6 +1291,16 @@
                             <button type="button" id="sgNavReset" class="text-[11px] px-2.5 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700">Ripristina</button>
                         </div>
                     </details>
+                    <details id="sgDisplayCard" class="sg-fold sg-card bg-slate-800 rounded-2xl border border-slate-700 p-5" data-fold="display">
+                        <summary class="sg-foldsum list-none cursor-pointer select-none flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><h3 class="text-base font-bold text-white">🔠 Testi e densità</h3><span class="sg-chev text-slate-400 text-xs">▾</span></summary>
+                        <div class="space-y-3 pt-3">
+                            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Testi e numeri</div>
+                            <div id="sgDispSize" class="grid grid-cols-2 gap-2"></div>
+                            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Densità</div>
+                            <div id="sgDispDensity" class="grid grid-cols-2 gap-2"></div>
+                            <p class="text-[11px] text-slate-400">Vale per l'app e il sito; i widget seguono la dimensione che dai loro sulla Home.</p>
+                        </div>
+                    </details>
                     <details id="sgThemeCard" class="sg-fold sg-card bg-slate-800 rounded-2xl border border-slate-700 p-5 space-y-4" data-fold="themes"><summary class="sg-foldsum list-none cursor-pointer select-none flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><h3 class="text-base font-bold text-white">🎨 Temi</h3><span class="sg-chev text-slate-400 text-xs">▾</span></summary><div class="flex justify-end"><div class="flex gap-1.5">
                                 <button type="button" data-sg-theme-act="export" class="text-[11px] px-2.5 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700 transition">⬆️ Esporta</button>
                                 <button type="button" data-sg-theme-act="import" class="text-[11px] px-2.5 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700 transition">⬇️ Importa</button>
@@ -1402,6 +1430,7 @@
             const select = document.getElementById('presetSelect');
             initPlaces();
             initLogos();
+            SkyDisplay.mount();
             select.selectedIndex = 0;   // la prima località dell'elenco
             loadPreset();
         }
@@ -4271,7 +4300,7 @@ function renderPassesTable(passes) {
                 try {
                     // i temi grafici salvati restano (scelta dell'utente): tutto il resto viene cancellato
                     const keep = {};
-                    (window.SkyTheme ? SkyTheme.PROTECTED_KEYS : []).concat(window.SkyPlaces ? [SkyPlaces.KEY] : []).concat(window.SkyLogos ? [SkyLogos.KEY] : []).concat(window.SkyNav ? [SkyNav.KEY] : []).forEach(k => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
+                    (window.SkyTheme ? SkyTheme.PROTECTED_KEYS : []).concat(window.SkyPlaces ? [SkyPlaces.KEY] : []).concat(window.SkyLogos ? [SkyLogos.KEY] : []).concat(window.SkyDisplay ? [SkyDisplay.KEY] : []).concat(window.SkyNav ? [SkyNav.KEY] : []).forEach(k => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
                     localStorage.clear();
                     Object.keys(keep).forEach(k => localStorage.setItem(k, keep[k]));
                 } catch (e) {}
