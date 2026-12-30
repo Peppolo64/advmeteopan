@@ -63,6 +63,7 @@ public class WidgetConfigActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Units.load(this);
         setResult(RESULT_CANCELED);
         WidgetNet.BuildConfigInfo.init(this);
         Bundle extras = getIntent().getExtras();
@@ -337,7 +338,7 @@ public class WidgetConfigActivity extends Activity {
             final String name = o.optString("name");
             String extra = (o.optString("admin1", "").isEmpty() ? "" : ", " + o.optString("admin1")) + (o.optString("country", "").isEmpty() ? "" : " (" + o.optString("country") + ")");
             final double la = o.optDouble("latitude"), lo = o.optDouble("longitude");
-            TextView t = text("• " + name + extra + (o.has("elevation") ? " · " + Math.round(o.optDouble("elevation")) + " m" : ""), 15, TEXT, false);
+            TextView t = text("• " + name + extra + (o.has("elevation") ? " · " + Units.alt(o.optDouble("elevation")) : ""), 15, TEXT, false);
             t.setPadding(dp(4), dp(10), dp(4), dp(10));
             t.setOnClickListener(v -> setPlace(name, la, lo));
             results.addView(t);

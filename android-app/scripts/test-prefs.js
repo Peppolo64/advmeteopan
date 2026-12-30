@@ -32,4 +32,25 @@ ok('tema automatico: giorno, crepuscolo civile e notte', () => {
     assert.strictEqual(Auto.clean({ on: 1, day: { kind: 'x' } }).day.id, 'chiaro');
 });
 
+const Units = require('../www/sg-units.js');
+ok('unità: coi predefiniti i valori passano invariati', () => {
+    assert.strictEqual(Units.temp(12.34), 12.34);
+    assert.strictEqual(Units.wind(12.34), 12.34);
+    assert.strictEqual(Units.alt(1000), 1000);
+    assert.strictEqual(Units.temp(null), null);
+    assert.strictEqual(Units.altText('1234 m s.l.m.'), '1234 m s.l.m.');
+});
+ok('unità: °F, nodi, m/s, piedi', () => {
+    Units.set({ temp: 'f', speed: 'kn', length: 'ft' });
+    assert.strictEqual(Units.temp(0), 32);
+    assert.strictEqual(Units.temp(-40), -40);
+    assert.strictEqual(Units.wind(18.52), 10);
+    assert.strictEqual(Units.altInt(1000), 3281);
+    assert.strictEqual(Units.altText('100 m s.l.m.'), '328 ft s.l.m.');
+    assert.strictEqual(Units.altText('N/D'), 'N/D');
+    Units.set({ speed: 'ms' });
+    assert.strictEqual(Units.speed(36), 10);
+    Units.set(null);
+});
+
 console.log(`\n${n} test superati`);

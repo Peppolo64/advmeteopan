@@ -43,8 +43,8 @@ public class AltitudeWidget extends BaseWidget {
         if (id != 0) new AltitudeWidget().draw(ctx, id);
     }
 
-    private static String m(double v) { return Double.isNaN(v) ? "—" : String.format(Locale.ITALY, "%,d m", Math.round(v)); }
-    private static String pm(double s) { return "± " + AltitudeCalc.roundSigma(s) + " m"; }
+    private static String m(double v) { return Double.isNaN(v) ? "—" : Units.alt(v); }
+    private static String pm(double s) { return "± " + Units.alt(AltitudeCalc.roundSigma(s)); }
     private static String pct(double w) { return Math.round(w * 100) + "%"; }
 
     @Override
@@ -199,7 +199,7 @@ public class AltitudeWidget extends BaseWidget {
         main.setInt(R.id.w_box, "setGravity", Gravity.CENTER_HORIZONTAL);
         WidgetKit.addTo(main, WidgetKit.lineC(ctx, "⛰️ altitudine s.l.m.", sp * 0.85f, WidgetKit.MUTED));
         WidgetKit.addTo(main, WidgetKit.lineC(ctx, alt, bigSp, WidgetKit.WHITE));
-        WidgetKit.addTo(main, WidgetKit.lineC(ctx, pm(sigma) + (W / (sp * 0.4f) > 26 ? " · al 95% ± " + AltitudeCalc.roundSigma(2 * sigma) + " m" : ""), sp, WidgetKit.SOFT));
+        WidgetKit.addTo(main, WidgetKit.lineC(ctx, pm(sigma) + (W / (sp * 0.4f) > 26 ? " · al 95% ± " + Units.alt(AltitudeCalc.roundSigma(2 * sigma)) : ""), sp, WidgetKit.SOFT));
         WidgetKit.addTo(main, WidgetKit.lineC(ctx, agree, sp * 0.85f, WidgetKit.MUTED));
         WidgetKit.add(rv, main);
         WidgetKit.add(rv, WidgetKit.spacer(ctx));

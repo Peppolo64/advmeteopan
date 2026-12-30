@@ -152,6 +152,7 @@
         let cfg;
         try { cfg = normalize(JSON.parse(localStorage.getItem(KEY) || 'null') || { src: localStorage.getItem('skyguardian.live.vs') || undefined, hz: localStorage.getItem('skyguardian.live.hz') || undefined }); }
         catch (e) { cfg = normalize(); }
+        if (root.SkyUnits && root.SkyUnits.cfg().length === 'ft' && !localStorage.getItem(KEY)) Object.assign(cfg, { unit: 'ftmin', altUnit: 'ft' });
         const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) { /* ignora */ } };
         const state = {
             on: false, fixes: [], pressures: [], series: { baro: [], gps: [], combined: [] }, timer: null, handle: null, barometer: null,
@@ -190,11 +191,16 @@
         el.controls.addEventListener('click', e => {
             if (e.target.closest('[data-live-toggle]')) { state.open = !state.open; renderControls(); return; }
             const pr = e.target.closest('[data-live-preset]');
-            if (pr) { apply(Object.assign({}, PRESETS[pr.dataset.livePreset])); }
+            if (pr) { apply(Object.assign({}, PRESETS[pr.dataset.livePreset], unitsPatch())); }
         });
         el.controls.addEventListener('change', e => {
             const s = e.target.closest('[data-live]');
             if (s) apply({ [s.dataset.live]: s.value });
+        });
+        /** Con «piedi» nelle unità di misura, anche le preimpostazioni restano in piedi */
+        function unitsPatch() { return root.SkyUnits && root.SkyUnits.cfg().length === 'ft' ? { unit: 'ftmin', altUnit: 'ft' } : {}; }
+        root.addEventListener('sg-units', e => {
+            if (e.detail.changed === 'length') apply(root.SkyUnits.cfg().length === 'ft' ? { unit: 'ftmin', altUnit: 'ft' } : { unit: 'mh', altUnit: 'm' });
         });
         function apply(patch) {
             const oldHz = cfg.hz;

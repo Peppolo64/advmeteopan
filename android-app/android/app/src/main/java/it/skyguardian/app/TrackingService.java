@@ -181,13 +181,14 @@ public class TrackingService extends Service {
     }
 
     private void updateNotification() {
+        Units.load(this);
         boolean paused = TrackStore.isPaused();
         long secs = Math.max(0, (System.currentTimeMillis() - TrackStore.startedAt()) / 1000);
         String time = String.format(Locale.ITALY, "%d:%02d:%02d", secs / 3600, (secs / 60) % 60, secs % 60);
         double[] p = TrackStore.last();
         String text;
         if (paused) text = "In pausa · GPS spento · " + time;
-        else if (p != null && !Double.isNaN(p[4])) text = String.format(Locale.ITALY, "%.1f km/h · %s · %d punti", p[4] * 3.6, time, TrackStore.size());
+        else if (p != null && !Double.isNaN(p[4])) text = String.format(Locale.ITALY, "%.1f %s · %s · %d punti", Units.speed(p[4] * 3.6), Units.speedU(), time, TrackStore.size());
         else text = "In attesa del GPS · " + time;
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.notify(NOTIFICATION_ID, build(text, paused));

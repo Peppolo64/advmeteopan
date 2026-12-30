@@ -52,6 +52,7 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
     <script src="sg-display.js"></script>
+    <script src="sg-units.js"></script>
     <script src="version.js"></script>
     <script src="snapshot.js"></script>
     <script src="sg-places.js"></script>
@@ -224,7 +225,7 @@
 
         /* ===== Wear OS: niente moduli né schede, solo i pannelli consentiti uno sotto l'altro ===== */
         html.wear-app .sg-sidebar, html.wear-app .sg-topbar, html.wear-app .sg-bottomnav,
-        html.wear-app .sg-modhead, html.wear-app .sg-closed, html.wear-app #sgSnapPanelsBox, html.wear-app #sgThemeCard, html.wear-app #sgPlacesCard, html.wear-app #sgLogoCard, html.wear-app #sgAutoCard, html.wear-app #sgDisplayCard, html.wear-app #sgNavCard,
+        html.wear-app .sg-modhead, html.wear-app .sg-closed, html.wear-app #sgSnapPanelsBox, html.wear-app #sgThemeCard, html.wear-app #sgPlacesCard, html.wear-app #sgLogoCard, html.wear-app #sgUnitsCard, html.wear-app #sgAutoCard, html.wear-app #sgDisplayCard, html.wear-app #sgNavCard,
         html.wear-app .sg-net-inline { display: none !important; }
         html.wear-app body { font-size: 0.875rem; }
         html.wear-app .sg-main { padding: 0.65rem !important; min-height: 0; }
@@ -1116,7 +1117,7 @@
                         <div id="trkCaps" class="flex flex-wrap gap-1.5"></div>
                         <div class="bg-slate-900/70 border border-slate-600 rounded-lg p-4 text-center">
                             <div class="text-xs uppercase tracking-wide text-slate-400">Velocità GPS istantanea</div>
-                            <div class="mt-1"><span id="trkSpeed" class="text-5xl font-bold text-white tabular-nums">—</span> <span class="text-xl text-slate-300">km/h</span></div>
+                            <div class="mt-1"><span id="trkSpeed" class="text-5xl font-bold text-white tabular-nums">—</span> <span class="sg-u-speed text-xl text-slate-300">km/h</span></div>
                             <div id="trkSpeedErr" class="text-sm text-slate-300"></div>
                             <div id="trkFixInfo" class="text-[11px] text-slate-500"></div>
                             <div id="trkAlt" class="mt-3 pt-3 border-t border-slate-700"></div>
@@ -1312,6 +1313,18 @@
                             <p class="text-[11px] text-slate-400">La notte è il buio dopo il crepuscolo civile, per la località del pannello. Se applichi o modifichi un tema a mano, l'automatico si spegne.</p>
                         </div>
                     </details>
+                    <details id="sgUnitsCard" class="sg-fold sg-card bg-slate-800 rounded-2xl border border-slate-700 p-5" data-fold="units">
+                        <summary class="sg-foldsum list-none cursor-pointer select-none flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><h3 class="text-base font-bold text-white">📏 Unità di misura</h3><span class="sg-chev text-slate-400 text-xs">▾</span></summary>
+                        <div class="space-y-3 pt-3">
+                            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Temperatura</div>
+                            <div id="sgUnitTemp" class="grid grid-cols-2 gap-2"></div>
+                            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Velocità e vento</div>
+                            <div id="sgUnitSpeed" class="grid grid-cols-3 gap-2"></div>
+                            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Quote e dislivelli</div>
+                            <div id="sgUnitLength" class="grid grid-cols-2 gap-2"></div>
+                            <p class="text-[11px] text-slate-400">Vale anche per i widget. Distanze (km), pressione (hPa), precipitazioni (mm), soglie del GPS, file GPX e le spiegazioni tecniche dell'altimetro restano metriche.</p>
+                        </div>
+                    </details>
                     <details id="sgThemeCard" class="sg-fold sg-card bg-slate-800 rounded-2xl border border-slate-700 p-5 space-y-4" data-fold="themes"><summary class="sg-foldsum list-none cursor-pointer select-none flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><h3 class="text-base font-bold text-white">🎨 Temi</h3><span class="sg-chev text-slate-400 text-xs">▾</span></summary><div class="flex justify-end"><div class="flex gap-1.5">
                                 <button type="button" data-sg-theme-act="export" class="text-[11px] px-2.5 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700 transition">⬆️ Esporta</button>
                                 <button type="button" data-sg-theme-act="import" class="text-[11px] px-2.5 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700 transition">⬇️ Importa</button>
@@ -1443,6 +1456,8 @@
             initLogos();
             SkyDisplay.mount();
             SkyAutoTheme.mount();
+            SkyUnits.mount({ plugin: isNativeApp && window.Capacitor.isPluginAvailable && window.Capacitor.isPluginAvailable('Units') ? window.Capacitor.Plugins.Units : null });
+            window.addEventListener('sg-units', () => { const b = document.getElementById('sgUpdateBtn'); if (b) b.click(); });
             select.selectedIndex = 0;   // la prima località dell'elenco
             loadPreset();
         }
@@ -2000,12 +2015,12 @@
                 const elevation = data.elevation;
                 // Estraiamo i dati con la sintassi corretta!
                 const codeWmo = data.daily.weathercode[dIdx];
-                const minT = data.daily.temperature_2m_min[dIdx];
-                const maxT = data.daily.temperature_2m_max[dIdx];
-                const minApp = data.daily.apparent_temperature_min[dIdx];
-                const maxApp = data.daily.apparent_temperature_max[dIdx];
-                const windMax = data.daily.windspeed_10m_max[dIdx];
-                const windGusts = data.daily.windgusts_10m_max[dIdx];
+                const minT = SkyUnits.temp(data.daily.temperature_2m_min[dIdx]);
+                const maxT = SkyUnits.temp(data.daily.temperature_2m_max[dIdx]);
+                const minApp = SkyUnits.temp(data.daily.apparent_temperature_min[dIdx]);
+                const maxApp = SkyUnits.temp(data.daily.apparent_temperature_max[dIdx]);
+                const windMax = SkyUnits.wind(data.daily.windspeed_10m_max[dIdx]);
+                const windGusts = SkyUnits.wind(data.daily.windgusts_10m_max[dIdx]);
                 const windDirDeg = data.daily.wind_direction_10m_dominant[dIdx];
                 const probRain = data.daily.precipitation_probability_max[dIdx] ?? '--';
                 const uvIndex = data.daily.uv_index_max[dIdx] ?? 0;
@@ -2041,11 +2056,11 @@
                     for (let i = 0; i < 24; i++) {
                         const hIdx = hStart + i; // Indice esatto nell'array orario
                         const timeHour = data.hourly.time[hIdx].substring(11, 16);
-                        const tempH = Math.round(data.hourly.temperature_2m[hIdx]);
-                        const appTempH = Math.round(data.hourly.apparent_temperature[hIdx]);
+                        const tempH = Math.round(SkyUnits.temp(data.hourly.temperature_2m[hIdx]));
+                        const appTempH = Math.round(SkyUnits.temp(data.hourly.apparent_temperature[hIdx]));
                         const codeH = data.hourly.weathercode[hIdx];
                         const precipH = data.hourly.precipitation[hIdx];
-                        const windSpdH = Math.round(data.hourly.windspeed_10m[hIdx]);
+                        const windSpdH = Math.round(SkyUnits.speed(data.hourly.windspeed_10m[hIdx]));
                         const windDirH = data.hourly.winddirection_10m[hIdx];
                         const humH = data.hourly.relative_humidity_2m[hIdx];
 
@@ -2069,7 +2084,7 @@
 
                                 <div class="mt-1.5 pt-1.5 border-t border-slate-700 w-full text-center space-y-0.5 font-mono">
                                     <div class="text-[12px] text-blue-300">💧 ${precipH} mm</div>
-                                    <div class="text-[12px] text-slate-300">💨 ${windSpdH} <span class="text-[10px]">km/h</span> ${dirH}</div>
+                                    <div class="text-[12px] text-slate-300">💨 ${windSpdH} <span class="text-[10px]">${SkyUnits.speedU()}</span> ${dirH}</div>
                                     <div class="text-[12px] text-slate-400">💦 ${humH}%</div>
                                 </div>
                             </div>
@@ -2094,8 +2109,8 @@
                       + `<span class="block text-[10px] font-normal text-slate-400">minima ${fmtKm(visMin)}</span>`;
                 const frzAvg = avgOf(frzDay);
                 const frzHtml = frzAvg === null ? '<span class="text-slate-500">—</span>'
-                    : `<span class="text-cyan-300">${Math.round(frzAvg).toLocaleString('it-IT')} m s.l.m.</span>`
-                      + `<span class="block text-[10px] font-normal text-slate-400">${Math.round(Math.min(...frzDay)).toLocaleString('it-IT')}–${Math.round(Math.max(...frzDay)).toLocaleString('it-IT')} m</span>`;
+                    : `<span class="text-cyan-300">${SkyUnits.altInt(frzAvg).toLocaleString('it-IT')} ${SkyUnits.altU()} s.l.m.</span>`
+                      + `<span class="block text-[10px] font-normal text-slate-400">${SkyUnits.altInt(Math.min(...frzDay)).toLocaleString('it-IT')}–${SkyUnits.altInt(Math.max(...frzDay)).toLocaleString('it-IT')} ${SkyUnits.altU()}</span>`;
                 const cloudAvg = avgOf(cloudDay);
                 const cloudLabel = c => c < 30 ? 'Bassa' : c < 70 ? 'Media' : 'Alta';
                 const cloudHtml = cloudAvg === null ? '<span class="text-slate-500">—</span>'
@@ -2107,7 +2122,7 @@
                         <div class="bg-slate-900 p-4 rounded-2xl border border-slate-700 flex flex-col justify-between gap-3">
                             <div class="text-xs text-slate-400 leading-relaxed">
                                 📍 Calcolato per <strong class="text-white">${formattedDate}</strong> &middot; <span class="font-mono">(${lat.toFixed(5)}, ${lon.toFixed(5)})</span><br>
-                                ⛰️ Altitudine: <strong class="text-cyan-300 font-mono">${elevation} m s.l.m.</strong>
+                                ⛰️ Altitudine: <strong class="text-cyan-300 font-mono">${SkyUnits.altInt(elevation)} ${SkyUnits.altU()} s.l.m.</strong>
                             </div>
                             <div class="flex items-center gap-4">
                                 <div class="w-16 h-16 shrink-0 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-4xl">${window.SkyWeatherIcons ? SkyWeatherIcons.svg(codeWmo, false, 52, wmoInfo.text) : wmoInfo.icon}</div>
@@ -2127,8 +2142,8 @@
                         <div class="bg-slate-900 p-4 rounded-2xl border border-slate-700 flex flex-col justify-between gap-3">
                             <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Anemometria &amp; irraggiamento</div>
                             <div class="grid grid-cols-2 gap-3">
-                                <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-700"><div class="text-[10px] uppercase text-slate-400">Vento max</div><div class="text-2xl font-bold font-mono text-white mt-1">${windMax} <span class="text-xs font-normal text-slate-400">km/h</span></div></div>
-                                <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-700"><div class="text-[10px] uppercase text-slate-400">Raffiche max</div><div class="text-2xl font-bold font-mono text-amber-400 mt-1">${windGusts} <span class="text-xs font-normal text-slate-400">km/h</span></div></div>
+                                <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-700"><div class="text-[10px] uppercase text-slate-400">Vento max</div><div class="text-2xl font-bold font-mono text-white mt-1">${windMax} <span class="text-xs font-normal text-slate-400">${SkyUnits.speedU()}</span></div></div>
+                                <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-700"><div class="text-[10px] uppercase text-slate-400">Raffiche max</div><div class="text-2xl font-bold font-mono text-amber-400 mt-1">${windGusts} <span class="text-xs font-normal text-slate-400">${SkyUnits.speedU()}</span></div></div>
                             </div>
                             <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950/70 border border-slate-700">
                                 <div class="min-w-0" title="Open-Meteo indica la direzione da cui proviene il vento">
@@ -2223,7 +2238,7 @@
         function updateCoordinateIframes(lat, lon) {
             // Windy
             const windyUrl = `https://www.windy.com/?${lat},${lon},10`;
-            setIframeSrc(document.getElementById('windyIframe'), `https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=°C&metricWind=km/h&zoom=10&overlay=wind&product=ecmwf&level=surface&lat=${lat}&lon=${lon}`);
+            setIframeSrc(document.getElementById('windyIframe'), `https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=${SkyUnits.tempU()}&metricWind=${{ kmh: 'km/h', ms: 'm/s', kn: 'kt' }[SkyUnits.cfg().speed]}&zoom=10&overlay=wind&product=ecmwf&level=surface&lat=${lat}&lon=${lon}`);
             document.getElementById('linkWindy').href = windyUrl;
             document.getElementById('linkWindy').innerText = windyUrl;
 
@@ -2810,7 +2825,7 @@ function renderPassesTable(passes) {
 
             // Aggiorna UI Coordinate
             document.getElementById('simCoords').textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
-            document.getElementById('simAlt').textContent = `Alt: ${simCurrentElevation}`;
+            document.getElementById('simAlt').textContent = `Alt: ${SkyUnits.altText(simCurrentElevation)}`;
 
             // Calcolo data simulata dagli slider ASSOLUTI
             const dayOfYear = parseInt(document.getElementById('simDaySlider').value);
@@ -4312,7 +4327,7 @@ function renderPassesTable(passes) {
                 try {
                     // i temi grafici salvati restano (scelta dell'utente): tutto il resto viene cancellato
                     const keep = {};
-                    (window.SkyTheme ? SkyTheme.PROTECTED_KEYS : []).concat(window.SkyPlaces ? [SkyPlaces.KEY] : []).concat(window.SkyLogos ? [SkyLogos.KEY] : []).concat(window.SkyAutoTheme ? [SkyAutoTheme.KEY] : []).concat(window.SkyDisplay ? [SkyDisplay.KEY] : []).concat(window.SkyNav ? [SkyNav.KEY] : []).forEach(k => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
+                    (window.SkyTheme ? SkyTheme.PROTECTED_KEYS : []).concat(window.SkyPlaces ? [SkyPlaces.KEY] : []).concat(window.SkyLogos ? [SkyLogos.KEY] : []).concat(window.SkyUnits ? [SkyUnits.KEY] : []).concat(window.SkyAutoTheme ? [SkyAutoTheme.KEY] : []).concat(window.SkyDisplay ? [SkyDisplay.KEY] : []).concat(window.SkyNav ? [SkyNav.KEY] : []).forEach(k => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
                     localStorage.clear();
                     Object.keys(keep).forEach(k => localStorage.setItem(k, keep[k]));
                 } catch (e) {}

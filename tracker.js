@@ -567,7 +567,9 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
 
     const fmtDuration = ms => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
     const fmtPace = mps => { if (!(mps > 0.3)) return '—'; const sPerKm = 1000 / mps; return `${Math.floor(sPerKm / 60)}:${String(Math.round(sPerKm % 60)).padStart(2, '0')} min/km`; };
-    const kmh = (mps, d) => (mps * 3.6).toLocaleString('it-IT', { minimumFractionDigits: d === undefined ? 1 : d, maximumFractionDigits: d === undefined ? 1 : d });
+    const speedOf = kmh_ => (root.SkyUnits ? root.SkyUnits.speed(kmh_) : kmh_);
+    const speedU = () => (root.SkyUnits ? root.SkyUnits.speedU() : 'km/h');
+    const kmh = (mps, d) => speedOf(mps * 3.6).toLocaleString('it-IT', { minimumFractionDigits: d === undefined ? 1 : d, maximumFractionDigits: d === undefined ? 1 : d });
 
     // ---------------------------------------------------------------- curve di livello
     // Quote dai tile "Terrarium" (PNG: quota = R*256 + G + B/256 - 32768)
@@ -647,7 +649,13 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                         live: null, watchId: null, previewId: null, handles: [], map: null, layers: null, renderPending: false,
                         geoidN: NaN, viewing: null, settings: loadSettings(), power: null, archive: [] };
 
-        function loadSettings() { try { return normalizeSettings(JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null') || settingsFor('walk')); } catch (e) { return settingsFor('walk'); } }
+        function loadSettings() {
+            let stored = null;
+            try { stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); } catch (e) { /* predefinite */ }
+            const s = normalizeSettings(stored || settingsFor('walk'));
+            if (!stored && root.SkyUnits && root.SkyUnits.cfg().length === 'ft') Object.assign(s.vs, { unit: 'ftmin', altUnit: 'ft' });
+            return s;
+        }
         function saveSettings() {
             try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings)); } catch (e) { /* ignora */ }
             if (plugin && plugin.setSpeedSource) plugin.setSpeedSource({ src: normalizeSettings(state.settings).speedSrc }).catch(() => {});   // anche per i widget
@@ -782,6 +790,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         el.profile.addEventListener('change', () => {
             if (el.profile.value === 'custom') { state.settings.profile = 'custom'; saveSettings(); return; }
             state.settings = normalizeSettings(settingsFor(el.profile.value, state.settings));
+            if (root.SkyUnits && root.SkyUnits.cfg().length === 'ft') state.settings.vs = Object.assign({}, state.settings.vs, { unit: 'ftmin', altUnit: 'ft' });
             saveSettings(); renderSettings(); recompute();
             say(`Profilo «${PROFILES[el.profile.value].label}» applicato: puoi ritoccare i valori.`, 3000);
         });
@@ -1038,7 +1047,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                     </div>` : (s.gapTime ? `<div class="text-[11px] text-slate-500 mt-1">registrato prima della 2.2: buchi (${fmtDuration(s.gapTime)}) non classificabili</div>` : '');
                 return `<div class="flex flex-wrap items-center gap-2 p-2 rounded-lg border ${on ? 'border-blue-500 bg-blue-950/30' : 'border-slate-700 bg-slate-900/40'}">
                     <div class="flex-1 min-w-[10rem]"><div class="text-sm text-white">${esc(r.name)}</div>
-                    <div class="text-[11px] text-slate-400">${((s.distance || 0) / 1000).toLocaleString('it-IT', { maximumFractionDigits: 2 })} km · ${fmtDuration(s.elapsed || 0)} · media ${kmh(s.avg || 0)} km/h${r.background ? ' · background' : ''}${r.settings ? ' · ' + esc((PROFILES[r.settings.profile] || { label: 'personalizzato' }).label.toLowerCase()) : ''}</div>${cond}</div>
+                    <div class="text-[11px] text-slate-400">${((s.distance || 0) / 1000).toLocaleString('it-IT', { maximumFractionDigits: 2 })} km · ${fmtDuration(s.elapsed || 0)} · media ${kmh(s.avg || 0)} ${speedU()}${r.background ? ' · background' : ''}${r.settings ? ' · ' + esc((PROFILES[r.settings.profile] || { label: 'personalizzato' }).label.toLowerCase()) : ''}</div>${cond}</div>
                     <button type="button" data-a="open" data-id="${r.id}" class="text-[11px] px-2 py-1 rounded border border-slate-600 text-slate-100 hover:bg-slate-700">👁 Apri</button>
                     <button type="button" data-a="gpx" data-id="${r.id}" class="text-[11px] px-2 py-1 rounded border border-slate-600 text-slate-100 hover:bg-slate-700">⬇️ GPX</button>
                     <button type="button" data-a="del" data-id="${r.id}" class="text-[11px] px-2 py-1 rounded border border-red-800 text-red-200 hover:bg-red-950">🗑 Elimina</button>
@@ -1259,7 +1268,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             if (fresh && Number.isFinite(ls[0])) {
                 el.speed.textContent = kmh(ls[0]);
                 const kn = opts.liveInFlight && opts.liveInFlight() ? ` · ${Math.round(ls[0] * 1.943844)} kn` : '';   // in volo anche in nodi
-                el.speedErr.textContent = `± ${kmh(ls[1])} km/h · ${ls[2]}${kn}`;
+                el.speedErr.textContent = `± ${kmh(ls[1])} ${speedU()} · ${ls[2]}${kn}`;
             } else {
                 el.speed.textContent = '—';
                 el.speedErr.textContent = state.tracking && state.paused ? 'in pausa · GPS spento' : fresh ? 'velocità non fornita dal GPS' : (state.open ? 'in attesa del segnale GPS…' : '');
@@ -1287,11 +1296,11 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             state.accCache = accArr ? { proc, acc: accArr } : null;
             const vsSub = `${{ baro: 'barometro', combined: 'quota', gps: 'GPS' }[V.src]} · ${(VS_WINDOWS.find(([x]) => x === V.win) || [0, ''])[1]}`;
             el.stats.innerHTML = has ? [
-                cell('Velocità media', `${kmh(st.avg)} km/h`, `escluse le pause · ${fmtPace(st.avg)}`),
-                cell('Media in movimento', `${kmh(st.avgMoving)} km/h`, fmtPace(st.avgMoving)),
+                cell('Velocità media', `${kmh(st.avg)} ${speedU()}`, `escluse le pause · ${fmtPace(st.avg)}`),
+                cell('Media in movimento', `${kmh(st.avgMoving)} ${speedU()}`, fmtPace(st.avgMoving)),
                 cell('Distanza', `${(st.distance / 1000).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km`, `${proc.points.length} punti validi`),
                 cell('Durata', fmtDuration(st.elapsed), `in movimento ${fmtDuration(st.moving)}${st.pauseTime ? ` · pause ${fmtDuration(st.pauseTime)}` : ''}`),
-                cell('Velocità massima', `${kmh(st.max)} km/h`),
+                cell('Velocità massima', `${kmh(st.max)} ${speedU()}`),
                 cell('Quota', altF(st.altitude), `s.l.m. · ${eleSrc}`),
                 cell('Salita', altF(st.gain), eleSrc),
                 cell('Discesa', altF(st.loss), eleSrc),
@@ -1354,7 +1363,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
             ctx.clearRect(0, 0, w, h);
             const t0 = state.startedAt || (proc.points[0] && proc.points[0].t) || now, t1 = Math.max(now, t0 + 60000);
-            const series = speedSeries(proc, { startedAt: t0, now: state.tracking ? now : null, paused: state.paused });
+            const series = speedSeries(proc, { startedAt: t0, now: state.tracking ? now : null, paused: state.paused }).map(s => [s[0], speedOf(s[1]), s[2]]);
             const vmax = Math.max(10, ...series.map(s => s[1])) * 1.15;
             const eles = proc.points.map(p => p.ele * af).filter(Number.isFinite);
             let amin = eles.length ? Math.min(...eles) : 0, amax = eles.length ? Math.max(...eles) : 100;
@@ -1445,13 +1454,13 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                 ctx.stroke();
                 if (st.avg > 0) {
                     ctx.setLineDash([5, 4]); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.2;
-                    ctx.beginPath(); ctx.moveTo(L, Yv(st.avg * 3.6)); ctx.lineTo(w - R, Yv(st.avg * 3.6)); ctx.stroke(); ctx.setLineDash([]);
-                    ctx.fillStyle = '#fbbf24'; ctx.textAlign = 'left'; ctx.fillText(`media ${kmh(st.avg)}`, L + 4, Yv(st.avg * 3.6) - 3);
+                    ctx.beginPath(); ctx.moveTo(L, Yv(speedOf(st.avg * 3.6))); ctx.lineTo(w - R, Yv(speedOf(st.avg * 3.6))); ctx.stroke(); ctx.setLineDash([]);
+                    ctx.fillStyle = '#fbbf24'; ctx.textAlign = 'left'; ctx.fillText(`media ${kmh(st.avg)}`, L + 4, Yv(speedOf(st.avg * 3.6)) - 3);
                 }
             }
             ctx.textAlign = 'left';
-            if (showV) { ctx.fillStyle = '#7dd3fc'; ctx.fillText('km/h', 2, h - 4); }
-            if (showA) { ctx.fillStyle = '#6ee7b7'; ctx.textAlign = 'right'; ctx.fillText('m', w - 2, h - 4); }
+            if (showV) { ctx.fillStyle = '#7dd3fc'; ctx.fillText(speedU(), 2, h - 4); }
+            if (showA) { ctx.fillStyle = '#6ee7b7'; ctx.textAlign = 'right'; ctx.fillText(V.altUnit, w - 2, h - 4); }
         }
 
         function drawMap(proc) {
@@ -1675,6 +1684,15 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         }
         window.addEventListener('resize', scheduleRender);
         renderSettings();
+        // unità di misura cambiate: quota e velocità verticale seguono metri/piedi, il resto si ridisegna
+        if (root.addEventListener) root.addEventListener('sg-units', e => {
+            if (e.detail.changed === 'length') {
+                const vs = root.SkyUnits.cfg().length === 'ft' ? { unit: 'ftmin', altUnit: 'ft' } : { unit: 'mh', altUnit: 'm' };
+                [state.settings, state.trackSettings, state.vsView].forEach(s => { if (s) Object.assign(s.vs || s, vs); });
+                saveSettings(); renderSettings();
+            }
+            recompute();
+        });
         init();
         /** Nuova frequenza dell'anteprima GPS (1/2/3 Hz) */
         function restartPreview() { if (state.previewOn) { stopPreview(); startPreview(); } }

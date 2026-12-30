@@ -101,7 +101,8 @@ public class WeatherWidget extends BaseWidget {
     }
     static String dir(double deg) { return SunCalc.compass((int) Math.round(deg)); }
     static String uv(double u) { return u >= 11 ? "Estremo" : u >= 8 ? "Molto alto" : u >= 6 ? "Alto" : u >= 3 ? "Moderato" : "Basso"; }
-    private static String t(double v) { return Double.isNaN(v) ? "—" : Math.round(v) + "°"; }
+    private static String t(double v) { return Double.isNaN(v) ? "—" : Math.round(Units.temp(v)) + "°"; }
+    private static String windTxt(double kmh) { return Double.isNaN(kmh) ? "--" : String.valueOf(Math.round(Units.speed(kmh))); }
     private static double d(JSONArray a, int i) { return a == null || i < 0 || i >= a.length() || a.isNull(i) ? Double.NaN : a.optDouble(i, Double.NaN); }
 
     @Override
@@ -134,7 +135,7 @@ public class WeatherWidget extends BaseWidget {
         CharSequence temps = WidgetKit.txt().b(t(tMax), WidgetKit.ORANGE).c(" / ", WidgetKit.MUTED).b(t(tMin), WidgetKit.BLUE).get();
         String feels = "percepite " + t(aMax) + " / " + t(aMin);
         String rainTxt = "💧 " + (Double.isNaN(prob) ? "--" : Math.round(prob) + "%") + " · " + WidgetKit.f(rain, 1) + " mm";
-        String windTxt = "💨 " + (Double.isNaN(wind) ? "--" : Math.round(wind)) + " km/h" + (Double.isNaN(gust) ? "" : " (raff. " + Math.round(gust) + ")") + (Double.isNaN(wdir) ? "" : " da " + dir(wdir));
+        String windTxt = "💨 " + windTxt(wind) + " " + Units.speedU() + (Double.isNaN(gust) ? "" : " (raff. " + windTxt(gust) + ")") + (Double.isNaN(wdir) ? "" : " da " + dir(wdir));
         String uvTxt = "🔆 UV " + WidgetKit.f(uvi, 0) + " " + (Double.isNaN(uvi) ? "" : uv(uvi));
 
         // testo proporzionato allo spazio: dimensioni pensate per un'area di riferimento, scalate (0,85–1,7)
@@ -149,7 +150,7 @@ public class WeatherWidget extends BaseWidget {
             WidgetKit.add(rv, WidgetKit.lineC(ctx, "perc. " + t(aMax) + "/" + t(aMin), z(8), WidgetKit.MUTED));
             if (s.rows >= 2) {
                 WidgetKit.add(rv, WidgetKit.lineC(ctx, rainTxt, z(8.5f), WidgetKit.BLUE));
-                WidgetKit.add(rv, WidgetKit.lineC(ctx, "💨 " + (Double.isNaN(wind) ? "--" : Math.round(wind)) + " km/h", z(8.5f), WidgetKit.SOFT));
+                WidgetKit.add(rv, WidgetKit.lineC(ctx, "💨 " + windTxt(wind) + " " + Units.speedU(), z(8.5f), WidgetKit.SOFT));
             }
             WidgetKit.add(rv, WidgetKit.spacer(ctx));
             WidgetKit.add(rv, WidgetKit.lineC(ctx, WidgetKit.stamp(p.updatedAt()) + (err != null ? " ⚠️" : ""), z(7), WidgetKit.DIM));

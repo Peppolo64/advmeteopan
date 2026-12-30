@@ -204,6 +204,12 @@
     const fmtCoordsDms = (lat, lon) => `${dms(lat, 'N', 'S')}  ${dms(lon, 'E', 'O')}`;
     const fmtCoordsDec = (lat, lon) => `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
     const roundSigma = s => s < 1 ? 1 : s < 10 ? Math.ceil(s) : Math.ceil(s / 2) * 2;
+    // unità di misura scelte (sg-units.js): i calcoli restano in metri e °C
+    const uRaw = m => (root.SkyUnits ? root.SkyUnits.alt(m) : m);
+    const uAlt = m => Math.round(uRaw(m));
+    const uAltU = () => (root.SkyUnits ? root.SkyUnits.altU() : 'm');
+    const uTemp = c => (root.SkyUnits ? root.SkyUnits.temp(c) : c);
+    const uTempU = () => (root.SkyUnits ? root.SkyUnits.tempU() : '°C');
 
     const calc = { isaAltitude, pressureAt, qnhFrom, metersPerHpa, baroAltitude, median, std, distanceKm, geoidUndulation, geoidSigma,
                    cleanFixes, averagePosition, gpsAltitude, averagePressure, baroEstimate, combineBaro, combine, demSlope,
@@ -550,8 +556,8 @@
                 const s1 = roundSigma(r.final.sigma);
                 html.push(`<div class="bg-slate-900/70 border border-slate-600 rounded-lg p-4 text-center">
                     <div class="text-xs uppercase tracking-wide text-slate-400">Altitudine complessiva</div>
-                    <div class="text-4xl font-bold text-white mt-1">${Math.round(r.final.h)} m <span class="text-2xl text-slate-300">± ${s1} m</span></div>
-                    <div class="text-[11px] text-slate-400 mt-1">sul livello del mare · intervallo al 68%; al 95% ± ${roundSigma(2 * r.final.sigma)} m · ${r.final.n} ${r.final.n === 1 ? 'metodo' : 'metodi'}, accordo ${r.final.agreement}${r.final.inflation > 1.05 ? ` (margine allargato ×${fmt(r.final.inflation, 1)} perché i metodi non concordano del tutto)` : ''}</div>
+                    <div class="text-4xl font-bold text-white mt-1">${uAlt(r.final.h)} ${uAltU()} <span class="text-2xl text-slate-300">± ${uAlt(s1)} ${uAltU()}</span></div>
+                    <div class="text-[11px] text-slate-400 mt-1">sul livello del mare · intervallo al 68%; al 95% ± ${uAlt(roundSigma(2 * r.final.sigma))} ${uAltU()} · ${r.final.n} ${r.final.n === 1 ? 'metodo' : 'metodi'}, accordo ${r.final.agreement}${r.final.inflation > 1.05 ? ` (margine allargato ×${fmt(r.final.inflation, 1)} perché i metodi non concordano del tutto)` : ''}</div>
                     ${offline ? '<div class="mt-2 text-[11px] text-amber-300">📴 Calcolato offline: solo sensori del dispositivo' + (r.snapGrid ? ' e mappa QNH dello snapshot' : '') + '.</div>' : ''}
                 </div>`);
             } else {
@@ -572,7 +578,7 @@
             // Metodi
             const rowsHtml = r.rows.map(x => `<tr class="border-t border-slate-700/70 ${x.sub ? 'text-slate-400' : ''}">
                     <td class="py-1.5 pr-2 align-top ${x.sub ? 'pl-3' : 'font-semibold text-slate-100'}">${x.sub ? '↳ ' : ''}${esc(x.label)}<div class="text-[11px] font-normal text-slate-400 leading-snug">${x.detail || ''}</div></td>
-                    <td class="py-1.5 px-2 align-top font-mono whitespace-nowrap ${x.used ? 'text-white' : ''}">${fmt(x.h, 1)} m<br><span class="text-[11px]">± ${fmt(x.sigma, 1)} m</span></td>
+                    <td class="py-1.5 px-2 align-top font-mono whitespace-nowrap ${x.used ? 'text-white' : ''}">${fmt(uRaw(x.h), 1)} ${uAltU()}<br><span class="text-[11px]">± ${fmt(uRaw(x.sigma), 1)} ${uAltU()}</span></td>
                     <td class="py-1.5 pl-2 align-top text-right whitespace-nowrap">${x.used ? `<b class="text-blue-300">${Math.round((x.weight || 0) * 100)}%</b>` : '<span class="text-[11px]">non in media</span>'}</td>
                 </tr>`).join('');
             const missing = [];
@@ -590,7 +596,7 @@
             if (r.metars && r.metars.length) {
                 const m = r.metars[0];
                 q.push(`<div><b class="text-slate-100">METAR ${esc(m.icao)}</b> ${esc(m.name || '')} · a ${fmt(m.distKm, 0)} km · osservato alle ${hhmm(m.obsTime * 1000)} (${fmt(m.ageH * 60, 0)} min fa) · stazione a ${fmt(m.elev, 0)} m<br>
-                    QNH <b class="text-white">${fmt(m.altim, 1)} hPa</b> ±${fmt(metarQnhSigma(m), 1)} · temperatura ${m.temp === null ? '—' : fmt(m.temp, 0) + ' °C'}<br><span class="font-mono text-[10px] text-slate-500">${esc(m.raw || '')}</span></div>`);
+                    QNH <b class="text-white">${fmt(m.altim, 1)} hPa</b> ±${fmt(metarQnhSigma(m), 1)} · temperatura ${m.temp === null ? '—' : fmt(uTemp(m.temp), 0) + ' ' + uTempU()}<br><span class="font-mono text-[10px] text-slate-500">${esc(m.raw || '')}</span></div>`);
                 if (r.metars.length > 1) q.push(`<div class="text-[11px] text-slate-500">Altri METAR: ${r.metars.slice(1, 4).map(x => `${esc(x.icao)} ${fmt(x.altim, 0)} hPa (${fmt(x.distKm, 0)} km)`).join(' · ')}</div>`);
             } else if (state.online) {
                 q.push(`<div class="text-[11px] text-slate-400">METAR: ${r.metarRes && !r.metarRes.ok ? (plugin ? 'non raggiungibile (' + esc(r.metarRes.error) + ')' : 'il browser non permette di leggere aviationweather.gov da questa pagina; nell\'app Android il METAR viene scaricato direttamente') : 'nessuna stazione con QNH recente entro ~150 km'}.</div>`);
@@ -622,7 +628,7 @@
             el.result.innerHTML = html.join('');
             const copy = el.result.querySelector('[data-alt-copy]');
             if (copy && r.pos) copy.addEventListener('click', () => {
-                const txt = `${fmtCoordsDms(r.pos.lat, r.pos.lon)}\n${fmtCoordsDec(r.pos.lat, r.pos.lon)}${r.final ? `\nAltitudine ${Math.round(r.final.h)} m ± ${roundSigma(r.final.sigma)} m` : ''}`;
+                const txt = `${fmtCoordsDms(r.pos.lat, r.pos.lon)}\n${fmtCoordsDec(r.pos.lat, r.pos.lon)}${r.final ? `\nAltitudine ${uAlt(r.final.h)} ${uAltU()} ± ${uAlt(roundSigma(r.final.sigma))} ${uAltU()}` : ''}`;
                 (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => { copy.textContent = '✅ Copiato'; }, () => { copy.textContent = 'Copia non riuscita'; });
             });
             renderCaps();

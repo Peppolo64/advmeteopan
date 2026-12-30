@@ -47,6 +47,7 @@ abstract class BaseWidget extends AppWidgetProvider {
     WidgetKit.Size current;
 
     final void draw(Context ctx, int id) {
+        Units.load(ctx);
         AppWidgetManager m = AppWidgetManager.getInstance(ctx);
         WidgetPrefs p = new WidgetPrefs(ctx, id);
         RemoteViews rv;

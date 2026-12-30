@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AltimeterPlugin.class);
         registerPlugin(TrackerPlugin.class);
         registerPlugin(LogoPlugin.class);
+        registerPlugin(UnitsPlugin.class);
         super.onCreate(savedInstanceState);
         pendingPanel = panelOf(getIntent());
         if (getBridge() != null) getBridge().addWebViewListener(new WebViewListener() {

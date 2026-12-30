@@ -142,6 +142,10 @@ Snapshot & App → «🔠 Testi e densità»: quattro dimensioni dei testi e den
 
 Snapshot & App → «🌓 Tema automatico»: scegli un tema per il giorno e uno per la notte (Sole sotto −6°, per la località del pannello); `sg-autotheme.js`. Scegliere un tema a mano lo spegne.
 
+## Unità di misura
+
+Snapshot & App → «📏 Unità di misura»: °C/°F, km/h, m/s o nodi, metri o piedi; valgono per app e widget (`sg-units.js`, `Units.java`). Dati salvati, GPX e calcoli restano metrici; restano metriche anche distanze in km, soglie del GPS e spiegazioni tecniche dell'altimetro.
+
 ## Build APK
 
 Il workflow GitHub Actions `.github/workflows/build-apk.yml` **non parte ai push**: per risparmiare minuti si avvia solo a mano (scheda **Actions** → **Build Android APK** → **Run workflow**, ramo `main`) e compila il solo APK del telefono (debug), pubblicato come artefatto `SkyGuardian-v<versione>.<build>`. L'APK Wear OS non viene più compilato dal workflow.

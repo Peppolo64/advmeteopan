@@ -110,7 +110,7 @@ public class GpxWidget extends BaseWidget {
     }
 
     private static double sq0(double x) { return AltitudeCalc.fin(x) ? x : 0; }
-    private static String kmh(double v) { return Double.isNaN(v) ? "—" : String.format(Locale.ITALY, "%.1f", v); }
+    private static String kmh(double v) { return Double.isNaN(v) ? "—" : String.format(Locale.ITALY, "%.1f", Units.speed(v)); }
     private static String km(double m) { return m < 1000 ? Math.round(m) + " m" : String.format(Locale.ITALY, "%.2f km", m / 1000); }
 
     private static CharSequence power(Context ctx) {
@@ -185,8 +185,8 @@ public class GpxWidget extends BaseWidget {
             RemoteViews info = WidgetKit.col(ctx);
             info.setInt(R.id.w_box, "setGravity", Gravity.START);
             WidgetKit.addTo(info, WidgetKit.line(ctx, WidgetKit.txt().c(state + " · ", paused ? WidgetKit.AMBER : WidgetKit.RED).b(WidgetKit.dur(st.elapsed) + " · " + km(st.distance), WidgetKit.WHITE).get(), 12, WidgetKit.WHITE));
-            WidgetKit.addTo(info, WidgetKit.line(ctx, kmh(st.curKmh) + " km/h · media " + kmh(st.avgKmh) + " · max " + kmh(st.maxKmh), 9, WidgetKit.SOFT));
-            WidgetKit.addTo(info, WidgetKit.line(ctx, "⛰️ +" + Math.round(st.gain) + " m · " + gpsTxt, 8.5f, WidgetKit.MUTED));
+            WidgetKit.addTo(info, WidgetKit.line(ctx, kmh(st.curKmh) + " " + Units.speedU() + " · media " + kmh(st.avgKmh) + " · max " + kmh(st.maxKmh), 9, WidgetKit.SOFT));
+            WidgetKit.addTo(info, WidgetKit.line(ctx, "⛰️ +" + Units.alt(st.gain) + " · " + gpsTxt, 8.5f, WidgetKit.MUTED));
             WidgetKit.addTo(row, info);
             RemoteViews right = WidgetKit.colFill(ctx);
             WidgetKit.addTo(right, buttons);
@@ -203,11 +203,11 @@ public class GpxWidget extends BaseWidget {
         WidgetKit.addTo(r1, stat(ctx, "Distanza", km(st.distance), sp));
         WidgetKit.addTo(r1, stat(ctx, "Durata", WidgetKit.dur(st.elapsed), sp));
         WidgetKit.addTo(r1, stat(ctx, "In movimento", WidgetKit.dur(st.moving), sp));
-        WidgetKit.addTo(r1, stat(ctx, "Attuale", kmh(st.curKmh) + " km/h", sp));
-        WidgetKit.addTo(r2, stat(ctx, "Media", kmh(st.avgKmh) + " km/h", sp - 1));
-        WidgetKit.addTo(r2, stat(ctx, "Massima", kmh(st.maxKmh) + " km/h", sp - 1));
-        WidgetKit.addTo(r2, stat(ctx, "Dislivello", "+" + Math.round(st.gain) + " / −" + Math.round(st.loss), sp - 1));
-        WidgetKit.addTo(r2, stat(ctx, "Quota", Double.isNaN(st.alt) ? "—" : Math.round(st.alt) + " m", sp - 1));
+        WidgetKit.addTo(r1, stat(ctx, "Attuale", kmh(st.curKmh) + " " + Units.speedU(), sp));
+        WidgetKit.addTo(r2, stat(ctx, "Media", kmh(st.avgKmh) + " " + Units.speedU(), sp - 1));
+        WidgetKit.addTo(r2, stat(ctx, "Massima", kmh(st.maxKmh) + " " + Units.speedU(), sp - 1));
+        WidgetKit.addTo(r2, stat(ctx, "Dislivello", "+" + Math.round(Units.len(st.gain)) + " / −" + Math.round(Units.len(st.loss)), sp - 1));
+        WidgetKit.addTo(r2, stat(ctx, "Quota", Double.isNaN(st.alt) ? "—" : Units.alt(st.alt), sp - 1));
         WidgetKit.add(rv, r1);
         WidgetKit.add(rv, r2);
         if (s.rows >= 3) {   // ---------- mappa
