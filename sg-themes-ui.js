@@ -31,7 +31,9 @@
         }
         return { a, base, name, cur, dirty: !base || !same(base, cur) };
     }
+    const manual = () => { if (window.SkyAutoTheme && window.SkyAutoTheme.suspend()) msg('Tema automatico spento: ora scegli tu.'); };
     function use(colors, active) {
+        manual();
         const th = T();
         th.save(colors);
         th.apply(colors);
@@ -105,6 +107,7 @@
         return null;
     }
     function onField(e) {
+        manual();
         const row = e.target.closest('[data-sg-field]');
         if (!row) return;
         const hex = parseColor(e.target.value), final = e.type === 'change';

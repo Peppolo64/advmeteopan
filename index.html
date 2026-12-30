@@ -64,6 +64,7 @@
     <script src="weathericons.js"></script>
     <script src="livealt.js"></script>
     <script src="sg-nav.js"></script>
+    <script src="sg-autotheme.js"></script>
     <script src="ui.js"></script>
     <script src="sg-themes-ui.js"></script>
 
@@ -223,7 +224,7 @@
 
         /* ===== Wear OS: niente moduli né schede, solo i pannelli consentiti uno sotto l'altro ===== */
         html.wear-app .sg-sidebar, html.wear-app .sg-topbar, html.wear-app .sg-bottomnav,
-        html.wear-app .sg-modhead, html.wear-app .sg-closed, html.wear-app #sgSnapPanelsBox, html.wear-app #sgThemeCard, html.wear-app #sgPlacesCard, html.wear-app #sgLogoCard, html.wear-app #sgDisplayCard, html.wear-app #sgNavCard,
+        html.wear-app .sg-modhead, html.wear-app .sg-closed, html.wear-app #sgSnapPanelsBox, html.wear-app #sgThemeCard, html.wear-app #sgPlacesCard, html.wear-app #sgLogoCard, html.wear-app #sgAutoCard, html.wear-app #sgDisplayCard, html.wear-app #sgNavCard,
         html.wear-app .sg-net-inline { display: none !important; }
         html.wear-app body { font-size: 0.875rem; }
         html.wear-app .sg-main { padding: 0.65rem !important; min-height: 0; }
@@ -1301,6 +1302,16 @@
                             <p class="text-[11px] text-slate-400">Vale per l'app e il sito; i widget seguono la dimensione che dai loro sulla Home.</p>
                         </div>
                     </details>
+                    <details id="sgAutoCard" class="sg-fold sg-card bg-slate-800 rounded-2xl border border-slate-700 p-5" data-fold="autotheme">
+                        <summary class="sg-foldsum list-none cursor-pointer select-none flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><h3 class="text-base font-bold text-white">🌓 Tema automatico</h3><span class="sg-chev text-slate-400 text-xs">▾</span></summary>
+                        <div class="space-y-3 pt-3">
+                            <label class="flex items-center justify-between gap-2 text-sm text-slate-100">Cambia tema tra giorno e notte<input type="checkbox" id="sgAutoOn" class="w-5 h-5"></label>
+                            <label class="block text-[11px] text-slate-400">☀️ Tema di giorno<select id="sgAutoDay" class="mt-1 w-full bg-slate-900 border border-slate-600 rounded-lg px-2 py-1.5 text-sm text-slate-100"></select></label>
+                            <label class="block text-[11px] text-slate-400">🌙 Tema di notte<select id="sgAutoNight" class="mt-1 w-full bg-slate-900 border border-slate-600 rounded-lg px-2 py-1.5 text-sm text-slate-100"></select></label>
+                            <p id="sgAutoStatus" class="text-[11px] text-emerald-300"></p>
+                            <p class="text-[11px] text-slate-400">La notte è il buio dopo il crepuscolo civile, per la località del pannello. Se applichi o modifichi un tema a mano, l'automatico si spegne.</p>
+                        </div>
+                    </details>
                     <details id="sgThemeCard" class="sg-fold sg-card bg-slate-800 rounded-2xl border border-slate-700 p-5 space-y-4" data-fold="themes"><summary class="sg-foldsum list-none cursor-pointer select-none flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><h3 class="text-base font-bold text-white">🎨 Temi</h3><span class="sg-chev text-slate-400 text-xs">▾</span></summary><div class="flex justify-end"><div class="flex gap-1.5">
                                 <button type="button" data-sg-theme-act="export" class="text-[11px] px-2.5 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700 transition">⬆️ Esporta</button>
                                 <button type="button" data-sg-theme-act="import" class="text-[11px] px-2.5 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700 transition">⬇️ Importa</button>
@@ -1431,6 +1442,7 @@
             initPlaces();
             initLogos();
             SkyDisplay.mount();
+            SkyAutoTheme.mount();
             select.selectedIndex = 0;   // la prima località dell'elenco
             loadPreset();
         }
@@ -4300,7 +4312,7 @@ function renderPassesTable(passes) {
                 try {
                     // i temi grafici salvati restano (scelta dell'utente): tutto il resto viene cancellato
                     const keep = {};
-                    (window.SkyTheme ? SkyTheme.PROTECTED_KEYS : []).concat(window.SkyPlaces ? [SkyPlaces.KEY] : []).concat(window.SkyLogos ? [SkyLogos.KEY] : []).concat(window.SkyDisplay ? [SkyDisplay.KEY] : []).concat(window.SkyNav ? [SkyNav.KEY] : []).forEach(k => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
+                    (window.SkyTheme ? SkyTheme.PROTECTED_KEYS : []).concat(window.SkyPlaces ? [SkyPlaces.KEY] : []).concat(window.SkyLogos ? [SkyLogos.KEY] : []).concat(window.SkyAutoTheme ? [SkyAutoTheme.KEY] : []).concat(window.SkyDisplay ? [SkyDisplay.KEY] : []).concat(window.SkyNav ? [SkyNav.KEY] : []).forEach(k => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
                     localStorage.clear();
                     Object.keys(keep).forEach(k => localStorage.setItem(k, keep[k]));
                 } catch (e) {}
