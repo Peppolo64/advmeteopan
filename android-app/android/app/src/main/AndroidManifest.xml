@@ -20,12 +20,19 @@
             android:launchMode="singleTask"
             android:exported="true">
 
+        </activity>
+
+        <!-- Icona sulla Home: un alias attivo per volta (scelto in app, LogoPlugin). Quelli dei loghi
+             alternativi li genera scripts/build-logos.js tra i segnaposto -->
+        <activity-alias android:name=".LogoOriginal" android:targetActivity=".MainActivity" android:enabled="true" android:exported="true"
+            android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:label="@string/title_activity_main">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-
-        </activity>
+        </activity-alias>
+        <!-- sg-logos:start -->
+        <!-- sg-logos:end -->
 
         <!-- GPS Tracking: SOLO con «Esegui in background» e a percorso avviato; notifica sempre visibile -->
         <service

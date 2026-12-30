@@ -102,3 +102,6 @@ app/src/main/res/xml/config.xml
 wear/src/main/assets/public
 wear/src/main/assets/capacitor.config.json
 wear/src/main/assets/capacitor.plugins.json
+
+# loghi alternativi generati da scripts/build-logos.js
+app/src/main/res/*/ic_logo_*.xml

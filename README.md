@@ -126,6 +126,10 @@ Mappa Stellare ed Effemeridi hanno il tasto ⛶: il riquadro occupa tutto lo sch
 
 Vercel continua a pubblicare la cartella principale come sito statico. Le configurazioni, dipendenze e risorse generate per Android si trovano in `android-app/` e sono escluse dal deploy tramite `.vercelignore`.
 
+## Logo
+
+Snapshot & App → «🎯 Logo»: l'originale più 8 disegni × 12 palette (`sg-logos.js`, unica definizione). Nell'app Android il logo scelto diventa anche l'icona sulla Home: `scripts/build-logos.js` genera in build un'icona e un `activity-alias` per combinazione, e `LogoPlugin.java` ne attiva uno. Il contorno (cerchio, goccia, quadrato) lo decide il launcher.
+
 ## Build APK
 
 Il workflow GitHub Actions `.github/workflows/build-apk.yml` **non parte ai push**: per risparmiare minuti si avvia solo a mano (scheda **Actions** → **Build Android APK** → **Run workflow**, ramo `main`) e compila il solo APK del telefono (debug), pubblicato come artefatto `SkyGuardian-v<versione>.<build>`. L'APK Wear OS non viene più compilato dal workflow.

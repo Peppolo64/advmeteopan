@@ -54,6 +54,7 @@
     <script src="version.js"></script>
     <script src="snapshot.js"></script>
     <script src="sg-places.js"></script>
+    <script src="sg-logos.js"></script>
     <script src="tilestore.js"></script>
     <script src="ephemeris.js"></script>
     <script src="starmap.js"></script>
@@ -107,7 +108,7 @@
         ::-webkit-scrollbar-thumb { background: rgb(var(--sg-slate-700)); border-radius: 9999px; }
         .no-scrollbar { scrollbar-width: none; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
-        .sg-logo { background: linear-gradient(135deg, rgb(var(--sg-accent-500) / 0.18), rgb(var(--sg-accent-700) / 0.18)); border: 1px solid rgb(var(--sg-accent-500) / 0.4); box-shadow: 0 0 18px rgb(var(--sg-accent-500) / 0.15); }
+        .sg-logo { overflow: hidden; background: linear-gradient(135deg, rgb(var(--sg-accent-500) / 0.18), rgb(var(--sg-accent-700) / 0.18)); border: 1px solid rgb(var(--sg-accent-500) / 0.4); box-shadow: 0 0 18px rgb(var(--sg-accent-500) / 0.15); }
         .sg-glow { box-shadow: 0 0 16px rgb(var(--sg-accent-500) / 0.25); }
 
         /* Sidebar (desktop) */
@@ -203,7 +204,7 @@
 
         /* ===== Wear OS: niente moduli né schede, solo i pannelli consentiti uno sotto l'altro ===== */
         html.wear-app .sg-sidebar, html.wear-app .sg-topbar, html.wear-app .sg-bottomnav,
-        html.wear-app .sg-modhead, html.wear-app .sg-closed, html.wear-app #sgSnapPanelsBox, html.wear-app #sgThemeCard, html.wear-app #sgPlacesCard,
+        html.wear-app .sg-modhead, html.wear-app .sg-closed, html.wear-app #sgSnapPanelsBox, html.wear-app #sgThemeCard, html.wear-app #sgPlacesCard, html.wear-app #sgLogoCard,
         html.wear-app .sg-net-inline { display: none !important; }
         html.wear-app body { font-size: 0.875rem; }
         html.wear-app .sg-main { padding: 0.65rem !important; min-height: 0; }
@@ -1239,6 +1240,28 @@
                             <div id="sgPlacesList" class="space-y-1.5"></div>
                         </div>
                     </details>
+                    <details id="sgLogoCard" class="sg-fold sg-card bg-slate-800 rounded-2xl border border-slate-700 p-5" data-fold="logo">
+                        <summary class="sg-foldsum list-none cursor-pointer select-none flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><h3 class="text-base font-bold text-white">🎯 Logo</h3><span class="sg-chev text-slate-400 text-xs">▾</span></summary>
+                        <div class="space-y-3 pt-3">
+                            <p class="text-[11px] text-slate-400">Nell'app Android il logo scelto diventa anche l'icona sulla Home. La forma del contorno la decide il telefono.</p>
+                            <div class="flex items-center gap-3">
+                                <span id="sgLogoPreview" class="block w-16 h-16 shrink-0 rounded-2xl overflow-hidden"></span>
+                                <div class="min-w-0 space-y-1.5">
+                                    <div id="sgLogoName" class="text-sm font-semibold text-white"></div>
+                                    <button type="button" id="sgLogoApply" class="text-xs px-4 py-1.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-500 transition disabled:opacity-40">Applica</button>
+                                </div>
+                            </div>
+                            <div id="sgLogoMsg" class="text-[11px] text-slate-400"></div>
+                            <div id="sgLogoDesigns" class="grid grid-cols-3 gap-2"></div>
+                            <div id="sgLogoPalettesBox" class="space-y-2">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Palette</span>
+                                    <button type="button" id="sgLogoTheme" class="text-[11px] px-2.5 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700 transition">🎨 Come il tema</button>
+                                </div>
+                                <div id="sgLogoPalettes" class="grid grid-cols-6 gap-1.5"></div>
+                            </div>
+                        </div>
+                    </details>
                     <details id="sgThemeCard" class="sg-fold sg-card bg-slate-800 rounded-2xl border border-slate-700 p-5 space-y-4" data-fold="themes"><summary class="sg-foldsum list-none cursor-pointer select-none flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><h3 class="text-base font-bold text-white">🎨 Temi</h3><span class="sg-chev text-slate-400 text-xs">▾</span></summary><div class="flex justify-end"><div class="flex gap-1.5">
                                 <button type="button" data-sg-theme-act="export" class="text-[11px] px-2.5 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700 transition">⬆️ Esporta</button>
                                 <button type="button" data-sg-theme-act="import" class="text-[11px] px-2.5 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700 transition">⬇️ Importa</button>
@@ -1367,8 +1390,14 @@
             document.getElementById('dateInput').value = localDateStr(new Date());
             const select = document.getElementById('presetSelect');
             initPlaces();
+            initLogos();
             select.selectedIndex = 0;   // la prima località dell'elenco
             loadPreset();
+        }
+
+        function initLogos() {
+            const native = isNativeApp && window.Capacitor.isPluginAvailable && window.Capacitor.isPluginAvailable('Logo');
+            SkyLogos.mount({ plugin: native ? window.Capacitor.Plugins.Logo : null });
         }
 
         function initPlaces() {
@@ -4231,7 +4260,7 @@ function renderPassesTable(passes) {
                 try {
                     // i temi grafici salvati restano (scelta dell'utente): tutto il resto viene cancellato
                     const keep = {};
-                    (window.SkyTheme ? SkyTheme.PROTECTED_KEYS : []).concat(window.SkyPlaces ? [SkyPlaces.KEY] : []).forEach(k => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
+                    (window.SkyTheme ? SkyTheme.PROTECTED_KEYS : []).concat(window.SkyPlaces ? [SkyPlaces.KEY] : []).concat(window.SkyLogos ? [SkyLogos.KEY] : []).forEach(k => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
                     localStorage.clear();
                     Object.keys(keep).forEach(k => localStorage.setItem(k, keep[k]));
                 } catch (e) {}
