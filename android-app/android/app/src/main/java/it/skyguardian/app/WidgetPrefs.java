@@ -44,6 +44,20 @@ final class WidgetPrefs {
             .putString(k("mode"), mode).putInt(k("hour"), hour).putInt(k("minute"), minute).putInt(k("alpha"), alpha).putInt(k("dur"), dur)
             .apply();
     }
+    // ---------- posizione dinamica: rilevata a ogni tocco sul widget
+    static final String DYN_MARK = "📍 ";
+    boolean dynamic() { return sp.getBoolean(k("dyn"), false); }
+    void setDynamic(boolean d) { sp.edit().putBoolean(k("dyn"), d).apply(); }
+    /** Nuova posizione; il nome resta quello di prima se ci si è mossi di meno di 500 m, altrimenti va cercato */
+    void moveTo(double la, double lo) {
+        boolean near = hasPlace() && AltitudeCalc.distanceKm(lat(), lon(), la, lo) < 0.5 && !place().isEmpty();
+        sp.edit().putLong(k("lat"), Double.doubleToLongBits(la)).putLong(k("lon"), Double.doubleToLongBits(lo))
+            .putString(k("place"), near ? place() : DYN_MARK + String.format(java.util.Locale.ROOT, "%.3f, %.3f", la, lo))
+            .putBoolean(k("noname"), !near || sp.getBoolean(k("noname"), false)).apply();
+    }
+    boolean needsName() { return sp.getBoolean(k("noname"), false); }
+    void setName(String name) { sp.edit().putString(k("place"), DYN_MARK + name).putBoolean(k("noname"), false).apply(); }
+
     void setUpdated(long t) { sp.edit().putLong(k("upd"), t).apply(); }
     void setData(String json, long t) { sp.edit().putString(k("data"), json).putLong(k("upd"), t).apply(); }
     void setPage(int p) { sp.edit().putInt(k("page"), p).apply(); }

@@ -13,12 +13,16 @@ import android.widget.Toast;
  * «Finestra lampo»: attività trasparente aperta dal tocco su un widget, solo per le azioni che usano il GPS
  * (misura dell'altitudine, avvio della registrazione GPX). Con l'app visibile per un istante Android concede
  * la posizione al servizio in primo piano senza il permesso «Consenti sempre». Avvia l'azione e si chiude.
+ * Per i widget con posizione dinamica (LOCATE) resta invisibile il tempo di un fix rapido (al massimo 6 s).
  */
 public class WidgetActionActivity extends Activity {
     static final String MEASURE = "it.skyguardian.app.widget.MEASURE";
     static final String GPX_START = "it.skyguardian.app.widget.GPX_START";
     static final String LIVE_START = "it.skyguardian.app.widget.LIVE_START";
+    static final String LOCATE = "it.skyguardian.app.widget.LOCATE";
+    static final String EXTRA_PROVIDER = "provider";
     private boolean done;
+    private LocationFix fix;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -30,7 +34,7 @@ public class WidgetActionActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (done) return;
-        if (hasLocation()) { done = true; run(); close(); return; }
+        if (hasLocation()) { done = true; go(); return; }
         if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[] { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION }, 1);
         else close();
     }
@@ -39,12 +43,44 @@ public class WidgetActionActivity extends Activity {
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
         done = true;
-        if (hasLocation()) run();
-        else Toast.makeText(this, "Serve la posizione PRECISA: Impostazioni → App → SkyGuardian → Autorizzazioni → Posizione → «Usa posizione precisa»", Toast.LENGTH_LONG).show();
+        if (hasLocation()) { go(); return; }
+        if (locating()) {
+            Toast.makeText(this, "Senza il permesso di posizione il widget usa l'ultima posizione salvata", Toast.LENGTH_LONG).show();
+            refreshWidget();
+        } else Toast.makeText(this, "Serve la posizione PRECISA: Impostazioni → App → SkyGuardian → Autorizzazioni → Posizione → «Usa posizione precisa»", Toast.LENGTH_LONG).show();
         close();
     }
 
+    @Override
+    protected void onDestroy() {
+        if (fix != null) fix.cancel();
+        super.onDestroy();
+    }
+
+    private boolean locating() { return LOCATE.equals(getIntent().getAction()); }
+
+    private void go() {
+        if (!locating()) { run(); close(); return; }
+        final int id = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0);
+        fix = LocationFix.start(this, l -> {
+            if (l != null) new WidgetPrefs(this, id).moveTo(l.getLatitude(), l.getLongitude());
+            else Toast.makeText(this, "Posizione non disponibile (localizzazione spenta?): uso l'ultima salvata", Toast.LENGTH_LONG).show();
+            refreshWidget();
+            close();
+        });
+    }
+
+    private void refreshWidget() {
+        try {
+            int id = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0);
+            sendBroadcast(new Intent(this, Class.forName(getIntent().getStringExtra(EXTRA_PROVIDER)))
+                .setAction(WidgetKit.ACTION_REFRESH).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id));
+        } catch (Exception ignored) { }
+    }
+
     private boolean hasLocation() {
+        // posizione dinamica: basta quella approssimativa
+        if (locating() && Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) return true;
         // il GPS richiede la posizione PRECISA (con la sola approssimativa Android non lo accende)
         return Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }

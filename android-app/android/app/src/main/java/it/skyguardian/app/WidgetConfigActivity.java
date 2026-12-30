@@ -11,8 +11,6 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.location.Address;
-import android.location.Geocoder;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -38,12 +36,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.net.URLEncoder;
-import java.util.List;
 import java.util.Locale;
 
 /**
  * Configurazione di un widget, alla creazione e da «Impostazioni widget» (tieni premuto il widget):
- * località (ricerca Open-Meteo o posizione attuale presa una volta), aggiornamento solo al tocco oppure
+ * località fissa (ricerca Open-Meteo o posizione attuale presa una volta) o dinamica (letta a ogni tocco), aggiornamento solo al tocco oppure
  * ogni giorno alle HH:MM, opacità dello sfondo; per l'Altitudine la durata della misura al tocco.
  */
 public class WidgetConfigActivity extends Activity {
@@ -53,7 +50,8 @@ public class WidgetConfigActivity extends Activity {
     private String place = "";
     private double lat = Double.NaN, lon = Double.NaN;
     private int hour = 5, minute = 0, alpha = 85, dur = 10;
-    private boolean daily = false;
+    private boolean daily = false, dynamic = false;
+    private LinearLayout fixedBox;
     private String livePreset = null;
     private TextView placeLabel, alphaLabel, status;
     private LinearLayout results;
@@ -75,7 +73,7 @@ public class WidgetConfigActivity extends Activity {
 
         WidgetPrefs p = new WidgetPrefs(this, id);
         if (p.configured()) {
-            place = p.place(); lat = p.lat(); lon = p.lon(); daily = WidgetPrefs.MODE_DAILY.equals(p.mode());
+            dynamic = p.dynamic(); place = p.place().replace(WidgetPrefs.DYN_MARK, ""); lat = p.lat(); lon = p.lon(); daily = WidgetPrefs.MODE_DAILY.equals(p.mode());
             hour = p.hour(); minute = p.minute(); alpha = p.alpha(); dur = p.duration();
         } else if (!Double.isNaN(WidgetPrefs.lastLat(this))) {
             place = WidgetPrefs.lastPlace(this); lat = WidgetPrefs.lastLat(this); lon = WidgetPrefs.lastLon(this);
@@ -99,8 +97,16 @@ public class WidgetConfigActivity extends Activity {
 
         if (needsPlace()) {
             LinearLayout c = card(root, "📍 Località");
+            RadioGroup pos = new RadioGroup(this);
+            RadioButton fixed = radio("📌 Fissa: la località scelta qui"), dyn = radio("🧭 Dinamica: dove sei quando tocchi il widget");
+            pos.addView(fixed); pos.addView(dyn);
+            (dynamic ? dyn : fixed).setChecked(true);
+            c.addView(pos);
             placeLabel = text(placeText(), 15, TEXT, true);
             c.addView(placeLabel);
+            fixedBox = new LinearLayout(this);
+            fixedBox.setOrientation(LinearLayout.VERTICAL);
+            c.addView(fixedBox);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             final EditText q = new EditText(this);
@@ -114,14 +120,26 @@ public class WidgetConfigActivity extends Activity {
             Button go = button("Cerca", Color.rgb(8, 145, 178));
             go.setOnClickListener(v -> search(q.getText().toString()));
             row.addView(go);
-            c.addView(row);
+            fixedBox.addView(row);
             results = new LinearLayout(this);
             results.setOrientation(LinearLayout.VERTICAL);
-            c.addView(results);
+            fixedBox.addView(results);
             Button here = button("📍 Usa la posizione attuale (una volta)", Color.rgb(26, 36, 54));
             here.setOnClickListener(v -> currentPosition());
-            c.addView(here);
-            c.addView(text("La posizione è letta solo ora: il widget non usa il GPS.", 12, MUTED, false));
+            fixedBox.addView(here);
+            fixedBox.addView(text("La posizione è letta solo ora: il widget non usa il GPS.", 12, MUTED, false));
+            final TextView dynNote = text("Ogni tocco legge la posizione approssimativa (di solito in un attimo, al massimo 6 s) e aggiorna il widget. "
+                + "Nessuna lettura in background: l'aggiornamento giornaliero usa l'ultima posizione letta."
+                + (oem().equals("xiaomi") ? " Su Xiaomi consenti «Mostra finestre pop-up durante l'esecuzione in background»." : ""), 12, MUTED, false);
+            c.addView(dynNote);
+            fixedBox.setVisibility(dynamic ? View.GONE : View.VISIBLE);
+            dynNote.setVisibility(dynamic ? View.VISIBLE : View.GONE);
+            pos.setOnCheckedChangeListener((gr, cid) -> {
+                dynamic = cid == dyn.getId();
+                fixedBox.setVisibility(dynamic ? View.GONE : View.VISIBLE);
+                dynNote.setVisibility(dynamic ? View.VISIBLE : View.GONE);
+                if (dynamic) currentPosition();   // posizione di partenza (chiede il permesso se serve)
+            });
 
             LinearLayout u = card(root, "🔄 Aggiornamento");
             RadioGroup g = new RadioGroup(this);
@@ -379,22 +397,7 @@ public class WidgetConfigActivity extends Activity {
         final double la = l.getLatitude(), lo = l.getLongitude();
         setPlace("Posizione attuale", la, lo);
         new Thread(() -> {
-            String name = null;
-            try {
-                if (Geocoder.isPresent()) {
-                    @SuppressWarnings("deprecation") List<Address> a = new Geocoder(this, Locale.ITALY).getFromLocation(la, lo, 1);
-                    if (a != null && !a.isEmpty()) name = a.get(0).getLocality() != null ? a.get(0).getLocality() : a.get(0).getSubAdminArea();
-                }
-            } catch (Exception ignored) { }
-            if (name == null) {   // telefoni senza servizi Google: OpenStreetMap (Nominatim)
-                try {
-                    JSONObject r = new JSONObject(WidgetNet.get(String.format(Locale.ROOT,
-                        "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=it&lat=%.4f&lon=%.4f", la, lo), 8000));
-                    JSONObject ad = r.optJSONObject("address");
-                    if (ad != null) for (String k : new String[] { "city", "town", "village", "municipality", "county" }) if (!ad.optString(k, "").isEmpty()) { name = ad.optString(k); break; }
-                } catch (Exception ignored) { }
-            }
-            final String n = name;
+            final String n = PlaceName.of(this, la, lo);
             if (n != null) ui.post(() -> setPlace(n, la, lo));
         }).start();
     }
@@ -410,7 +413,8 @@ public class WidgetConfigActivity extends Activity {
     private void save() {
         if (needsPlace() && Double.isNaN(lat)) { status.setTextColor(Color.rgb(252, 165, 165)); status.setText("Scegli prima una località."); return; }
         WidgetPrefs p = new WidgetPrefs(this, id);
-        p.save(place, lat, lon, daily ? WidgetPrefs.MODE_DAILY : WidgetPrefs.MODE_TAP, hour, minute, alpha, dur);
+        p.save(dynamic && needsPlace() ? WidgetPrefs.DYN_MARK + place : place, lat, lon, daily ? WidgetPrefs.MODE_DAILY : WidgetPrefs.MODE_TAP, hour, minute, alpha, dur);
+        p.setDynamic(dynamic && needsPlace());
         if (needsPlace()) WidgetPrefs.rememberPlace(this, place, lat, lon);
         if (livePreset != null && !livePreset.equals(new WidgetPrefs(this, id).str("lpresetSaved", ""))) {
             LiveWidget.applyPreset(p, livePreset);

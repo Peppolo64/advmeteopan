@@ -13,6 +13,7 @@ import android.widget.RemoteViews;
  * Base dei widget SkyGuardian. Nessun aggiornamento periodico del sistema (updatePeriodMillis = 0):
  * il widget si ridisegna al tocco, quando cambia dimensione e, se scelto, una volta al giorno all'ora
  * impostata (WidgetScheduler). Fuori da questi momenti l'app non viene avviata.
+ * Con la posizione dinamica il tocco passa da WidgetActionActivity, che legge la posizione e poi chiede l'aggiornamento.
  */
 abstract class BaseWidget extends AppWidgetProvider {
     /** Pannello dell'app aperto dall'icona ↗ */
@@ -78,7 +79,9 @@ abstract class BaseWidget extends AppWidgetProvider {
 
     /** Contenitore con tocco = aggiorna e ↗ = apri il pannello */
     RemoteViews root(Context ctx, int id, WidgetPrefs p) {
-        return WidgetKit.withSettings(ctx, id, WidgetKit.root(ctx, p.alpha(), WidgetKit.broadcast(ctx, getClass(), WidgetKit.ACTION_REFRESH, id, 0, 0), WidgetKit.openApp(ctx, panel(), id)));
+        android.app.PendingIntent tap = scheduled() && p.dynamic() ? WidgetKit.locate(ctx, getClass(), id)
+            : WidgetKit.broadcast(ctx, getClass(), WidgetKit.ACTION_REFRESH, id, 0, 0);
+        return WidgetKit.withSettings(ctx, id, WidgetKit.root(ctx, p.alpha(), tap, WidgetKit.openApp(ctx, panel(), id)));
     }
 
     static void drawAll(Context ctx, Class<? extends BaseWidget> cls) {
@@ -138,7 +141,14 @@ abstract class BaseWidget extends AppWidgetProvider {
                 if (WidgetKit.ACTION_RETRY.equals(a)) p.setRetry(false);
                 final PendingResult pr = goAsync();   // il lavoro (anche di rete) finisce entro pochi secondi
                 new Thread(() -> {
-                    try { refresh(app, id, p, auto); } catch (Exception ignored) { } finally { pr.finish(); }
+                    try {
+                        refresh(app, id, p, auto);
+                        if (p.dynamic() && p.needsName()) {   // prima i dati, poi il nome del posto
+                            double la = p.lat(), lo = p.lon();
+                            String name = PlaceName.of(app, la, lo);
+                            if (name != null && la == p.lat() && lo == p.lon()) { p.setName(name); draw(app, id); }
+                        }
+                    } catch (Exception ignored) { } finally { pr.finish(); }
                 }, "skyguardian-widget").start();
                 break;
             }

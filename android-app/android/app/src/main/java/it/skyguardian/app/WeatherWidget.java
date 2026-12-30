@@ -43,6 +43,7 @@ public class WeatherWidget extends BaseWidget {
             String json = WidgetNet.get(url(p.lat(), p.lon()), 12000);
             new JSONObject(json).getJSONObject("daily");   // risposta valida
             p.setData(json, System.currentTimeMillis());
+            p.putStr("dplace", p.place());
             p.setPage(0);
             p.setRetry(false);
             lastError.remove(id);
@@ -108,7 +109,7 @@ public class WeatherWidget extends BaseWidget {
         RemoteViews rv = root(ctx, id, p);
         String raw = p.data();
         String err = lastError.get(id);
-        String stamp = WidgetKit.stamp(p.updatedAt()) + (err != null ? " · ⚠️ " + err : "") + (p.place().isEmpty() ? "" : " · " + p.place());
+        String stamp = WidgetKit.stamp(p.updatedAt()) + (err != null ? " · ⚠️ " + err : "") + (p.place().isEmpty() ? "" : " · " + (err != null && p.dynamic() ? p.str("dplace", p.place()) : p.place()));
         JSONObject j;
         try { j = raw != null ? new JSONObject(raw) : null; } catch (Exception e) { j = null; }
         if (j == null) {

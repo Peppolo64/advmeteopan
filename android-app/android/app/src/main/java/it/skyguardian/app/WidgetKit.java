@@ -338,6 +338,15 @@ final class WidgetKit {
         return PendingIntent.getActivity(ctx, 20000 + id * 8 + Math.min(7, value / 10), i, flags());
     }
 
+    /** Tocco su un widget con posizione dinamica: finestra lampo che legge la posizione e poi aggiorna */
+    static PendingIntent locate(Context ctx, Class<?> provider, int id) {
+        Intent i = new Intent(ctx, WidgetActionActivity.class).setAction(WidgetActionActivity.LOCATE)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra(WidgetActionActivity.EXTRA_PROVIDER, provider.getName())
+            .setData(Uri.parse("skyguardian-action://locate/" + id))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+        return PendingIntent.getActivity(ctx, 70000 + id, i, flags());
+    }
+
     static PendingIntent trackingService(Context ctx, String action, int code) {
         Intent i = new Intent(ctx, TrackingService.class).setAction(action);
         return PendingIntent.getService(ctx, 30 + code, i, flags());
