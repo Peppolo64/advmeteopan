@@ -270,6 +270,10 @@
         // collegamento diretto a un modulo: index.html#modulo=cielo (non viene memorizzato)
         const hm = /(?:^#|&)modulo=([a-z]+)/.exec(location.hash || '');
         if (hm && moduleEl(hm[1])) state.module = hm[1];
+        if (window.SkyNav) {
+            window.SkyNav.mount();
+            if (!(hm && moduleEl(hm[1]))) state.module = window.SkyNav.startModule(state.module);
+        }
         showModule(state.module, { initial: true });
         renderSnapPanels();
         ready = true;
