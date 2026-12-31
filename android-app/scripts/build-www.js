@@ -46,9 +46,11 @@ for (const [from, to] of replacements) html = replaceOnce(html, from, to);
 
 fs.mkdirSync(path.dirname(outputPath), { recursive: true });
 fs.writeFileSync(outputPath, html);
-for (const name of ['favicon.ico', 'favicon-32.png', 'icon-192.png', 'apple-touch-icon.png', 'sg-theme.js', 'ui.js', 'sg-themes-ui.js', 'snapshot.js', 'sg-places.js', 'sg-logos.js', 'sg-skyinfo.js', 'sg-night.js', 'sg-tonight.js', 'sg-clouds.js', 'sg-units.js', 'sg-autotheme.js', 'sg-display.js', 'sg-nav.js', 'tilestore.js', 'ephemeris.js', 'starmap.js', 'skydata.js', 'altimeter.js', 'geoid.js', 'tracker.js', 'weathericons.js', 'livealt.js']) {
+for (const name of ['favicon.ico', 'favicon-32.png', 'icon-192.png', 'apple-touch-icon.png', 'sg-theme.js', 'ui.js', 'sg-themes-ui.js', 'snapshot.js', 'sg-places.js', 'sg-logos.js', 'sg-skyinfo.js', 'sg-night.js', 'sg-tonight.js', 'sg-clouds.js', 'sg-units.js', 'sg-autotheme.js', 'sg-display.js', 'sg-nav.js', 'tilestore.js', 'ephemeris.js', 'skycore.js', 'starmap.js', 'starmap-data.js', 'starmap-panel.js', 'skydata.js', 'altimeter.js', 'geoid.js', 'tracker.js', 'weathericons.js', 'livealt.js']) {
   fs.copyFileSync(path.join(repoRoot, name), path.join(appRoot, 'www', name));
 }
+// cataloghi e disegni della Mappa Stellare, Astronomy Engine (caricati quando servono)
+fs.cpSync(path.join(repoRoot, 'sky'), path.join(appRoot, 'www', 'sky'), { recursive: true });
 // carattere monospaziato dei dati (JetBrains Mono, licenza OFL)
 fs.cpSync(path.join(repoRoot, 'fonts'), path.join(appRoot, 'www', 'fonts'), { recursive: true });
 // versione con il numero di build (GitHub Actions)

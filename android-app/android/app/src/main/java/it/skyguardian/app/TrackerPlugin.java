@@ -499,6 +499,26 @@ public class TrackerPlugin extends Plugin {
         }
     }
 
+    // ---------- Immagine della Mappa Stellare (condivisione) ----------
+    @PluginMethod
+    public void shareImage(PluginCall call) {
+        String name = call.getString("name", "cielo.png").replaceAll("[^A-Za-z0-9._-]", "_");
+        try {
+            File dir = new File(getContext().getCacheDir(), "exports");
+            if (!dir.exists() && !dir.mkdirs()) throw new Exception("cartella non creata");
+            File f = new File(dir, name);
+            try (FileOutputStream out = new FileOutputStream(f)) { out.write(android.util.Base64.decode(call.getString("data", ""), android.util.Base64.DEFAULT)); }
+            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
+            Intent send = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent chooser = Intent.createChooser(send, "Condividi il cielo");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(chooser);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Immagine non condivisa: " + e.getMessage());
+        }
+    }
+
     // ---------- Ciclo di vita ----------
     @Override
     protected void handleOnPause() {

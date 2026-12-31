@@ -4,7 +4,8 @@ const { tailwindConfig } = require('../sg-theme.js');
 
 module.exports = {
   darkMode: 'class',
-  content: ['./www/**/*.html', './www/*.js', '!./www/vendor/**'],
+  // skydata.js e geoid.js contengono solo dati: esaminarli rallentava la compilazione di decine di secondi
+  content: ['./www/**/*.html', './www/*.js', '!./www/vendor/**', '!./www/skydata.js', '!./www/geoid.js'],
   theme: tailwindConfig.theme,
   plugins: [],
 };
