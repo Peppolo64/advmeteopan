@@ -207,6 +207,7 @@
         starNames: '<path d="M4 7h11M4 12h16M4 17h8"/><circle cx="19" cy="7" r="1.6" fill="currentColor" stroke="none"/>',
         conLines: '<path d="M4 18l5-7 5 3 6-9"/><circle cx="4" cy="18" r="1.6" fill="currentColor"/><circle cx="9" cy="11" r="1.6" fill="currentColor"/><circle cx="14" cy="14" r="1.6" fill="currentColor"/><circle cx="20" cy="5" r="1.6" fill="currentColor"/>',
         conNames: '<path d="M3 18L7.5 6 12 18M4.7 14h5.6M14 18V9h3.5a2.3 2.3 0 0 1 0 4.5H14h4a2.3 2.3 0 0 1 0 4.5H14"/>',
+        art: '<path d="M4 20l1.2-4.6L16.6 4a1.9 1.9 0 0 1 2.7 0l.7.7a1.9 1.9 0 0 1 0 2.7L8.6 18.8z"/><path d="M14.5 6.2l3.3 3.3"/>',
         borders: '<path d="M4 4h16v16H4z" stroke-dasharray="3 2.5"/>',
         sunMoon: '<circle cx="8" cy="9" r="3.5"/><path d="M8 2.5v1.5M8 14v1.5M1.5 9H3M13 9h1.5"/><path d="M20 15.5a5 5 0 1 1-6-5.4 4 4 0 0 0 6 5.4z" fill="currentColor" stroke="none"/>',
         planets: '<circle cx="12" cy="12" r="4.5"/><ellipse cx="12" cy="12" rx="10" ry="3.2" transform="rotate(-20 12 12)"/>',
@@ -225,6 +226,7 @@
         { id: 'starNames', name: 'Nomi delle stelle', short: 'Nomi', color: '#e2e8f0', on: true },
         { id: 'conLines', name: 'Figure delle costellazioni', short: 'Figure', color: '#60a5fa', on: true },
         { id: 'conNames', name: 'Nomi delle costellazioni', short: 'Costell.', color: '#7dd3fc', on: true },
+        { id: 'art', name: 'Disegni delle costellazioni', short: 'Disegni', color: '#a5b4fc', on: false },
         { id: 'borders', name: 'Confini delle costellazioni', short: 'Confini', color: '#c08457', on: false },
         { id: 'sunMoon', name: 'Sole e Luna', short: 'Sole·Luna', color: '#facc15', on: true },
         { id: 'planets', name: 'Pianeti', short: 'Pianeti', color: '#fb923c', on: true },
@@ -247,7 +249,7 @@
     // ingrandimento minimo e massimo dei dischi, km
     const AU = 149597870.7, R_KM = { sun: 695700, moon: 1737.4, mer: 2439.7, ven: 6051.8, mar: 3389.5, jup: 69911, sat: 58232, ura: 25362, nep: 24622 };
     const CFG_KEY = 'sg-starmap-v1';
-    // impostazioni del pannello ⚙ (la barra laterale resta com'è e non viene salvata)
+    // impostazioni del pannello ⚙ (la barra laterale non viene salvata, tranne i disegni: cfg.art)
     const CFG = { proj: 'stereo', refraction: true, extinction: true, bortle: 4, landscape: 'piatto', culture: 'iau', art: false, asterisms: false, radiants: false,
                   equator: false, galactic: false, points: false, dso: true, minor: true, sats: false, faint: true, photos: true, starSize: 1, labels: 1, mw: 1, magMax: 0 };
     function loadCfg() {
@@ -276,7 +278,7 @@
         const state = {
             lat: 38.1157, lon: 13.3615, source: 'panel',
             t: Date.now(), scale: '24h',
-            layers: Object.fromEntries(LAYERS.map(l => [l.id, l.on])),
+            layers: Object.assign(Object.fromEntries(LAYERS.map(l => [l.id, l.on])), { art: cfg.art }),
             az: 180, alt: 30, fov: 70,
             mode: 'manual', active: true,
             playing: false, speed: 600, live: false,
@@ -355,7 +357,7 @@
             hor = mix(hor, vec3(0.6, 0.78, 0.98), dayK);
             float e = clamp(h.y, 0.0, 1.0);
             vec3 c = mix(hor, zen, pow(e, 0.45));
-            c += uGlow * (1.0 - dayK) * (vec3(0.42, 0.31, 0.2) * pow(1.0 - e, 4.0) + vec3(0.07, 0.065, 0.075));
+            c += uGlow * (1.0 - dayK) * (vec3(0.5, 0.36, 0.22) * pow(1.0 - e, 3.0) + vec3(0.17, 0.145, 0.14));
             float near = max(dot(h, uSunDir), 0.0);
             c += vec3(1.0, 0.55, 0.25) * pow(near, 6.0) * (tw * 0.8 + dayK * 0.25 * (0.3 + 0.7 * uWide));
             c += vec3(1.0, 0.95, 0.85) * pow(near, 300.0) * dayK * uWide;   // ingrandendo, il bagliore lascia vedere il disco
@@ -1089,9 +1091,10 @@
         }
         // disegni delle figure: ogni immagine è ancorata a tre stelle; si caricano solo quelle inquadrate
         const artMeshes = {};
+        const artCulture = () => cfg.culture === 'iau' || /^western/.test(cfg.culture);
         function updateArt() {
             const g = layerGroup('art');
-            g.visible = cfg.art && !!extra.cultures && dayK < 0.85 && (cfg.culture === 'iau' || /^western/.test(cfg.culture));
+            g.visible = state.layers.art && !!extra.cultures && dayK < 0.85 && artCulture();
             if (!g.visible) return;
             const c = fromHor(A.horToVec(state.alt, state.az)), lim = Math.cos(Math.min(3.1, (state.fov * Math.max(W, H) / Math.min(W, H) / 2 + 25) * DEG));
             Object.keys(extra.cultures.art).forEach(id => {
@@ -1233,7 +1236,17 @@
         function starCap() {
             let cap = 8.4;
             if (cfg.faint && faint.count) cap = 11.5;
+            // ingrandendo si arriva a stelle più deboli, ma un cielo chiaro ne nasconde sempre una parte
+            if (state.layers.atmosphere) cap -= (C.BORTLE[1][0] - C.BORTLE[cfg.bortle][0]) * 0.5 * Math.min(1, shortFov() / 6);
             return cfg.magMax ? Math.min(cap, cfg.magMax) : cap;
+        }
+        /** Perché adesso il buio del cielo (Bortle) non si nota: 'atm', 'giorno', 'crepuscolo', 'limite' o '' se ha effetto */
+        function bortleBlocked() {
+            const la = lightAlt();
+            if (!state.layers.atmosphere) return 'atm';
+            if (la > -0.5) return 'giorno';
+            if (la > -10) return 'crepuscolo';
+            return cfg.magMax && cfg.magMax <= C.BORTLE[9][0] ? 'limite' : '';
         }
         function applyBrightness() {
             const atm = state.layers.atmosphere, la = lightAlt();
@@ -1358,20 +1371,41 @@
 
         // ---------- Interazione: trascina, pizzica, rotella, tocco per selezionare ----------
         const pointers = new Map();
-        let pinch0 = 0, fov0 = 0, downAt = null;
+        let pinch0 = 0, fov0 = 0, downAt = null, holdTimer = null;
+        // A schermo intero il tocco breve mostra o nasconde i comandi, quello lungo apre la scheda dell'oggetto.
+        const HOLD_MS = 500, SLOP = 10;
+        const inFs = () => !!(el.stage && el.stage.classList.contains('sg-fs'));
+        const cancelHold = () => { clearTimeout(holdTimer); holdTimer = null; };
+        function toggleUi() { if (inFs()) el.stage.classList.toggle('sm-ui-hidden'); }
+        if (el.uiBtn) el.uiBtn.addEventListener('click', toggleUi);
+        el.overlay.addEventListener('contextmenu', e => e.preventDefault());   // su Android interromperebbe il tocco lungo
         el.overlay.addEventListener('pointerdown', e => {
             el.overlay.setPointerCapture(e.pointerId);
             pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-            downAt = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
+            downAt = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, held: false };
+            cancelHold();
+            if (pointers.size === 1 && !state.measure) {
+                const me = downAt, radius = e.pointerType === 'touch' ? 26 : 16;
+                holdTimer = setTimeout(() => {
+                    if (downAt !== me || me.moved > SLOP || pointers.size !== 1) return;
+                    me.held = true;
+                    const r = el.overlay.getBoundingClientRect();
+                    pickAt(me.x - r.left, me.y - r.top, radius);
+                }, HOLD_MS);
+            }
+            if (pointers.size >= 2) downAt.multi = true;
             if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); fov0 = state.fov; }
         });
         el.overlay.addEventListener('pointermove', e => {
             if (!pointers.has(e.pointerId)) return;
             const prev = pointers.get(e.pointerId);
             pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-            if (downAt) downAt.moved += Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
+            // distanza dal punto di partenza (non la somma dei tremolii del dito, che faceva perdere i tocchi)
+            if (downAt) downAt.moved = Math.max(downAt.moved, Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y));
+            if (pointers.size > 1 || (downAt && downAt.moved > SLOP)) cancelHold();
             if (pointers.size === 1 && state.mode === 'manual') {
-                if (state.follow && downAt && downAt.moved > 8) { state.follow = false; lastInfoKey = ''; renderInfo(); }
+                if (downAt && downAt.moved <= SLOP) return;
+                if (state.follow && downAt) { state.follow = false; lastInfoKey = ''; renderInfo(); }
                 const k = 1 / DEG / ppr;
                 state.az = A.norm360(state.az - (e.clientX - prev.x) * k / Math.max(0.25, Math.cos(state.alt * DEG)));
                 state.alt = Math.max(-89.5, Math.min(89.5, state.alt + (e.clientY - prev.y) * k));
@@ -1382,10 +1416,12 @@
             }
         });
         const endPointer = e => {
-            const wasSingle = pointers.size === 1;
+            const wasSingle = pointers.size === 1 && pointers.has(e.pointerId);
+            cancelHold();
             pointers.delete(e.pointerId);
             if (pointers.size < 2) pinch0 = 0;
-            if (wasSingle && downAt && downAt.moved < 8 && performance.now() - downAt.t < 600 && e.type === 'pointerup') {
+            if (wasSingle && downAt && !downAt.held && !downAt.multi && downAt.moved <= SLOP && e.type === 'pointerup') {
+                if (inFs() && !state.measure) { toggleUi(); downAt = null; return; }
                 const r = el.overlay.getBoundingClientRect();
                 pickAt(e.clientX - r.left, e.clientY - r.top, e.pointerType === 'touch' ? 26 : 16);
             }
@@ -1421,13 +1457,13 @@
                 consider({ type: 'moon' }, vis(moon.hor), 8 + discRadius({ type: 'moon' }));
             }
             if (state.layers.planets) {
-                planetPos.forEach(pl => { if (pl.mag <= limitMag + 1.5) consider({ type: 'planet', id: pl.id }, vis(pl.hor), 6); });
+                planetPos.forEach(pl => { if (pl.mag <= limitMag + 1.5) consider({ type: 'planet', id: pl.id }, vis(pl.hor), 14); });
                 if (cfg.minor) minorPos.forEach(m => { if (!m.old && m.mag <= limitMag + (m.type === 'com' ? 2 : 0.4)) consider({ type: m.type, id: m.id }, vis(m.hor), 4); });
                 if (shortFov() < 4) jupMoons.forEach(m => { if (!m.hidden) consider({ type: 'jm', id: m.id }, vis(m.hor), 2); });
             }
             if (cfg.sats) satPos.forEach(m => { if (m.lit) consider({ type: 'sat', id: m.id }, vis(m.hor), 6); });
             if (state.layers.messier) {
-                data.messier.forEach((m, i) => { if (m.mag === null || m.mag <= limitMag + 1.2) consider({ type: 'messier', i }, vis(toHor(m.vec)), 2); });
+                data.messier.forEach((m, i) => { if (m.mag === null || m.mag <= limitMag + 1.2) consider({ type: 'messier', i }, vis(toHor(m.vec)), 6); });
                 if (cfg.dso && extra.dso && dayK < 0.6) {
                     const D = extra.dso, fov = shortFov(), lim = Math.min(15.5, limitMag + (fov < 10 ? 2.5 : fov < 30 ? 1.2 : fov < 60 ? 0.2 : -0.9)), at = unproject(x, y), v = at && fromHor(at);
                     if (v) for (let i = 0; i < D.n; i++) {
@@ -1442,13 +1478,12 @@
                     if (S.mag[i] > limitMag) break;
                     const h = toHor(starVec(i));
                     if (S.mag[i] + ext(altOf(h)) > limitMag) continue;
-                    consider({ type: 'star', i }, vis(h, 0), (limitMag - S.mag[i]) * 0.9);
+                    consider({ type: 'star', i }, vis(h, 0), (limitMag - S.mag[i]) * 2.2);   // tra vicine vince la più luminosa
                 }
                 if (!best && cfg.faint) faint.fields.forEach(f => f.mag.forEach((m, i) => { if (m <= limitMag) consider({ type: 'pt', ra: f.ra[i], dec: f.dec[i], name: `Stella di magnitudine ${m.toFixed(1).replace('.', ',')}`, sub: 'Catalogo Tycho-2', mag: m, bv: f.bv[i] }, vis(toHor([f.vec[i * 3], f.vec[i * 3 + 1], f.vec[i * 3 + 2]]), 0), 0); }));
             }
             if (state.measure) { measureTap(best, x, y); return; }
-            // a schermo intero il tocco sul vuoto chiude la scheda, poi nasconde o mostra i comandi
-            if (!best && el.stage && el.stage.classList.contains('sg-fs') && !state.selected) el.stage.classList.toggle('sm-ui-hidden');
+            if (!best && inFs()) { say('Qui non c\'è nessun oggetto.', 1500); return; }
             if (!best || !state.selected || JSON.stringify(best) !== JSON.stringify(state.selected)) { state.follow = false; state.guide = false; }
             state.selected = best;
             renderInfo();
@@ -1903,6 +1938,7 @@
             if (el.stage) el.stage.classList.toggle('sm-night', !!state.layers.night);
             renderLayerBar();
             requestRender();
+            if (opts.onLayers) opts.onLayers();
         }
         function renderLayerBar() {
             if (!el.layerBar.children.length) {
@@ -1915,7 +1951,9 @@
                         state.layers[l.id] = !state.layers[l.id];
                         applyLayers();
                         if (l.id === 'atmosphere') updatePositions();
-                        say(`${l.name}: ${state.layers[l.id] ? 'attivo' : 'disattivato'}`, 1600);
+                        if (l.id === 'art') setCfg('art', state.layers.art);
+                        const why = l.id === 'art' && state.layers.art && (!artCulture() ? 'ci sono solo con le culture occidentali (⚙️ Cielo)' : dayK >= 0.85 ? 'si vedono quando fa buio' : '');
+                        say(why ? `${l.name}: ${why}` : `${l.name}: ${state.layers[l.id] ? 'attivo' : 'disattivato'}`, why ? 4000 : 1600);
                         onChange();
                     });
                     el.layerBar.appendChild(b);
@@ -2107,6 +2145,7 @@
             cfg[k] = v;
             try { root.localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) { /* solo per questa sessione */ }
             if (k === 'culture') rebuildFigures();
+            if (k === 'art') state.layers.art = !!v;
             if (k === 'landscape') loadHorizon();
             if (k === 'refraction' || k === 'minor' || k === 'sats') { rtsMemo.key = ''; chartMemo.key = ''; minorMemo.n = -1; updatePositions(); }
             applyLayers();
@@ -2294,7 +2333,8 @@
         setTime(state.t, true);
         applyLayers();
         return { setLocation, setDate, setTime, setActive, getState, applyState, search, setLive, setPlaying, setFov, setCfg, setCatalogs, setComets, setSatellites, loadHorizon,
-                 setMeasure, measureInfo, image, planCandidates, sunAltAt, goTo, localDate, say, speedText, SPEEDS,
+                 setMeasure, measureInfo, image, planCandidates, sunAltAt, bortleBlocked, toggleUi,
+                 setLayer(id, on) { if (LAYER_BY_ID[id]) { state.layers[id] = !!on; applyLayers(); if (id === 'atmosphere') updatePositions(); onChange(); } }, goTo, localDate, say, speedText, SPEEDS,
                  setSpeed(v) { state.speed = v; renderHeader(); },
                  lookAt(az, alt) { stopGyro(); state.follow = false; state.az = A.norm360(az); state.alt = alt; requestRender(); },
                  cfg, extra, state,

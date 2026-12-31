@@ -36,6 +36,19 @@
         const range = (k, label, min, max, s, text) => `<label class="block text-sm text-slate-100"><span class="flex justify-between gap-2"><span>${label}</span><span class="text-slate-400" data-out="${k}">${text(cfg[k])}</span></span><input type="range" data-cfg-num="${k}" min="${min}" max="${max}" step="${s}" value="${cfg[k]}" class="w-full accent-blue-500"></label>`;
         const NUM = { bortle: v => `${v} · ${C.BORTLE[v][1]}`, starSize: v => `×${(+v).toFixed(1).replace('.', ',')}`, labels: v => (+v < 0.6 ? 'poche' : +v > 1.5 ? 'molte' : 'normali'), mw: v => `${Math.round(v * 100)}%`, magMax: v => (+v ? `fino a ${String(v).replace('.', ',')}` : 'automatico') };
 
+        const NOTES = { atm: ['Ora non ha effetto: il livello «Atmosfera» è spento.', chip('data-atm', 'Accendi Atmosfera')], giorno: ['Ora non ha effetto: è giorno e le stelle non si vedono sotto nessun cielo.', chip('data-moment="dark"', '🌌 Vai al buio pieno')],
+            crepuscolo: ['Effetto ridotto: c\'è ancora la luce del crepuscolo.', chip('data-moment="dark"', '🌌 Vai al buio pieno')], limite: ['Sulle stelle non ha effetto: comanda il «Limite di magnitudine» impostato qui sotto.', ''] };
+        function bortleNote() {
+            const n = NOTES[view.bortleBlocked()];
+            return n ? `<div class="mt-1 flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/50 bg-amber-950/50 px-2 py-1.5 text-xs text-amber-200"><span class="flex-1 min-w-[9rem]">⚠️ ${n[0]}</span>${n[1]}</div>` : '';
+        }
+        let noteKey = null;
+        function updateNote() {
+            const e = box.querySelector('[data-bortle-note]'), k = view.bortleBlocked();
+            if (!e) { noteKey = null; return; }
+            if (k !== noteKey || !!e.firstChild !== !!k) { noteKey = k; e.innerHTML = bortleNote(); }
+        }
+
         // ------------------------------------------------ schede
         const PAGES = {
             tempo() {
@@ -59,11 +72,11 @@
             },
             cielo() {
                 const cu = view.extra.cultures;
-                return `${range('bortle', 'Buio del cielo (scala di Bortle)', 1, 9, 1, NUM.bortle)}
+                return `<div>${range('bortle', 'Buio del cielo (scala di Bortle)', 1, 9, 1, NUM.bortle)}<div data-bortle-note>${bortleNote()}</div></div>
                     ${select('landscape', 'Paesaggio', Object.entries(C.LANDSCAPES).map(([k, v]) => [k, v.name]))}
                     ${select('proj', 'Proiezione', Object.entries(C.PROJ).map(([k, v]) => [k, `${v.name} — ${v.hint}`]))}
                     ${select('culture', 'Cultura del cielo', [['iau', 'Moderna (IAU)']].concat(cu ? cu.list.map(c => [c.id, c.name]) : []))}
-                    ${head('Mostra anche')}<div class="grid sm:grid-cols-2 gap-x-4">${check('art', 'Disegni delle costellazioni', 'solo con le culture occidentali')}${check('asterisms', 'Asterismi', 'Grande Carro, Triangolo Estivo…')}${check('radiants', 'Radianti degli sciami', 'nei giorni vicini al massimo')}${check('equator', 'Equatore celeste')}${check('galactic', 'Equatore galattico')}${check('points', 'Poli, zenit e centro galattico')}</div>
+                    ${head('Mostra anche')}<div class="grid sm:grid-cols-2 gap-x-4">${check('asterisms', 'Asterismi', 'Grande Carro, Triangolo Estivo…')}${check('radiants', 'Radianti degli sciami', 'nei giorni vicini al massimo')}${check('equator', 'Equatore celeste')}${check('galactic', 'Equatore galattico')}${check('points', 'Poli, zenit e centro galattico')}</div>
                     ${head('Aspetto')}${range('starSize', 'Grandezza delle stelle', 0.5, 2, 0.1, NUM.starSize)}${range('labels', 'Etichette', 0.2, 2.4, 0.2, NUM.labels)}${range('mw', 'Via Lattea', 0, 2.5, 0.1, NUM.mw)}${range('magMax', 'Limite di magnitudine', 0, 11, 0.5, NUM.magMax)}
                     ${head('Realismo')}${check('refraction', 'Rifrazione atmosferica', 'gli astri bassi appaiono fino a mezzo grado più alti')}${check('extinction', 'Assorbimento dell\'aria', 'vicino all\'orizzonte le stelle si spengono')}`;
             },
@@ -137,6 +150,7 @@
             tick();
         }
         function tick() {
+            updateNote();
             const n = box.querySelector('[data-now]');
             if (!n) return;
             const d = new Date(st.t);
@@ -156,6 +170,7 @@
             if (c) view.setTime(c.t); else view.say('In questo giorno non succede.', 2500);
         }
         const actions = {
+            atm: () => view.setLayer('atmosphere', true),
             tabId: v => { tab = v; render(); }, close: () => close(),
             live: () => { view.setLive(!st.live); render(); }, step: v => { step = +v; render(); }, jump: v => { jump(+v); render(); },
             play: v => { if (+v) { view.setSpeed(Math.abs(st.speed) * +v); view.setPlaying(true); } else view.setPlaying(false); render(); },
@@ -182,18 +197,24 @@
         });
         box.addEventListener('change', e => {
             const d = e.target.dataset;
+            if (d.cfgNum) { clearTimeout(peek); peek = setTimeout(endPeek, 500); }
             if (d.cfg) { view.setCfg(d.cfg, e.target.checked); if (d.cfg === 'sats' && e.target.checked && !view.extra.sats.length) actions.refresh(); }
             if (d.cfgSel) view.setCfg(d.cfgSel, e.target.value);
         });
+        let peek = null;
+        const endPeek = () => { clearTimeout(peek); box.classList.remove('sm-peek'); box.querySelectorAll('.sm-peek-on').forEach(x => x.classList.remove('sm-peek-on')); };
         box.addEventListener('input', e => {
             const k = e.target.dataset.cfgNum;
             if (!k) return;
-            view.setCfg(k, +e.target.value);
+            // mentre si trascina il cursore il pannello si fa trasparente, per vedere l'effetto sul cielo
+            box.classList.add('sm-peek'); e.target.closest('label').classList.add('sm-peek-on');
+            clearTimeout(peek); peek = setTimeout(endPeek, 1500);
+            view.setCfg(k, +e.target.value); updateNote();
             box.querySelector(`[data-out="${k}"]`).textContent = NUM[k](+e.target.value);
         });
         function open(t) { if (t) tab = t; box.classList.remove('hidden'); render(); }
         function close() { box.classList.add('hidden'); if (view.measureInfo()) view.setMeasure(false); if (opts.onClose) opts.onClose(); }
-        return { open, close, toggle: () => (box.classList.contains('hidden') ? open() : close()), tick, render, onMeasure: () => { if (tab === 'strumenti') render(); } };
+        return { open, close, toggle: () => (box.classList.contains('hidden') ? open() : close()), tick, render, onLayers: updateNote, onMeasure: () => { if (tab === 'strumenti') render(); } };
     }
     return { mount, CREDITS };
 });

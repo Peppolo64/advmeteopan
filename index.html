@@ -342,12 +342,23 @@
         #smStage.sg-fs > .sm-top { top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: 60px; flex-direction: column; align-items: flex-start; }
         #smStage.sg-fs > .sm-top input { background: rgba(15, 23, 42, 0.82); }
         #smStage.sg-fs > .sm-say { top: calc(max(8px, env(safe-area-inset-top)) + 84px); left: 8px; right: 60px; text-shadow: 0 0 4px #000; pointer-events: none; }
+        #smStage.sg-fs > .sm-say:not(:empty) { background: rgba(8, 14, 30, 0.85); color: #e2e8f0; border-radius: 10px; padding: 6px 10px; margin-top: 8px; width: fit-content; margin-inline: auto; }
         #smStage.sg-fs > .sm-time { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); background: rgba(2, 6, 23, 0.72); }
         #smStage.sg-fs #smTimeline { height: 3rem; }
         #smStage.sg-fs #smLayerBar { position: absolute; right: max(6px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); bottom: 132px; width: 3rem; background: rgba(2, 6, 23, 0.6); z-index: 3; }
         #smStage.sg-fs #smLayerBar > * { flex: 0 0 auto; min-height: 36px; }
         #smStage.sg-fs .sm-tools { top: auto; right: 62px; bottom: 136px; }
         #smStage.sg-fs #smReadout { bottom: 138px; right: 108px; font-size: 10px; letter-spacing: -0.3px; background: none; text-shadow: 0 0 4px #000; white-space: nowrap; overflow: hidden; text-align: left; }
+        /* pulsante fisso dei comandi: solo a schermo intero, resta anche quando il resto è nascosto */
+        #smUiBtn { display: none; }
+        #smStage.sg-fs > #smUiBtn { display: flex; align-items: center; justify-content: center; z-index: 6; width: 38px; height: 38px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.5); background: rgba(15, 23, 42, 0.6); color: #e2e8f0; opacity: 0.8;
+            top: max(8px, env(safe-area-inset-top)); right: calc(max(6px, env(safe-area-inset-right)) + 54px); }
+        #smStage.sg-fs.sm-ui-hidden > #smUiBtn { opacity: 0.45; }
+        #smOverlay { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+        #smPanel.sm-peek { background: rgba(8, 14, 30, 0.12) !important; border-color: transparent; }
+        #smPanel.sm-peek * { visibility: hidden; }
+        #smPanel.sm-peek .sm-peek-on, #smPanel.sm-peek .sm-peek-on * { visibility: visible; }
+        #smPanel.sm-peek .sm-peek-on { background: rgba(8, 14, 30, 0.9); border-radius: 8px; box-shadow: 0 0 0 6px rgba(8, 14, 30, 0.9); }
         .sm-panel-body { max-height: 340px; }
         #smStage.sg-fs #smPanel { left: max(8px, env(safe-area-inset-left)); right: 62px; bottom: 138px; z-index: 5; background: rgba(8, 14, 30, 0.95); }
         #smStage.sg-fs .sm-panel-body { max-height: min(52vh, 420px); }
@@ -355,9 +366,9 @@
         #smStage.sg-fs #smInfo { top: 108px; left: max(8px, env(safe-area-inset-left)); max-height: calc(100% - 250px); z-index: 4; }
         #smStage.sg-fs.sm-ui-hidden > .sm-top, #smStage.sg-fs.sm-ui-hidden > .sm-say, #smStage.sg-fs.sm-ui-hidden > .sm-time,
         #smStage.sg-fs.sm-ui-hidden #smLayerBar, #smStage.sg-fs.sm-ui-hidden .sm-tools, #smStage.sg-fs.sm-ui-hidden #smReadout { display: none; }
-        #smStage.sg-fs.sm-ui-hidden #smInfo { top: 8px; max-height: calc(100% - 16px); }
+        #smStage.sg-fs.sm-ui-hidden #smInfo { top: 54px; max-height: calc(100% - 62px); }
         @media (orientation: landscape) and (max-height: 500px) {
-            #smStage.sg-fs > .sm-top { flex-direction: row; right: 60px; }
+            #smStage.sg-fs > .sm-top { flex-direction: row; right: 106px; }
             #smStage.sg-fs > .sm-time { right: 62px; }
             #smStage.sg-fs #smTimeline { height: 2rem; }
             #smStage.sg-fs #smLayerBar { bottom: 8px; }
@@ -1054,6 +1065,7 @@
                                 </div>
                                 <div id="smLayerBar" class="flex flex-col w-12 shrink-0 rounded-lg overflow-y-auto border border-slate-700 bg-slate-900/70" aria-label="Impostazioni della mappa"></div>
                             </div>
+                            <button id="smUiBtn" type="button" title="Mostra o nascondi i comandi" aria-label="Mostra o nascondi i comandi"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M15 5v14"/></svg></button>
                             <div id="smPanel" class="hidden bg-slate-900/90 border border-slate-600 rounded-lg p-2"></div>
                             <div class="sm-time bg-slate-900/70 border border-slate-700 rounded-lg p-2 space-y-1">
                                 <div class="flex flex-wrap items-center gap-x-1 gap-y-1 text-sm">
@@ -1076,7 +1088,7 @@
                                 <canvas id="smTimeline" class="w-full h-16 block rounded cursor-ew-resize"></canvas>
                             </div>
                         </div>
-                        <p class="text-[10px] text-slate-500">Tocca un oggetto per i dettagli; con ⚙️ trovi tempo, eventi, aspetto del cielo, cataloghi, strumenti e l'elenco delle fonti con le licenze.</p>
+                        <p class="text-[10px] text-slate-500">Tocca un oggetto per i dettagli (a schermo intero tieni premuto: il tocco breve mostra o nasconde i comandi); con ⚙️ trovi tempo, eventi, aspetto del cielo, cataloghi, strumenti e l'elenco delle fonti con le licenze.</p>
                     </div>
                 </details>
                 <div class="sg-closed hidden">
@@ -3420,10 +3432,10 @@ function renderPassesTable(passes) {
             });
             smViewLoading = Promise.all([loadThree(), loadSkyData(), smData.script('astronomy.js', 'Astronomy')]).then(([THREE, data, AE]) => {
                 smView = SkyStarMap.createView({ THREE, SunCalc, data, AE, cloudsAt: starMapCloudsAt, online: smData.online, horizon: smData.horizon, faintStars: smData.faintStars,
-                    onTime: () => { if (smPanel) smPanel.tick(); }, onMeasure: () => { if (smPanel) smPanel.onMeasure(); }, elements: {
+                    onTime: () => { if (smPanel) smPanel.tick(); }, onMeasure: () => { if (smPanel) smPanel.onMeasure(); }, onLayers: () => { if (smPanel) smPanel.onLayers(); }, elements: {
                     stage: $('smStage'), viewer: $('smViewer'), canvas: $('smCanvas'), overlay: $('smOverlay'), info: $('smInfo'),
                     layerBar: $('smLayerBar'), timeline: $('smTimeline'), status: $('smStatus'), readout: $('smReadout'),
-                    search: $('smSearch'), searchList: $('smSearchList'), binoBtn: $('smBino'), zoomIn: $('smZoomIn'), zoomOut: $('smZoomOut'),
+                    search: $('smSearch'), searchList: $('smSearchList'), binoBtn: $('smBino'), uiBtn: $('smUiBtn'), zoomIn: $('smZoomIn'), zoomOut: $('smZoomOut'),
                     place: $('smPlaceLabel'), coords: $('smCoordsLabel'), deviceBtn: $('smDeviceBtn'), panelBtn: $('smPanelBtn'),
                     modeButtons: Array.from(document.querySelectorAll('[data-sm-mode]')),
                     scaleBtn: $('smScaleBtn'), prevBtn: $('smPrev'), nextBtn: $('smNext'), yearLabel: $('smYear'),
@@ -3588,6 +3600,7 @@ function renderPassesTable(passes) {
             if (sgFullscreenEl) exitSkyFullscreen(true);
             sgFullscreenEl = target;
             target.classList.add('sg-fs');
+            if (id === 'smStage' && smView) smView.say('Tocca per nascondere o mostrare i comandi · tieni premuto su un oggetto per la scheda', 5000);
             document.body.classList.add('sg-fs-lock');
             try { history.pushState({ sgFs: id }, ''); } catch (e) { /* ignora */ }
             const de = document.documentElement;

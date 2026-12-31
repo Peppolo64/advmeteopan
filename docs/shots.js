@@ -53,7 +53,7 @@ const top = (p, sel, off) => p.evaluate(([s, o]) => { const e = document.querySe
 async function map(p, fs) {
     await show(p, 'sectionStarMap', 300);
     await p.waitForFunction('smView && smView.extra.dso', null, { timeout: 30000 });
-    if (fs) { await p.click('[data-fs-target="smStage"]'); await p.waitForTimeout(500); }
+    if (fs) { await p.click('[data-fs-target="smStage"]'); await p.evaluate(() => smView.say('')); await p.waitForTimeout(500); }
 }
 const look = (p, iso, az, alt, fov, cfg) => p.evaluate(([t, a, h, f, c]) => { Object.entries(c || {}).forEach(([k, v]) => smView.setCfg(k, v)); smView.setTime(t); smView.lookAt(a, h); smView.setFov(f); }, [Date.parse(iso), az, alt, fov, cfg]).then(() => p.waitForTimeout(700));
 const NIGHT = '2027-07-03T21:30:00Z';

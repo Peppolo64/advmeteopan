@@ -166,8 +166,9 @@ Un planetario completo, pensato per l'occhio nudo e il binocolo. Si apre da **Ci
 |---|---|
 | Trascina | Gira lo sguardo |
 | Pizzica, rotella, **＋ －** | Ingrandisce, da tutto il cielo fino al disco dei pianeti |
-| Tocca un oggetto | Apre la scheda |
-| Tocca il vuoto (a schermo intero) | Nasconde o mostra i comandi |
+| **Tieni premuto** su un oggetto (mezzo secondo) | Apre la scheda. Tra oggetti vicini vince il più luminoso |
+| Tocco breve **a schermo intero** | Nasconde o mostra i comandi, ovunque tocchi. Lo fa anche il pulsante fisso in alto, sempre visibile |
+| Tocco breve nella vista normale | Apre la scheda dell'oggetto |
 | **🧭 Giroscopio** | La mappa segue il telefono puntato verso il cielo |
 | **🔭** | Cerchio che mostra il campo del tuo binocolo |
 | **⚙️** | Pannello con tempo, eventi, cielo, oggetti e strumenti |
@@ -180,7 +181,7 @@ Un planetario completo, pensato per l'occhio nudo e il binocolo. Si apre da **Ci
 |---|---|---|---|---|
 | Lo porta al centro | Resta agganciato mentre il tempo scorre | Ti indica da che parte girare il telefono | Lo salva nella ricerca | Disegna il suo percorso nel cielo |
 
-**🎚️ Livelli** (barra a destra): stelle, nomi, figure e confini delle costellazioni, Sole e Luna, pianeti, oggetti profondi, Via Lattea, griglie, eclittica, suolo, atmosfera, nuvole previste e notte rossa.
+**🎚️ Livelli** (barra a destra): stelle, nomi, figure, **disegni** e confini delle costellazioni, Sole e Luna, pianeti, oggetti profondi, Via Lattea, griglie, eclittica, suolo, atmosfera, nuvole previste e notte rossa.
 
 ### ⚙️ Il pannello
 
@@ -194,11 +195,11 @@ Un planetario completo, pensato per l'occhio nudo e il binocolo. Si apre da **Ci
 - **🕒 Tempo**: orologio in diretta, scorrimento avanti **e indietro** da tempo reale a 1 giorno al secondo, salti da 1 minuto a 1 anno, alba, tramonto, buio pieno, e qualsiasi data **dall'anno −2999 al 4999**.
 - **🗓️ Eventi**: i prossimi 12 mesi di fasi lunari, eclissi visibili da dove sei, opposizioni, elongazioni, incontri tra pianeti e sciami. Tocca un evento e la mappa ci va.
 - **🌌 Cielo**:
-  - **Buio del cielo** (scala di Bortle da 1 a 9): la mappa mostra solo le stelle che vedresti davvero;
+  - **Buio del cielo** (scala di Bortle da 1 a 9): la mappa mostra solo le stelle che vedresti davvero. Vale di notte e con il livello **Atmosfera** acceso; se in quel momento non ha effetto, il pannello ti dice perché;
   - **Paesaggio**: piatto, colline, montagne, mare, bosco, città oppure **orizzonte reale**;
   - **Proiezione**: stereografica, prospettica, occhio di pesce, equivalente, ortografica;
   - **Cultura del cielo**: 12 culture oltre a quella moderna (cinese, norrena, maori, hawaiana…);
-  - disegni delle costellazioni, asterismi e radianti degli sciami.
+  - asterismi e radianti degli sciami.
 
 <p align="center">
   <img src="docs/img/pannello-oggetti.webp" width="240" alt="☄️ Oggetti">
@@ -568,7 +569,7 @@ cd android && ./gradlew :app:assembleDebug
 
 ## 🔢 Versioni
 
-Formato **`MAGGIORE.MINORE.CORREZIONE.BUILD`**, per esempio `3.17.1.45`.
+Formato **`MAGGIORE.MINORE.CORREZIONE.BUILD`**, per esempio `3.18.0.50`.
 
 | Numero | Quando avanza |
 |---|---|
