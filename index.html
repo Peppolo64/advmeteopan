@@ -209,6 +209,8 @@
             -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-top: 1px solid rgb(var(--sg-slate-800)); }
         .sg-bnav { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.2rem; padding: 0.35rem 0.1rem; border-radius: 0.75rem;
             font-size: 10.5px; font-weight: 600; color: rgb(var(--sg-slate-400)); position: relative; }
+        .sg-bnav > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sg-navbtn > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .sg-bnav.is-active { color: rgb(var(--sg-accent-400)); background: rgb(var(--sg-accent-500) / 0.1); }
         .sg-bnav.is-active::before { content: ''; position: absolute; top: -0.3rem; left: 30%; right: 30%; height: 2px; border-radius: 2px; background: rgb(var(--sg-accent-400)); }
         @media (min-width: 1024px) { .sg-bottomnav { display: none; } }
@@ -1284,13 +1286,15 @@
                         </div>
                     </details>
                     <details id="sgNavCard" class="sg-fold sg-card bg-slate-800 rounded-2xl border border-slate-700 p-5" data-fold="nav">
-                        <summary class="sg-foldsum list-none cursor-pointer select-none flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><h3 class="text-base font-bold text-white">🧭 Barra dei moduli</h3><span class="sg-chev text-slate-400 text-xs">▾</span></summary>
+                        <summary class="sg-foldsum list-none cursor-pointer select-none flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><h3 class="text-base font-bold text-white">🧭 Schede e voci</h3><span class="sg-chev text-slate-400 text-xs">▾</span></summary>
                         <div class="space-y-3 pt-3">
-                            <p class="text-[11px] text-slate-400">Scegli quali moduli vedere nella barra, in che ordine e quale aprire all'avvio. «Snapshot &amp; App» resta sempre visibile.</p>
-                            <div id="sgNavList" class="space-y-1.5"></div>
+                            <p class="text-[11px] text-slate-400">Rinomina e riordina le schede della barra e le loro voci, anche spostandole da una scheda all'altra. Un nome lasciato vuoto torna quello originale.</p>
                             <label class="block text-[11px] text-slate-400">All'avvio apri
                                 <select id="sgNavStart" class="mt-1 w-full bg-slate-900 border border-slate-600 rounded-lg px-2 py-1.5 text-sm text-slate-100"></select></label>
-                            <button type="button" id="sgNavReset" class="text-[11px] px-2.5 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700">Ripristina</button>
+                            <label class="block text-[11px] text-slate-400">Pannello di controllo all'avvio
+                                <select id="sgNavPanel" class="mt-1 w-full bg-slate-900 border border-slate-600 rounded-lg px-2 py-1.5 text-sm text-slate-100"><option value="open">Aperto</option><option value="closed">Chiuso</option></select></label>
+                            <div id="sgNavList" class="space-y-2"></div>
+                            <button type="button" id="sgNavReset" class="text-[11px] px-2.5 py-1 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700">Ripristina gli originali</button>
                         </div>
                     </details>
                     <details id="sgDisplayCard" class="sg-fold sg-card bg-slate-800 rounded-2xl border border-slate-700 p-5" data-fold="display">

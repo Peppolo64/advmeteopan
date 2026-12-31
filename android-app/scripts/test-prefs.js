@@ -9,11 +9,24 @@ ok('barra: dati sporchi ripuliti, Snapshot sempre visibile', () => {
     assert.deepStrictEqual(c.order, ['gps', 'meteo', 'soleluna', 'cielo', 'snapshot']);
     assert.deepStrictEqual(c.hidden, ['cielo']);
     assert.strictEqual(c.start, 'last');
+    assert.strictEqual(c.panel, true);
 });
-ok('barra: modulo di apertura', () => {
-    assert.strictEqual(Nav.startModule('gps', Nav.clean(null)), 'gps');
-    assert.strictEqual(Nav.startModule('gps', Nav.clean({ start: 'cielo' })), 'cielo');
-    assert.strictEqual(Nav.startModule('meteo', Nav.clean({ hidden: ['meteo'] })), 'soleluna');
+ok('voci: spostate tra schede, mai doppie né perse; nomi ripuliti', () => {
+    const c = Nav.clean({ tabs: { gps: ['lunarCalendarPanel', 'lunarCalendarPanel', 'x', 'constructor'], meteo: ['lunarCalendarPanel'] }, names: { gps: '  Fuori   casa ', meteo: ' ' } });
+    assert.strictEqual(Nav.moduleOf(c, 'lunarCalendarPanel'), 'meteo');
+    const all = Object.values(c.tabs).flat();
+    assert.strictEqual(all.length, 14);
+    assert.strictEqual(new Set(all).size, 14);
+    assert.deepStrictEqual(c.names, { gps: 'Fuori casa' });
+});
+ok('barra: cosa si apre all\'avvio', () => {
+    const at = (last, c) => Nav.startAt(last, Nav.clean(c));
+    assert.deepStrictEqual(at('gps', null), { module: 'gps', tab: null });
+    assert.deepStrictEqual(at('gps', { start: 'cielo' }), { module: 'cielo', tab: null });
+    assert.deepStrictEqual(at('meteo', { hidden: ['meteo'] }), { module: 'soleluna', tab: null });
+    assert.deepStrictEqual(at('meteo', { start: 'lunarCalendarPanel', tabs: { gps: ['lunarCalendarPanel'] } }), { module: 'gps', tab: 'lunarCalendarPanel' });
+    // scheda svuotata: non è più nella barra
+    assert.deepStrictEqual(at('gps', { tabs: { meteo: ['sectionAltimetro', 'sectionTracking'] } }), { module: 'meteo', tab: null });
 });
 
 const Display = require('../www/sg-display.js');

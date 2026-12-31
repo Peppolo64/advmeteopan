@@ -47,7 +47,7 @@ public class MainActivity extends BridgeActivity {
         final String js = "(function f(n){var d=document.getElementById('" + id + "');if(!d){if(n<40)setTimeout(function(){f(n+1)},250);return;}"
             + "document.querySelectorAll('details[id]').forEach(function(x){if(x!==d&&x.id!=='controlPanel'&&x.open&&!x.contains(d))x.open=false;});"
             + "var p=d.parentElement;while(p){if(p.tagName==='DETAILS'&&!p.open)p.open=true;p=p.parentElement;}"
-            + "if(!d.open)d.open=true;setTimeout(function(){d.scrollIntoView({behavior:'smooth',block:'start'});},300);})(0);";
+            + "if(window.SkyUI)window.SkyUI.show('" + id + "');if(!d.open)d.open=true;setTimeout(function(){d.scrollIntoView({behavior:'smooth',block:'start'});},300);})(0);";
         final WebView wv = getBridge().getWebView();
         wv.post(() -> wv.evaluateJavascript(js, null));
     }

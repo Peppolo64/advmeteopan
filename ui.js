@@ -171,6 +171,7 @@
         try { ids = (typeof SNAP_ALL_SECTIONS !== 'undefined' ? SNAP_ALL_SECTIONS : []).concat(['sectionAltimetro']); } catch (e) { ids = []; }   // eslint-disable-line no-undef
         let labels = {};
         try { labels = typeof SNAP_LABELS !== 'undefined' ? SNAP_LABELS : {}; } catch (e) { labels = {}; }   // eslint-disable-line no-undef
+        if (window.SkyNav) labels = Object.assign({}, labels, window.SkyNav.load().names);   // nomi scelti dall'utente
         // ordine dei moduli
         return Array.from(doc.querySelectorAll('.sg-pane')).map(p => p.dataset.pane).filter(id => ids.includes(id))
             .map(id => ({ id, label: labels[id] || id, module: (paneEl(id).closest('.sg-module') || {}).dataset }));
@@ -241,6 +242,8 @@
         // su telefono la barra si richiude dopo «Aggiorna» (su desktop resta aperta)
         if (upd && cp) upd.addEventListener('click', () => { if (window.innerWidth < NARROW && !root.classList.contains('wear-app')) setTimeout(() => { cp.open = false; updateContext(); }, 0); });
         updateContext();
+        // la località viene caricata dopo di noi (a pagina completa): la barra si riscrive
+        window.addEventListener('load', () => setTimeout(updateContext, 0));
 
         // temi (sg-themes-ui.js)
         if (window.SkyThemesUI) window.SkyThemesUI.init();
@@ -271,8 +274,12 @@
         const hm = /(?:^#|&)modulo=([a-z]+)/.exec(location.hash || '');
         if (hm && moduleEl(hm[1])) state.module = hm[1];
         if (window.SkyNav) {
-            window.SkyNav.mount();
-            if (!(hm && moduleEl(hm[1]))) state.module = window.SkyNav.startModule(state.module);
+            window.SkyNav.mount({ onChange: renderSnapPanels });
+            if (!(hm && moduleEl(hm[1]))) {
+                const at = window.SkyNav.startAt(state.module);
+                state.module = at.module;
+                if (at.tab) state.tabs[at.module] = at.tab;
+            }
         }
         showModule(state.module, { initial: true });
         renderSnapPanels();
