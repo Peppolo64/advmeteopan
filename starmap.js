@@ -663,7 +663,9 @@
             return `Stella n. ${i}`;
         }
 
-        let limitMag = 6.5, dayK = 0;
+        let limitMag = 6.5, skyLimit = 6.5, dayK = 0;   // skyLimit: senza il limite scelto a mano (vale per i pianeti)
+        // il «Limite di magnitudine» vale per stelle, oggetti profondi, comete e asteroidi; senza magnitudine nota l'oggetto si nasconde
+        const within = m => !cfg.magMax || (m !== null && m <= cfg.magMax);
         function drawOverlay() {
             octx.setTransform(dpr, 0, 0, dpr, 0, 0);
             octx.clearRect(0, 0, W, H);
@@ -692,7 +694,7 @@
                 if (cfg.minor && dayK < 0.85) drawMinor(boxes, fovShort);
                 planetPos.forEach(pl => {
                     const p = projectHor(pl.hor, 60);
-                    if (!p || hidden(pl.hor) || pl.mag > limitMag + 1.5) return;
+                    if (!p || hidden(pl.hor) || pl.mag > skyLimit + 1.5) return;
                     const r = drawPlanet(pl, p);
                     text(p[0] + r + 5, p[1] + 4, pl.it, '#fdba74', F12, 'left', boxes);
                 });
@@ -717,7 +719,7 @@
             // Oggetti del cielo profondo: Messier e, ingrandendo, NGC e IC
             if (state.layers.messier && dayK < 0.6) {
                 data.messier.forEach(m => {
-                    if (m.mag !== null && m.mag > limitMag + 1.2) return;
+                    if ((m.mag !== null && m.mag > limitMag + 1.2) || !within(m.mag)) return;
                     const h = toHor(m.vec), p = projectHor(h, 20);
                     if (!p || hidden(h)) return;
                     drawDeepSymbol(p, m.type);
@@ -916,7 +918,7 @@
         function drawMinor(boxes, fov) {
             minorPos.forEach(m => {
                 const chosen = state.selected && state.selected.type === m.type && state.selected.id === m.id;
-                if (!chosen && (m.mag > limitMag + (m.type === 'com' ? 2 : 0.4) || m.old)) return;
+                if (!chosen && (m.mag > limitMag + (m.type === 'com' ? 2 : 0.4) || !within(m.mag) || m.old)) return;
                 const p = projectHor(m.hor, 20);
                 if (!p || hidden(m.hor)) return;
                 if (m.type === 'com') {
@@ -1014,6 +1016,7 @@
             for (let i = 0; i < D.n && count < max; i++) {
                 const mag = D.mag[i];
                 if (mag > lim && !(mag === 99 && fov < 3)) { if (mag < 99 && fov >= 3) break; if (mag < 99) continue; }
+                if (!within(mag)) continue;
                 const x = D.vec[i * 3], y = D.vec[i * 3 + 1], z = D.vec[i * 3 + 2];
                 if (x * c[0] + y * c[1] + z * c[2] < cos) continue;
                 const r = D.rows[i];
@@ -1258,6 +1261,7 @@
             const nelm = atm ? C.BORTLE[cfg.bortle][0] : C.BORTLE[1][0];
             limitMag = limitingMagnitude(shortFov(), la, atm, nelm, starCap());
             // il limite scelto a mano vale sempre, anche sotto quello naturale del cielo
+            skyLimit = limitMag;
             if (cfg.magMax) limitMag = Math.min(limitMag, cfg.magMax);
             starUniforms.uLimit.value = limitMag;
             starUniforms.uSize.value = cfg.starSize;
@@ -1459,17 +1463,17 @@
                 consider({ type: 'moon' }, vis(moon.hor), 8 + discRadius({ type: 'moon' }));
             }
             if (state.layers.planets) {
-                planetPos.forEach(pl => { if (pl.mag <= limitMag + 1.5) consider({ type: 'planet', id: pl.id }, vis(pl.hor), 14); });
-                if (cfg.minor) minorPos.forEach(m => { if (!m.old && m.mag <= limitMag + (m.type === 'com' ? 2 : 0.4)) consider({ type: m.type, id: m.id }, vis(m.hor), 4); });
+                planetPos.forEach(pl => { if (pl.mag <= skyLimit + 1.5) consider({ type: 'planet', id: pl.id }, vis(pl.hor), 14); });
+                if (cfg.minor) minorPos.forEach(m => { if (!m.old && within(m.mag) && m.mag <= limitMag + (m.type === 'com' ? 2 : 0.4)) consider({ type: m.type, id: m.id }, vis(m.hor), 4); });
                 if (shortFov() < 4) jupMoons.forEach(m => { if (!m.hidden) consider({ type: 'jm', id: m.id }, vis(m.hor), 2); });
             }
             if (cfg.sats) satPos.forEach(m => { if (m.lit) consider({ type: 'sat', id: m.id }, vis(m.hor), 6); });
             if (state.layers.messier) {
-                data.messier.forEach((m, i) => { if (m.mag === null || m.mag <= limitMag + 1.2) consider({ type: 'messier', i }, vis(toHor(m.vec)), 6); });
+                data.messier.forEach((m, i) => { if (within(m.mag) && (m.mag === null || m.mag <= limitMag + 1.2)) consider({ type: 'messier', i }, vis(toHor(m.vec)), 6); });
                 if (cfg.dso && extra.dso && dayK < 0.6) {
                     const D = extra.dso, fov = shortFov(), lim = Math.min(15.5, limitMag + (fov < 10 ? 2.5 : fov < 30 ? 1.2 : fov < 60 ? 0.2 : -0.9)), at = unproject(x, y), v = at && fromHor(at);
                     if (v) for (let i = 0; i < D.n; i++) {
-                        if ((D.mag[i] > lim && !(D.mag[i] === 99 && fov < 3)) || (FAINT_TYPES[D.rows[i][1]] && fov > 4)) continue;
+                        if (!within(D.mag[i]) || (D.mag[i] > lim && !(D.mag[i] === 99 && fov < 3)) || (FAINT_TYPES[D.rows[i][1]] && fov > 4)) continue;
                         if (D.vec[i * 3] * v[0] + D.vec[i * 3 + 1] * v[1] + D.vec[i * 3 + 2] * v[2] < Math.cos(Math.min(3, radius * 1.5 / ppr))) continue;
                         consider({ type: 'dso', id: D.rows[i][0] }, vis(toHor([D.vec[i * 3], D.vec[i * 3 + 1], D.vec[i * 3 + 2]])), 1);
                     }

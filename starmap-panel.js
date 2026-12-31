@@ -77,7 +77,7 @@
                     ${select('proj', 'Proiezione', Object.entries(C.PROJ).map(([k, v]) => [k, `${v.name} — ${v.hint}`]))}
                     ${select('culture', 'Cultura del cielo', [['iau', 'Moderna (IAU)']].concat(cu ? cu.list.map(c => [c.id, c.name]) : []))}
                     ${head('Mostra anche')}<div class="grid sm:grid-cols-2 gap-x-4">${check('asterisms', 'Asterismi', 'Grande Carro, Triangolo Estivo…')}${check('radiants', 'Radianti degli sciami', 'nei giorni vicini al massimo')}${check('equator', 'Equatore celeste')}${check('galactic', 'Equatore galattico')}${check('points', 'Poli, zenit e centro galattico')}</div>
-                    ${head('Aspetto')}${range('starSize', 'Grandezza delle stelle', 0.5, 2, 0.1, NUM.starSize)}${range('labels', 'Etichette', 0.2, 2.4, 0.2, NUM.labels)}${range('mw', 'Via Lattea', 0, 2.5, 0.1, NUM.mw)}${range('magMax', 'Limite di magnitudine', 0, 11, 0.5, NUM.magMax)}
+                    ${head('Aspetto')}${range('starSize', 'Grandezza delle stelle', 0.5, 2, 0.1, NUM.starSize)}${range('labels', 'Etichette', 0.2, 2.4, 0.2, NUM.labels)}${range('mw', 'Via Lattea', 0, 2.5, 0.1, NUM.mw)}${range('magMax', 'Limite di magnitudine', 0, 11, 0.5, NUM.magMax)}<p class="text-[11px] text-slate-400">Nasconde stelle, oggetti profondi, comete e asteroidi più deboli. Pianeti, Sole e Luna restano.</p>
                     ${head('Realismo')}${check('refraction', 'Rifrazione atmosferica', 'gli astri bassi appaiono fino a mezzo grado più alti')}${check('extinction', 'Assorbimento dell\'aria', 'vicino all\'orizzonte le stelle si spengono')}`;
             },
             oggetti() {

@@ -257,7 +257,7 @@ Ogni voce accende o spegne un livello. Quelle accese sono colorate.
   - **Paesaggio**: piatto, colline, montagne, mare, bosco, città oppure **orizzonte reale**;
   - **Proiezione**: stereografica, prospettica, occhio di pesce, equivalente, ortografica;
   - **Cultura del cielo**: 12 culture oltre a quella moderna (cinese, norrena, maori, hawaiana…);
-  - **Limite di magnitudine**: nasconde le stelle più deboli del valore scelto (in «automatico» decide la mappa);
+  - **Limite di magnitudine**: nasconde stelle, Messier, NGC/IC, comete e asteroidi più deboli del valore scelto; pianeti, Sole e Luna restano (in «automatico» decide la mappa);
   - asterismi e radianti degli sciami.
 
 <p align="center">
@@ -680,7 +680,7 @@ cd android && ./gradlew :app:assembleDebug
 
 ## 🔢 Versioni
 
-Formato **`MAGGIORE.MINORE.CORREZIONE.BUILD`**, per esempio `3.18.1.51`.
+Formato **`MAGGIORE.MINORE.CORREZIONE.BUILD`**, per esempio `3.19.0.52`.
 
 | Numero | Quando avanza |
 |---|---|
