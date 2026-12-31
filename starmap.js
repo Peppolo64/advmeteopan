@@ -1238,7 +1238,7 @@
             if (cfg.faint && faint.count) cap = 11.5;
             // ingrandendo si arriva a stelle più deboli, ma un cielo chiaro ne nasconde sempre una parte
             if (state.layers.atmosphere) cap -= (C.BORTLE[1][0] - C.BORTLE[cfg.bortle][0]) * 0.5 * Math.min(1, shortFov() / 6);
-            return cfg.magMax ? Math.min(cap, cfg.magMax) : cap;
+            return cap;
         }
         /** Perché adesso il buio del cielo (Bortle) non si nota: 'atm', 'giorno', 'crepuscolo', 'limite' o '' se ha effetto */
         function bortleBlocked() {
@@ -1246,7 +1246,7 @@
             if (!state.layers.atmosphere) return 'atm';
             if (la > -0.5) return 'giorno';
             if (la > -10) return 'crepuscolo';
-            return cfg.magMax && cfg.magMax <= C.BORTLE[9][0] ? 'limite' : '';
+            return cfg.magMax && cfg.magMax <= C.BORTLE[cfg.bortle][0] - 0.5 ? 'limite' : '';
         }
         function applyBrightness() {
             const atm = state.layers.atmosphere, la = lightAlt();
@@ -1257,6 +1257,8 @@
             dayK = atm ? Math.max(0, Math.min(1, (la + 6) / 12)) : 0;
             const nelm = atm ? C.BORTLE[cfg.bortle][0] : C.BORTLE[1][0];
             limitMag = limitingMagnitude(shortFov(), la, atm, nelm, starCap());
+            // il limite scelto a mano vale sempre, anche sotto quello naturale del cielo
+            if (cfg.magMax) limitMag = Math.min(limitMag, cfg.magMax);
             starUniforms.uLimit.value = limitMag;
             starUniforms.uSize.value = cfg.starSize;
             starUniforms.uExt.value = cfg.extinction && atm ? 1 : 0;

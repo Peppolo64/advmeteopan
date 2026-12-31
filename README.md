@@ -144,6 +144,15 @@ Tutto è calcolato sul telefono, quindi funziona anche offline.
 | **☁️ Nuvole & stasera** | Voto del cielo, nuvole **ora per ora** alte, medie e basse, sezione del cielo con gli strati alle loro quote, accordo tra ECMWF, GFS e ICON |
 | **🌠 Cosa guardare** | Pianeti, Via Lattea, oggetti e costellazioni della notte; sciami, eclissi, congiunzioni e ISS; seeing e trasparenza |
 
+<p align="center">
+  <img src="docs/img/satelliti.webp" width="240" alt="Passaggi dei satelliti">
+  <img src="docs/img/punta.webp" width="240" alt="«Punta»: dove girarsi">
+  <img src="docs/img/effemeridi.webp" width="240" alt="Effemeridi 3D">
+</p>
+<p align="center"><sub>Passaggi dei satelliti &nbsp;·&nbsp; «Punta»: dove girarsi &nbsp;·&nbsp; Effemeridi 3D</sub></p>
+
+**📡 Satelliti, come si usa:** scegli un gruppo (ISS e stazioni, radioamatori, Starlink, GPS…), poi sposta la **finestra di osservazione** nelle 48 ore e scegli quanto dura la sessione. L'elenco dice ora di inizio e fine, altezza massima e se il satellite è illuminato, cioè visibile; il radar ne disegna il percorso.
+
 > [!TIP]
 > Accanto a ogni oggetto c'è **🧭 Punta**: una bussola che ti dice dove girare il telefono. La **🔴 Modalità notte** colora tutto di rosso, per non perdere l'adattamento al buio. Nell'app abbassa anche la luminosità e tiene lo schermo acceso.
 
@@ -162,18 +171,38 @@ Un planetario completo, pensato per l'occhio nudo e il binocolo. Si apre da **Ci
 
 ### 👆 Muoversi
 
+A schermo intero il cielo occupa tutto e i comandi ci stanno sopra. **Un tocco breve li nasconde o li mostra**, in qualunque punto tu tocchi; per sapere cos'è un oggetto **tieni premuto** su di lui.
+
+<p align="center">
+  <img src="docs/img/mappa-estate.webp" width="240" alt="Con i comandi">
+  <img src="docs/img/mappa-pulita.webp" width="240" alt="Solo il cielo: resta il pulsante">
+  <img src="docs/img/mappa-scheda.webp" width="240" alt="Scheda, con la pressione lunga">
+</p>
+<p align="center"><sub>Con i comandi &nbsp;·&nbsp; Solo il cielo: resta il pulsante &nbsp;·&nbsp; Scheda, con la pressione lunga</sub></p>
+
 | Gesto o tasto | Effetto |
 |---|---|
 | Trascina | Gira lo sguardo |
 | Pizzica, rotella, **＋ －** | Ingrandisce, da tutto il cielo fino al disco dei pianeti |
-| **Tieni premuto** su un oggetto (mezzo secondo) | Apre la scheda. Tra oggetti vicini vince il più luminoso |
-| Tocco breve **a schermo intero** | Nasconde o mostra i comandi, ovunque tocchi. Lo fa anche il pulsante fisso in alto, sempre visibile |
+| **Tieni premuto** mezzo secondo | Apre la scheda dell'oggetto. Tra oggetti vicini vince il più luminoso |
+| Tocco breve **a schermo intero** | Nasconde o mostra i comandi |
 | Tocco breve nella vista normale | Apre la scheda dell'oggetto |
+| **▯** pulsante in alto | Come il tocco breve. Non si sposta mai e resta anche a comandi nascosti |
+| **⛶** / **✕** | Entra ed esce dallo schermo intero (vale anche il tasto Indietro) |
 | **🧭 Giroscopio** | La mappa segue il telefono puntato verso il cielo |
 | **🔭** | Cerchio che mostra il campo del tuo binocolo |
 | **⚙️** | Pannello con tempo, eventi, cielo, oggetti e strumenti |
 
-**🔍 Ricerca**: nomi (`Vega`, `Orione`, `Giove`), sigle (`M31`, `NGC 7000`, `Caldwell 14`), comete e asteroidi (`Halley`, `Cerere`) e anche coordinate (`5h35 -5 23`). Con la casella vuota compaiono i **preferiti ☆**.
+In basso la **riga di stato** dice dove guardi: direzione, altezza, ampiezza del campo, **magnitudine limite** (le stelle più deboli mostrate) e momento del giorno. Sotto ci sono data, ora, ▶ per far scorrere il tempo e il grafico della giornata da trascinare.
+
+**🔍 Ricerca**: nomi (`Vega`, `Orione`, `Giove`), sigle (`M31`, `NGC 7000`, `Caldwell 14`), comete e asteroidi (`Halley`, `Cerere`) e anche coordinate (`5h35 -5 23`). Con la casella vuota compaiono i **preferiti ☆**. Scegliendo un risultato la mappa ci si sposta e apre la scheda.
+
+<p align="center">
+  <img src="docs/img/mappa-cerca.webp" width="240" alt="La ricerca">
+  <img src="docs/img/mappa-scheda.webp" width="240" alt="La scheda">
+  <img src="docs/img/mappa-giove.webp" width="240" alt="Giove e i suoi satelliti">
+</p>
+<p align="center"><sub>La ricerca &nbsp;·&nbsp; La scheda &nbsp;·&nbsp; Giove e i suoi satelliti</sub></p>
 
 **📇 Scheda dell'oggetto**: magnitudine, distanza, coordinate, orari, **come vederlo** (occhio nudo, binocolo o telescopio), grafico dell'altezza e, con la rete, una **foto reale**. I tasti:
 
@@ -181,7 +210,36 @@ Un planetario completo, pensato per l'occhio nudo e il binocolo. Si apre da **Ci
 |---|---|---|---|---|
 | Lo porta al centro | Resta agganciato mentre il tempo scorre | Ti indica da che parte girare il telefono | Lo salva nella ricerca | Disegna il suo percorso nel cielo |
 
-**🎚️ Livelli** (barra a destra): stelle, nomi, figure, **disegni** e confini delle costellazioni, Sole e Luna, pianeti, oggetti profondi, Via Lattea, griglie, eclittica, suolo, atmosfera, nuvole previste e notte rossa.
+### 🎚️ La barra laterale
+
+Ogni voce accende o spegne un livello. Quelle accese sono colorate.
+
+| Voce | Cosa mostra | All'avvio |
+|---|---|:---:|
+| **Stelle** | Le stelle, con colore e grandezza reali | ✅ |
+| **Nomi** | Nomi delle stelle più luminose; ingrandendo ne compaiono altri | ✅ |
+| **Figure** | Le linee che uniscono le stelle di ogni costellazione | ✅ |
+| **Costell.** | Nomi delle costellazioni | ✅ |
+| **Disegni** | Le figure mitologiche (culture occidentali). La scelta viene ricordata | |
+| **Confini** | Confini ufficiali delle 88 costellazioni | |
+| **Sole·Luna** | Sole e Luna, con fase ed eclissi | ✅ |
+| **Pianeti** | Da Mercurio a Nettuno, più comete e asteroidi | ✅ |
+| **Messier** | Oggetti del profondo cielo: Messier, NGC e IC | ✅ |
+| **Via Lattea** | La fascia della nostra galassia | ✅ |
+| **Gr. Az.** | Griglia di altezza e azimut, riferita all'orizzonte | |
+| **Gr. Eq.** | Griglia di ascensione retta e declinazione | |
+| **Eclittica** | Percorso del Sole tra le stelle e meridiano del luogo | |
+| **Suolo** | Terreno e paesaggio; spegnilo per vedere sotto l'orizzonte | ✅ |
+| **Atmosf.** | Cielo diurno, crepuscolo, chiarore delle città, rifrazione | ✅ |
+| **Nuvole** | Velo secondo la copertura prevista (la disposizione è indicativa) | |
+| **Notte** | Tutto in rosso, per non abbagliare gli occhi al buio | |
+
+<p align="center">
+  <img src="docs/img/mappa-disegni.webp" width="240" alt="Disegni">
+  <img src="docs/img/mappa-griglie.webp" width="240" alt="Griglie, eclittica e confini">
+  <img src="docs/img/mappa-notte.webp" width="240" alt="Modalità notte">
+</p>
+<p align="center"><sub>Disegni &nbsp;·&nbsp; Griglie, eclittica e confini &nbsp;·&nbsp; Modalità notte</sub></p>
 
 ### ⚙️ Il pannello
 
@@ -195,10 +253,11 @@ Un planetario completo, pensato per l'occhio nudo e il binocolo. Si apre da **Ci
 - **🕒 Tempo**: orologio in diretta, scorrimento avanti **e indietro** da tempo reale a 1 giorno al secondo, salti da 1 minuto a 1 anno, alba, tramonto, buio pieno, e qualsiasi data **dall'anno −2999 al 4999**.
 - **🗓️ Eventi**: i prossimi 12 mesi di fasi lunari, eclissi visibili da dove sei, opposizioni, elongazioni, incontri tra pianeti e sciami. Tocca un evento e la mappa ci va.
 - **🌌 Cielo**:
-  - **Buio del cielo** (scala di Bortle da 1 a 9): la mappa mostra solo le stelle che vedresti davvero. Vale di notte e con il livello **Atmosfera** acceso; se in quel momento non ha effetto, il pannello ti dice perché;
+  - **Buio del cielo** (scala di Bortle, da 1 a 9): vedi [qui sotto](#-il-buio-del-cielo-scala-di-bortle);
   - **Paesaggio**: piatto, colline, montagne, mare, bosco, città oppure **orizzonte reale**;
   - **Proiezione**: stereografica, prospettica, occhio di pesce, equivalente, ortografica;
   - **Cultura del cielo**: 12 culture oltre a quella moderna (cinese, norrena, maori, hawaiana…);
+  - **Limite di magnitudine**: nasconde le stelle più deboli del valore scelto (in «automatico» decide la mappa);
   - asterismi e radianti degli sciami.
 
 <p align="center">
@@ -210,6 +269,42 @@ Un planetario completo, pensato per l'occhio nudo e il binocolo. Si apre da **Ci
 
 - **☄️ Oggetti**: accende NGC/IC, comete, asteroidi, satelliti, stelle deboli e foto. **🔄 Aggiorna le orbite** scarica le ultime.
 - **📐 Strumenti**: sguardo a N, E, S, O e zenit; **📷 Salva immagine**; **misura** della distanza tra due punti; **pianificatore della serata**, che elenca cosa osservare nell'ordine in cui gli oggetti tramontano.
+
+### 🌌 Il buio del cielo (scala di Bortle)
+
+Dice quante stelle vedresti davvero da un certo posto. Si regola in **⚙️ → Cielo**; mentre trascini il cursore il pannello diventa trasparente, così vedi il risultato.
+
+<p align="center">
+  <img src="docs/img/mappa-bortle2.webp" width="240" alt="2 · cielo davvero buio">
+  <img src="docs/img/mappa-bortle5.webp" width="240" alt="5 · periferia lontana">
+  <img src="docs/img/mappa-bortle9.webp" width="240" alt="9 · centro città">
+</p>
+<p align="center"><sub>2 · cielo davvero buio &nbsp;·&nbsp; 5 · periferia lontana &nbsp;·&nbsp; 9 · centro città</sub></p>
+
+| Valore | Dove | Stelle visibili a occhio nudo fino a magnitudine |
+|:---:|---|:---:|
+| 1-2 | Montagna isolata, lontano da ogni luce | 7,8 - 7,3 |
+| 3-4 | Campagna, paesi vicini | 6,8 - 6,3 |
+| 5-6 | Periferia | 5,8 - 5,3 |
+| 7-9 | Città | 4,8 - 3,8 |
+
+Il valore vale **di notte e con il livello Atmosf. acceso**. Quando non ha effetto (Atmosfera spenta, giorno, crepuscolo) il pannello lo scrive e offre il tasto per rimediare. Per sapere il valore del tuo posto usa la scheda **Inquinamento luminoso**.
+
+<p align="center">
+  <img src="docs/img/mappa-avviso.webp" width="240" alt="L’avviso nel pannello">
+</p>
+<p align="center"><sub>L’avviso nel pannello</sub></p>
+
+### 🌏 Culture del cielo
+
+In **⚙️ → Cielo → Cultura del cielo** le costellazioni cambiano secondo altre tradizioni: per esempio quella cinese, con figure e nomi del tutto diversi.
+
+<p align="center">
+  <img src="docs/img/mappa-cultura.webp" width="240" alt="Il cielo invernale secondo la tradizione cinese">
+  <img src="docs/img/mappa-misura.webp" width="240" alt="Misura di un angolo">
+  <img src="docs/img/mappa-tutto.webp" width="240" alt="Tutto il cielo, a occhio di pesce">
+</p>
+<p align="center"><sub>Il cielo invernale secondo la tradizione cinese &nbsp;·&nbsp; Misura di un angolo &nbsp;·&nbsp; Tutto il cielo, a occhio di pesce</sub></p>
 
 ### 🏔️ Orizzonte reale, eclissi, pianeti
 
@@ -328,6 +423,15 @@ Uno snapshot è una **fotografia completa dell'app**, valida 48 ore. Serve in mo
 2. Premi **📸 Cattura Snapshot Offline di 48h** e aspetta la conferma ✅.
 3. In quota premi **📦 Consulta lo snapshot offline**. L'app non scarica più nulla: tutto viene dal telefono.
 
+<p align="center">
+  <img src="docs/img/snapshot.webp" width="240" alt="Cattura">
+  <img src="docs/img/snapshot-consulta.webp" width="240" alt="Consultazione senza rete">
+  <img src="docs/img/qnh.webp" width="240" alt="Mappa QNH">
+</p>
+<p align="center"><sub>Cattura &nbsp;·&nbsp; Consultazione senza rete &nbsp;·&nbsp; Mappa QNH</sub></p>
+
+Durante la consultazione un **banner arancione** ricorda che stai guardando dati salvati e quando scadono; **Esci dallo snapshot** torna in diretta. L'elenco mostra ogni snapshot con luogo, ora, pannelli inclusi e peso.
+
 La **🧭 mappa QNH**, che si configura nella stessa pagina, salva pressioni e temperature della zona per tarare il barometro senza rete.
 
 <details>
@@ -357,6 +461,13 @@ L'archivio privato viene mantenuto per le 48h dello snapshot. La dimensione most
   <img src="docs/img/voci.webp" width="240" alt="Schede e voci">
 </p>
 <p align="center"><sub>Temi &nbsp;·&nbsp; Logo &nbsp;·&nbsp; Schede e voci</sub></p>
+
+<p align="center">
+  <img src="docs/img/tema-chiaro.webp" width="240" alt="Il tema Chiaro">
+  <img src="docs/img/impostazioni.webp" width="240" alt="Testi, densità e unità">
+  <img src="docs/img/contesto.webp" width="240" alt="Il contesto osservativo">
+</p>
+<p align="center"><sub>Il tema Chiaro &nbsp;·&nbsp; Testi, densità e unità &nbsp;·&nbsp; Il contesto osservativo</sub></p>
 
 Si trova tutto in **Snapshot & App**, in tendine richiudibili:
 
@@ -569,7 +680,7 @@ cd android && ./gradlew :app:assembleDebug
 
 ## 🔢 Versioni
 
-Formato **`MAGGIORE.MINORE.CORREZIONE.BUILD`**, per esempio `3.18.0.50`.
+Formato **`MAGGIORE.MINORE.CORREZIONE.BUILD`**, per esempio `3.18.1.51`.
 
 | Numero | Quando avanza |
 |---|---|

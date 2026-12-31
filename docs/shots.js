@@ -53,7 +53,7 @@ const top = (p, sel, off) => p.evaluate(([s, o]) => { const e = document.querySe
 async function map(p, fs) {
     await show(p, 'sectionStarMap', 300);
     await p.waitForFunction('smView && smView.extra.dso', null, { timeout: 30000 });
-    if (fs) { await p.click('[data-fs-target="smStage"]'); await p.evaluate(() => smView.say('')); await p.waitForTimeout(500); }
+    if (fs) { await p.click('[data-fs-target="smStage"]'); await p.waitForTimeout(500); }
 }
 const look = (p, iso, az, alt, fov, cfg) => p.evaluate(([t, a, h, f, c]) => { Object.entries(c || {}).forEach(([k, v]) => smView.setCfg(k, v)); smView.setTime(t); smView.lookAt(a, h); smView.setFov(f); }, [Date.parse(iso), az, alt, fov, cfg]).then(() => p.waitForTimeout(700));
 const NIGHT = '2027-07-03T21:30:00Z';
@@ -76,6 +76,25 @@ shot('mappa-luna', async p => { await map(p, true); await p.evaluate(t => { smVi
 shot('mappa-eclissi', async p => { await map(p, true); await p.evaluate(t => { smView.goTo({ type: 'sun' }, t); smView.setFov(1.4); smView.select(null); }, Date.parse('2027-08-02T09:10:00Z')); await p.waitForTimeout(700); });
 shot('mappa-tutto', async p => { await map(p, true); await look(p, NIGHT, 180, 60, 178, { proj: 'fish', landscape: 'montagne', asterisms: true }); });
 [['tempo'], ['eventi', 3500], ['cielo'], ['oggetti']].forEach(([t, w]) => shot(`pannello-${t}`, async p => { await map(p, true); await look(p, NIGHT, 180, 45, 60); await p.click('#smGear'); await p.click(`[data-tab-id="${t}"]`); await p.waitForTimeout(w || 500); }));
+const layers = (p, on) => p.evaluate(l => l.forEach(([id, v]) => smView.setLayer(id, v)), Object.entries(on));
+const tap = async (p, x, y) => { await p.mouse.click(x, y); await p.waitForTimeout(150); };
+shot('mappa-pulita', async p => { await map(p, true); await look(p, NIGHT, 180, 36, 72, { bortle: 2 }); await p.click('#smUiBtn'); await p.waitForTimeout(400); });
+[2, 5, 9].forEach(b => shot(`mappa-bortle${b}`, async p => { await map(p, true); await look(p, NIGHT, 180, 34, 75, { bortle: b }); }));
+shot('mappa-avviso', async p => { await map(p, true); await look(p, NIGHT, 180, 45, 60); await layers(p, { atmosphere: false }); await p.click('#smGear'); await p.click('[data-tab-id="cielo"]'); await p.waitForTimeout(500); });
+shot('mappa-notte', async p => { await map(p, true); await look(p, NIGHT, 180, 34, 80, { bortle: 3 }); await layers(p, { night: true }); await p.waitForTimeout(500); });
+shot('mappa-griglie', async p => { await map(p, true); await layers(p, { azGrid: true, eqGrid: true, ecliptic: true, borders: true, starNames: false, messier: false }); await look(p, NIGHT, 180, 38, 85, { bortle: 4 }); });
+shot('mappa-cultura', async p => { await map(p, true); await p.evaluate(() => smView.setCfg('culture', smView.extra.cultures.list.find(c => /Cinese/.test(c.name)).id)); await layers(p, { messier: false }); await look(p, '2027-01-05T21:00:00Z', 170, 45, 70, {}); });
+shot('mappa-cerca', async p => { await map(p, true); await look(p, NIGHT, 180, 36, 72); await p.addStyleTag({ content: '#smSearchList { overflow: hidden !important; }' }); await p.fill('#smSearch', 'neb'); await p.waitForTimeout(700);  });
+shot('mappa-giove', async p => { await map(p, true); await p.evaluate(t => { smView.goTo({ type: 'planet', id: 'jup' }, t); smView.setFov(0.3); smView.select(null); }, Date.parse('2027-02-20T22:00:00Z')); await p.waitForTimeout(700); });
+shot('mappa-misura', async p => { await map(p, true); await look(p, '2027-01-05T21:00:00Z', 170, 40, 62); await p.evaluate(() => smView.setMeasure(true)); await tap(p, 118, 352); await tap(p, 205, 440); });
+shot('satelliti', async p => { await show(p, 'sectionSatellites', 600); await p.evaluate(() => loadSatelliteGroup('stations')); await p.waitForTimeout(3500);
+    // cerca nelle 48 ore la prima finestra di 2 ore con un passaggio
+    await p.evaluate(() => { const s = document.getElementById('timeWindowSlider'); document.getElementById('windowDurationSelect').value = '120'; for (let m = 0; m <= +s.max; m += 30) { s.value = m; onTimeWindowChange(); if (/[1-9]\d* satelliti in transito/.test(document.getElementById('sectionSatellites').innerText)) break; } }); await top(p, '#satellitePassesList', 330); });
+shot('punta', async p => { await show(p, 'sectionTonight', 5000); await p.locator('[data-point]').first().click(); await p.waitForTimeout(800); });
+shot('tema-chiaro', async p => { await p.evaluate(() => SkyTheme.apply(SkyTheme.PRESETS.chiaro.colors)); await show(p, 'sectionOpenMeteo', 1500); });
+shot('impostazioni', async p => { await p.evaluate(() => SkyUI.showModule('snapshot')); await p.evaluate(() => { document.querySelector('#sgUnitsCard').open = true; document.querySelector('#sgDisplayCard').open = true; }); await p.waitForTimeout(400); await top(p, '#sgDisplayCard', 112); });
+shot('qnh', async p => { await p.evaluate(() => SkyUI.showModule('snapshot')); await p.evaluate(() => { document.querySelector('#sgQnhBox').open = true; }); await p.waitForTimeout(500); await top(p, '#sgQnhBox', 112); }, { app: true });
+shot('snapshot-consulta', async p => { await show(p, 'sectionSoleLuna', 600); await p.evaluate(() => { SkyUI.showModule('snapshot'); takeSnapshot(); }); await p.waitForTimeout(6000); await p.evaluate(() => consultSnapshot(SkySnapshot.list()[0].id)); await p.waitForTimeout(2500); await show(p, 'sectionSoleLuna', 800); }, { app: true });
 shot('pannello-strumenti', async p => { await map(p, true); await look(p, NIGHT, 180, 45, 60); await p.click('#smGear'); await p.click('[data-tab-id="strumenti"]'); await p.click('[data-plan="bino"]'); await p.waitForTimeout(1200); });
 shot('altimetro', async p => { await show(p, 'sectionAltimetro', 1200); await p.click('#altStart'); await p.clock.runFor(33000); await p.waitForTimeout(1500); await top(p, '#sectionAltimetro', 10); });
 shot('percorso', async p => { await show(p, 'sectionTracking', 1200); await p.locator('#sectionTracking button', { hasText: /Avvia/ }).first().click(); for (let i = 0; i < 14; i++) await p.clock.runFor(60000); await p.waitForTimeout(800); await top(p, '#trkChart', 420); });

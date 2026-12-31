@@ -3600,7 +3600,6 @@ function renderPassesTable(passes) {
             if (sgFullscreenEl) exitSkyFullscreen(true);
             sgFullscreenEl = target;
             target.classList.add('sg-fs');
-            if (id === 'smStage' && smView) smView.say('Tocca per nascondere o mostrare i comandi · tieni premuto su un oggetto per la scheda', 5000);
             document.body.classList.add('sg-fs-lock');
             try { history.pushState({ sgFs: id }, ''); } catch (e) { /* ignora */ }
             const de = document.documentElement;
