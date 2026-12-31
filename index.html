@@ -66,6 +66,7 @@
     <script src="livealt.js"></script>
     <script src="sg-nav.js"></script>
     <script src="sg-autotheme.js"></script>
+    <script src="sg-clouds.js"></script>
     <script src="ui.js"></script>
     <script src="sg-themes-ui.js"></script>
 
@@ -819,6 +820,7 @@
                     <button type="button" class="sg-tab" data-sg-tab="sectionEffemeridi">Effemeridi 3D</button>
                     <button type="button" class="sg-tab" data-sg-tab="sectionStarMap">Mappa stellare</button>
                     <button type="button" class="sg-tab" data-sg-tab="sectionLightPollution">Inquinamento luminoso</button>
+                    <button type="button" class="sg-tab" data-sg-tab="sectionCloudSky">Nuvole &amp; stasera</button>
                 </div>
             </div>
             <div class="sg-pane" data-pane="sectionSatellites">
@@ -1055,6 +1057,19 @@
                             <iframe sandbox="allow-scripts allow-same-origin allow-popups allow-forms" id="lightPollutionIframe" width="100%" height="100%" frameborder="0" class="rounded flex-grow bg-white"></iframe>
                         </div>
                     </div>
+                </details>
+                <div class="sg-closed hidden">
+                    <p class="text-sm text-slate-400">Pannello chiuso: non è aperto in questa sessione o non fa parte dello snapshot che stai consultando.</p>
+                    <button type="button" onclick="SkyUI.reopen(this)" class="mt-3 px-4 py-2 rounded-xl bg-slate-800 border border-slate-600 text-sm text-slate-100 hover:bg-slate-700 transition">Apri il pannello</button>
+                </div>
+            </div>
+            <div class="sg-pane" data-pane="sectionCloudSky">
+                <details id="sectionCloudSky" class="sg-panel bg-slate-800 rounded-2xl border border-slate-700 group" ontoggle="handleSectionToggle('sectionCloudSky')">
+                    <summary class="list-none flex justify-between items-center cursor-pointer p-6 [&::-webkit-details-marker]:hidden">
+                        <h2 class="text-xl font-bold text-white mb-0">☁️ Nuvole &amp; stasera</h2>
+                        <span class="text-slate-400 group-open:rotate-180 transition-transform duration-300">▾</span>
+                    </summary>
+                    <div class="px-0 sm:px-6 pb-6"><div id="sgCloudsBox"></div></div>
                 </details>
                 <div class="sg-closed hidden">
                     <p class="text-sm text-slate-400">Pannello chiuso: non è aperto in questa sessione o non fa parte dello snapshot che stai consultando.</p>
@@ -1768,6 +1783,9 @@
                         if (sec && sec.group) loadSatelliteGroup(sec.group);
                     }
                     break;
+                case 'sectionCloudSky':
+                    updateClouds(lat, lon, dateStr, snapMode ? snapSection('sectionCloudSky') : null);
+                    break;
                 case 'sectionLiveStations':
                     updateLiveStations(lat, lon);
                     break;
@@ -1784,7 +1802,7 @@
             const allSectionIds = [
                 'sectionCommerciali', 'sectionOpenMeteo', 'sectionSoleLuna',
                 'lunarCalendarPanel', 'sectionMeteoblue', 'sectionLightPollution', 'sectionAltriModelli',
-                'sectionSatellites', 'sectionLiveStations', 'sectionEffemeridi', 'sectionStarMap'
+                'sectionSatellites', 'sectionLiveStations', 'sectionEffemeridi', 'sectionStarMap', 'sectionCloudSky'
             ];
             allSectionIds.forEach(id => {
                 if (isSectionOpen(id)) {
@@ -3278,6 +3296,15 @@ function renderPassesTable(passes) {
             return skyDataLoader;
         }
 
+        let cloudView = null;
+        function updateClouds(lat, lon, dateStr, snap) {
+            if (!cloudView) cloudView = SkyClouds.mount({
+                box: document.getElementById('sgCloudsBox'), SunCalc,
+                fetchJson: async u => { const r = await fetchWithTimeout(u, 15000); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); },
+            });
+            cloudView.update(lat, lon, dateStr, snap);
+        }
+
         function ensureStarMapView() {
             if (smView) return Promise.resolve(smView);
             if (smViewLoading) return smViewLoading;
@@ -3477,7 +3504,7 @@ function renderPassesTable(passes) {
         // Le risposte GET intercettate durante la cattura vengono archiviate per ID snapshot su Android.
         // Consultazione = solo su richiesta dell'utente.
         // ==========================================
-        const SNAP_DATA_SECTIONS = ['sectionCommerciali', 'sectionOpenMeteo', 'sectionSoleLuna', 'lunarCalendarPanel', 'sectionSimulatore', 'sectionSatellites', 'sectionEffemeridi', 'sectionStarMap'];
+        const SNAP_DATA_SECTIONS = ['sectionCommerciali', 'sectionOpenMeteo', 'sectionSoleLuna', 'lunarCalendarPanel', 'sectionSimulatore', 'sectionSatellites', 'sectionEffemeridi', 'sectionStarMap', 'sectionCloudSky'];
         const SNAP_IFRAME_SECTIONS = ['sectionMeteoblue', 'sectionLightPollution', 'sectionAltriModelli', 'sectionLiveStations'];
         const SNAP_ALL_SECTIONS = SNAP_DATA_SECTIONS.concat(SNAP_IFRAME_SECTIONS);
         const SNAP_IFRAME_HOSTS = ['sectionCommerciali'].concat(SNAP_IFRAME_SECTIONS);   // sezioni che contengono iframe
@@ -3486,7 +3513,7 @@ function renderPassesTable(passes) {
             lunarCalendarPanel: 'Calendario lunare', sectionSimulatore: 'Mappa solare/lunare', sectionSatellites: 'Satelliti',
             sectionMeteoblue: 'Meteoblue', sectionLightPollution: 'Inquinamento luminoso', sectionAltriModelli: 'Altri modelli',
             sectionLiveStations: 'Stazioni live', sectionEffemeridi: 'Effemeridi 3D', sectionStarMap: 'Mappa Stellare',
-            sectionAltimetro: 'Mappa QNH'
+            sectionAltimetro: 'Mappa QNH', sectionCloudSky: 'Nuvole & stasera'
         };
         const SIM_TILE_LAYERS = {
             osm: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' },
@@ -3809,6 +3836,11 @@ function renderPassesTable(passes) {
             if (open('sectionStarMap')) sections.sectionStarMap = smView ? smView.getState() : {};           // idem (dati stellari inclusi nell'app)
             if (open('sectionAltimetro')) sections.sectionAltimetro = {};                                      // mappa QNH: scaricata in takeSnapshot()
             if (open('lunarCalendarPanel')) sections.lunarCalendarPanel = {};   // idem
+            if (open('sectionCloudSky')) {
+                const c = cloudView && cloudView.getState();
+                if (c && sameCoords(c, lat, lon)) sections.sectionCloudSky = c;
+                else skipped.push('Nuvole (nessun dato caricato)');
+            }
             if (open('sectionSimulatore') && simMap) {
                 const c = simMap.getCenter();
                 sections.sectionSimulatore = {

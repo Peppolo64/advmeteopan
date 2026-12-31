@@ -15,8 +15,8 @@ ok('voci: spostate tra schede, mai doppie né perse; nomi ripuliti', () => {
     const c = Nav.clean({ tabs: { gps: ['lunarCalendarPanel', 'lunarCalendarPanel', 'x', 'constructor'], meteo: ['lunarCalendarPanel'] }, names: { gps: '  Fuori   casa ', meteo: ' ' } });
     assert.strictEqual(Nav.moduleOf(c, 'lunarCalendarPanel'), 'meteo');
     const all = Object.values(c.tabs).flat();
-    assert.strictEqual(all.length, 14);
-    assert.strictEqual(new Set(all).size, 14);
+    assert.strictEqual(all.length, Object.values(Nav.PANES).flat().length);
+    assert.strictEqual(new Set(all).size, all.length);
     assert.deepStrictEqual(c.names, { gps: 'Fuori casa' });
 });
 ok('barra: cosa si apre all\'avvio', () => {

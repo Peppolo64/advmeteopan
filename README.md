@@ -146,6 +146,10 @@ Snapshot & App → «🌓 Tema automatico»: scegli un tema per il giorno e uno 
 
 Snapshot & App → «📏 Unità di misura»: °C/°F, km/h, m/s o nodi, metri o piedi; valgono per app e widget (`sg-units.js`, `Units.java`). Dati salvati, GPX e calcoli restano metrici; restano metriche anche distanze in km, soglie del GPS e spiegazioni tecniche dell'altimetro.
 
+## Nuvole & stasera
+
+Scheda Cielo → voto del cielo notturno, nuvole ora per ora per fascia, sezione del cielo con gli strati alle loro quote, posizione rispetto alle nuvole e accordo tra ECMWF, GFS e ICON (`sg-clouds.js`, dati Open-Meteo; tipo, base e spessore delle nuvole sono stime). Inclusa negli snapshot.
+
 ## Build APK
 
 Il workflow GitHub Actions `.github/workflows/build-apk.yml` **non parte ai push**: per risparmiare minuti si avvia solo a mano (scheda **Actions** → **Build Android APK** → **Run workflow**, ramo `main`) e compila il solo APK del telefono (debug), pubblicato come artefatto `SkyGuardian-v<versione>.<build>`. L'APK Wear OS non viene più compilato dal workflow.
