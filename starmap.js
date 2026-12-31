@@ -212,6 +212,7 @@
         ecliptic: '<path d="M2 15c6-5 14-7 20-7" stroke-dasharray="3 2"/><path d="M12 2v20" opacity="0.6"/><circle cx="15" cy="9.5" r="2.2" fill="currentColor"/>',
         ground: '<path d="M2 18l6-7 4 4 3-3 7 6z" fill="currentColor" fill-opacity="0.35"/>',
         atmosphere: '<path d="M3 16a9 9 0 0 1 18 0"/><path d="M12 3v2M5.6 5.6L7 7M18.4 5.6L17 7"/><path d="M2 20h20"/>',
+        clouds: '<path d="M7 18a4.5 4.5 0 0 1 0-9 6 6 0 0 1 11.3 1.5A3.8 3.8 0 0 1 17.5 18z"/>',
         night: '<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/>',
     };
     const LAYERS = [
@@ -229,6 +230,7 @@
         { id: 'ecliptic', name: 'Eclittica e meridiano', short: 'Eclittica', color: '#fbbf24', on: false },
         { id: 'ground', name: 'Suolo e orizzonte', short: 'Suolo', color: '#86efac', on: true },
         { id: 'atmosphere', name: 'Atmosfera (cielo diurno)', short: 'Atmosf.', color: '#93c5fd', on: true },
+        { id: 'clouds', name: 'Nuvole previste (disposizione indicativa)', short: 'Nuvole', color: '#cbd5e1', on: false },
         { id: 'night', name: 'Modalità notte (rossa)', short: 'Notte', color: '#f87171', on: false },
     ];
     const LAYER_BY_ID = Object.fromEntries(LAYERS.map(l => [l.id, l]));
@@ -296,6 +298,34 @@
         }));
         sky.renderOrder = -10;
         scene.add(sky);
+
+        // Nuvole previste: il modello dà solo la percentuale di cielo coperto, la disposizione è di fantasia
+        const cloudUniforms = { uCover: { value: 0 }, uHigh: { value: 0 } };
+        const cloudDome = new THREE.Mesh(new THREE.SphereGeometry(4.5, 48, 24), new THREE.ShaderMaterial({
+            uniforms: cloudUniforms, side: THREE.BackSide, transparent: true, depthWrite: false, depthTest: false,
+            vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+            fragmentShader: `varying vec3 vDir; uniform float uCover; uniform float uHigh;
+                float h(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7))) * 43758.5453); }
+                float n(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+                    return mix(mix(mix(h(i), h(i+vec3(1,0,0)), f.x), mix(h(i+vec3(0,1,0)), h(i+vec3(1,1,0)), f.x), f.y),
+                               mix(mix(h(i+vec3(0,0,1)), h(i+vec3(1,0,1)), f.x), mix(h(i+vec3(0,1,1)), h(i+vec3(1,1,1)), f.x), f.y), f.z); }
+                void main(){
+                    if (vDir.y < 0.0) discard;
+                    vec3 p = vDir * 3.5;
+                    float v = n(p)*0.55 + n(p*2.3)*0.3 + n(p*5.1)*0.15;
+                    // soglia scelta perché la frazione coperta segua la percentuale prevista
+                    float edge = 0.5 + (0.5 - uCover) * 0.62;
+                    float a = uCover <= 0.02 ? 0.0 : smoothstep(edge - 0.07, edge + 0.07, v) * 0.85;
+                    if (uCover > 0.98) a = 0.85;
+                    float veil = uHigh * 0.25 * n(vDir * vec3(2.0, 9.0, 2.0));
+                    a = max(a, veil);
+                    if (a < 0.01) discard;
+                    gl_FragColor = vec4(vec3(0.55, 0.6, 0.68), a);
+                }`,
+        }));
+        cloudDome.renderOrder = 20;
+        horGroup.add(cloudDome);
+        groups.clouds = cloudDome;
 
         // Stelle (shader: dimensione e luminosità dalla magnitudine e dalla magnitudine limite)
         const starUniforms = { uLimit: { value: 6.5 }, uPR: { value: 1 }, uDim: { value: 1 } };
@@ -643,6 +673,10 @@
                 const hor = toHor(g.vec);
                 return Object.assign(g, { id: p.id, it: p.it, hor, alt: Math.asin(hor[1]) / DEG, az: A.norm360(Math.atan2(hor[0], -hor[2]) / DEG) });
             });
+            const cl = opts.cloudsAt ? opts.cloudsAt(state.t) : null;
+            // nubi basse e medie coprono; quelle alte solo velano
+            cloudUniforms.uCover.value = cl ? Math.max(cl.low === null ? cl.total : cl.low, cl.mid || 0) / 100 : 0;
+            cloudUniforms.uHigh.value = cl ? (cl.high || 0) / 100 : 0;
             const sv = A.horToVec(sun.alt, sun.az);
             skyUniforms.uSunDir.value.set(sv[0], sv[1], sv[2]);
             skyUniforms.uSunAlt.value = sun.alt;

@@ -150,6 +150,10 @@ Snapshot & App → «📏 Unità di misura»: °C/°F, km/h, m/s o nodi, metri o
 
 Scheda Cielo → voto del cielo notturno, nuvole ora per ora per fascia, sezione del cielo con gli strati alle loro quote, posizione rispetto alle nuvole e accordo tra ECMWF, GFS e ICON (`sg-clouds.js`, dati Open-Meteo; tipo, base e spessore delle nuvole sono stime). Inclusa negli snapshot.
 
+## Cosa guardare
+
+Scheda Cielo → pianeti, Via Lattea, oggetti profondi e costellazioni della notte; eventi in arrivo (sciami, eclissi, congiunzioni, ISS) con le nuvole previste; seeing e trasparenza da 7Timer (`sg-tonight.js`). Nella Mappa stellare il livello «Nuvole» vela il cielo secondo la copertura prevista.
+
 ## Build APK
 
 Il workflow GitHub Actions `.github/workflows/build-apk.yml` **non parte ai push**: per risparmiare minuti si avvia solo a mano (scheda **Actions** → **Build Android APK** → **Run workflow**, ramo `main`) e compila il solo APK del telefono (debug), pubblicato come artefatto `SkyGuardian-v<versione>.<build>`. L'APK Wear OS non viene più compilato dal workflow.
