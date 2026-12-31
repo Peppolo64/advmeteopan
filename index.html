@@ -2209,7 +2209,7 @@
                             <div class="flex items-center gap-4">
                                 <div class="w-16 h-16 shrink-0 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-4xl">${window.SkyWeatherIcons ? SkyWeatherIcons.svg(codeWmo, false, 52, wmoInfo.text) : wmoInfo.icon}</div>
                                 <div class="min-w-0">
-                                    <div class="text-[clamp(1rem,5vw,1.3rem)] font-extrabold tracking-tight font-mono whitespace-nowrap"><span class="text-blue-300">❄️ ${minT}°</span> <span class="text-slate-600 font-light">/</span> <span class="text-red-400">🔥 ${maxT}°</span></div>
+                                    <div class="text-[clamp(1rem,5vw,1.3rem)] font-extrabold tracking-tight font-mono flex flex-wrap gap-x-2"><span class="text-blue-300 whitespace-nowrap">❄️ ${minT}°</span> <span class="text-slate-600 font-light">/</span> <span class="text-red-400 whitespace-nowrap">🔥 ${maxT}°</span></div>
                                     <div class="text-sm font-semibold text-white mt-0.5">${wmoInfo.text}</div>
                                     <div class="text-xs text-slate-400 mt-0.5">Percepita: <span class="font-mono text-blue-200">❄️ ${minApp}°</span> · <span class="font-mono text-red-300">🔥 ${maxApp}°</span></div>
                                 </div>
