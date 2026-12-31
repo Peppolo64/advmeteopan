@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="w_sky_label">Cielo stasera</string>
+    <string name="w_sky_desc">Si vede il cielo stanotte? Voto, ore migliori e Luna</string>
     <string name="w_moon_label">Fase lunare</string>
     <string name="w_moon_desc">Fase della Luna di oggi; allargato, i prossimi 7 giorni</string>
     <string name="w_sun_label">Alba e tramonto</string>

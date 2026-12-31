@@ -154,6 +154,10 @@ Scheda Cielo → voto del cielo notturno, nuvole ora per ora per fascia, sezione
 
 Scheda Cielo → pianeti, Via Lattea, oggetti profondi e costellazioni della notte; eventi in arrivo (sciami, eclissi, congiunzioni, ISS) con le nuvole previste; seeing e trasparenza da 7Timer (`sg-tonight.js`). Nella Mappa stellare il livello «Nuvole» vela il cielo secondo la copertura prevista.
 
+## Sul campo
+
+«🔴 Modalità notte» (in Cosa guardare): schermo rosso, poco luminoso nell'APK e sempre acceso. «🧭 Punta» accanto a un oggetto: bussola che dice dove girare il telefono (`sg-night.js`). Widget Android «Cielo stasera»: voto, ore migliori, Luna.
+
 ## Build APK
 
 Il workflow GitHub Actions `.github/workflows/build-apk.yml` **non parte ai push**: per risparmiare minuti si avvia solo a mano (scheda **Actions** → **Build Android APK** → **Run workflow**, ramo `main`) e compila il solo APK del telefono (debug), pubblicato come artefatto `SkyGuardian-v<versione>.<build>`. L'APK Wear OS non viene più compilato dal workflow.

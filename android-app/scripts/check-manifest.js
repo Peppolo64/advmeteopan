@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 
 const SERVICES = ['.TrackingService', '.AltitudeService', '.LiveService'];
-const RECEIVERS = ['.MoonWidget', '.SunWidget', '.WeatherWidget', '.AltitudeWidget', '.GpxWidget', '.LiveWidget', '.WidgetScheduler$BootReceiver'];
+const RECEIVERS = ['.SkyWidget', '.MoonWidget', '.SunWidget', '.WeatherWidget', '.AltitudeWidget', '.GpxWidget', '.LiveWidget', '.WidgetScheduler$BootReceiver'];
 const FORBIDDEN = ['SCHEDULE_EXACT_ALARM', 'USE_EXACT_ALARM', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS', 'ACCESS_BACKGROUND_LOCATION', 'SYSTEM_ALERT_WINDOW'];
 const BOOT_ACTIONS = ['android.intent.action.BOOT_COMPLETED', 'android.intent.action.MY_PACKAGE_REPLACED', 'android.intent.action.TIME_SET', 'android.intent.action.TIMEZONE_CHANGED'];
 

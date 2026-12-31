@@ -179,6 +179,7 @@
             const moonText = `Luna illuminata al ${Math.round(n.moon.illum * 100)}%` + n.moon.changes.map(c => ` · ${c.rise ? 'sorge' : 'tramonta'} ${hm(c.t)}`).join('');
             const ev = events(lat, lon, data);
             box.innerHTML = '<div class="space-y-3">'
+                + (root.SkyNight ? '<button type="button" data-night class="w-full px-4 py-2 rounded-xl border border-slate-600 text-sm text-slate-100 hover:bg-slate-700">🔴 Modalità notte sul campo</button>' : '')
                 + card('La notte', `<p class="text-sm text-slate-200">${n.dark.length ? `Buio dalle <b>${hm(n.dark[0])}</b> alle <b>${hm(n.dark[n.dark.length - 1])}</b>` : 'Non fa buio pieno.'}</p>` + none(moonText)
                     + none(n.milky.length ? `🌌 Via Lattea (il centro, la parte più bella): ${hm(n.milky[0])} – ${hm(n.milky[n.milky.length - 1])}, lontano dalle luci.` : '🌌 Il centro della Via Lattea non è osservabile questa notte (Luna, stagione o poco buio).'))
                 + card('Pianeti', items(n.planets, 'planets') || none('Nessun pianeta abbastanza alto questa notte.'))
@@ -190,6 +191,7 @@
         }
 
         box.addEventListener('click', e => {
+            if (root.SkyNight && e.target.closest('[data-night]')) { root.SkyNight.set(!root.SkyNight.isOn()); return; }
             const b = e.target.closest('[data-point]');
             if (!b || !last || !root.SkyNight) return;
             const [key, i] = b.dataset.point.split(':'), o = last[key][+i];

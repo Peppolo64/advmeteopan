@@ -58,7 +58,7 @@ public class WidgetConfigActivity extends Activity {
     private Button timeBtn;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
-    private boolean needsPlace() { return provider.endsWith("MoonWidget") || provider.endsWith("SunWidget") || provider.endsWith("WeatherWidget"); }
+    private boolean needsPlace() { return provider.endsWith("MoonWidget") || provider.endsWith("SunWidget") || provider.endsWith("WeatherWidget") || provider.endsWith("SkyWidget"); }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -287,6 +287,7 @@ public class WidgetConfigActivity extends Activity {
     }
 
     private String title() {
+        if (provider.endsWith("SkyWidget")) return "🌌 Widget Cielo stasera";
         if (provider.endsWith("MoonWidget")) return "🌙 Widget Fase lunare";
         if (provider.endsWith("SunWidget")) return "🌅 Widget Alba e tramonto";
         if (provider.endsWith("WeatherWidget")) return "🌤️ Widget Meteo di oggi";

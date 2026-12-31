@@ -42,6 +42,18 @@
 
         <!-- Widget: si aggiornano solo al tocco o una volta al giorno all'ora scelta (sveglia inesatta) -->
         <receiver
+            android:name=".SkyWidget"
+            android:exported="false"
+            android:label="@string/w_sky_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_sky_info" />
+        </receiver>
+
+        <receiver
             android:name=".MoonWidget"
             android:exported="false"
             android:label="@string/w_moon_label">

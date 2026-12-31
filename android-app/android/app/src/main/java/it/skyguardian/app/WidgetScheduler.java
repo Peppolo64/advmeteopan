@@ -22,7 +22,7 @@ final class WidgetScheduler {
     private WidgetScheduler() { }
 
     @SuppressWarnings("unchecked")
-    static final Class<? extends BaseWidget>[] SCHEDULED = new Class[] { MoonWidget.class, SunWidget.class, WeatherWidget.class };
+    static final Class<? extends BaseWidget>[] SCHEDULED = new Class[] { MoonWidget.class, SunWidget.class, WeatherWidget.class, SkyWidget.class };
 
     private static int flags() { return PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0); }
 
