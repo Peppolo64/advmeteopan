@@ -69,6 +69,7 @@
     <script src="sg-clouds.js"></script>
     <script src="sg-tonight.js"></script>
     <script src="sg-night.js"></script>
+    <script src="sg-skyinfo.js"></script>
     <script src="ui.js"></script>
     <script src="sg-themes-ui.js"></script>
 
@@ -330,6 +331,34 @@
         .sg-fs #ephViewer, .sg-fs #smViewer { aspect-ratio: auto !important; max-height: none !important; height: 100%; }
         .sg-fs #ephLayerBar, .sg-fs #smLayerBar { overflow-y: auto; }
         .sg-fs #trkMap { height: 100% !important; }
+        /* Mappa Stellare a schermo intero: il cielo occupa tutto, i comandi stanno sopra e si possono nascondere */
+        #smStage.sg-fs { display: block; padding: 0; background: #000; }
+        #smStage.sg-fs > * { position: absolute; z-index: 2; }
+        #smStage.sg-fs > .sm-mid { inset: 0; z-index: 1; gap: 0; }
+        #smStage.sg-fs #smViewer { border: 0; border-radius: 0; }
+        #smStage.sg-fs > .sm-top { top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: 60px; flex-direction: column; align-items: flex-start; }
+        #smStage.sg-fs > .sm-top input { background: rgba(15, 23, 42, 0.82); }
+        #smStage.sg-fs > .sm-say { top: calc(max(8px, env(safe-area-inset-top)) + 84px); left: 8px; right: 60px; text-shadow: 0 0 4px #000; pointer-events: none; }
+        #smStage.sg-fs > .sm-time { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); background: rgba(2, 6, 23, 0.72); }
+        #smStage.sg-fs #smTimeline { height: 3rem; }
+        #smStage.sg-fs #smLayerBar { position: absolute; right: max(6px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); bottom: 132px; width: 3rem; background: rgba(2, 6, 23, 0.6); z-index: 3; }
+        #smStage.sg-fs #smLayerBar > * { flex: 0 0 auto; min-height: 36px; }
+        #smStage.sg-fs .sm-tools { top: auto; right: 62px; bottom: 136px; }
+        #smStage.sg-fs #smReadout { bottom: 128px; right: 108px; font-size: 10px; background: none; text-shadow: 0 0 4px #000; }
+        #smStage.sg-fs #smInfo { top: 108px; left: max(8px, env(safe-area-inset-left)); max-height: calc(100% - 250px); z-index: 4; }
+        #smStage.sg-fs.sm-ui-hidden > .sm-top, #smStage.sg-fs.sm-ui-hidden > .sm-say, #smStage.sg-fs.sm-ui-hidden > .sm-time,
+        #smStage.sg-fs.sm-ui-hidden #smLayerBar, #smStage.sg-fs.sm-ui-hidden .sm-tools, #smStage.sg-fs.sm-ui-hidden #smReadout { display: none; }
+        #smStage.sg-fs.sm-ui-hidden #smInfo { top: 8px; max-height: calc(100% - 16px); }
+        @media (orientation: landscape) and (max-height: 500px) {
+            #smStage.sg-fs > .sm-top { flex-direction: row; right: 60px; }
+            #smStage.sg-fs > .sm-time { right: 62px; }
+            #smStage.sg-fs #smTimeline { height: 2rem; }
+            #smStage.sg-fs #smLayerBar { bottom: 8px; }
+            #smStage.sg-fs .sm-tools { bottom: 100px; flex-direction: row; }
+            #smStage.sg-fs #smReadout { bottom: 92px; }
+            #smStage.sg-fs #smInfo { top: 52px; max-height: calc(100% - 160px); }
+            #smStage.sg-fs > .sm-say { top: 52px; }
+        }
     </style>
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans antialiased" onload="initDashboard()">
@@ -989,7 +1018,7 @@
                         </div>
 
                         <div id="smStage" class="space-y-3">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="sm-top flex flex-wrap items-center justify-between gap-2">
                                 <div class="inline-flex bg-slate-900/70 border border-slate-700 rounded-full p-1 gap-1" role="group" aria-label="Modalità di navigazione">
                                     <button type="button" data-sm-mode="manual" class="px-4 py-1.5 rounded-full text-sm font-semibold transition disabled:opacity-40">✋ A mano</button>
                                     <button type="button" data-sm-mode="gyro" class="px-4 py-1.5 rounded-full text-sm font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed">🧭 Giroscopio</button>
@@ -999,22 +1028,23 @@
                                     <ul id="smSearchList" class="hidden absolute top-full left-0 w-full mt-1 bg-slate-700 border border-slate-600 rounded shadow-2xl z-20 max-h-64 overflow-y-auto text-sm"></ul>
                                 </div>
                             </div>
-                            <div id="smStatus" class="text-xs text-center text-slate-400 min-h-[1rem]"></div>
-                            <div class="flex gap-2 items-stretch sg-fs-grow">
+                            <div id="smStatus" class="sm-say text-xs text-center text-slate-400 min-h-[1rem]"></div>
+                            <div class="sm-mid flex gap-2 items-stretch sg-fs-grow">
                                 <div id="smViewer" class="relative flex-1 min-w-0 rounded-lg overflow-hidden border border-slate-700">
                                     <canvas id="smCanvas" class="absolute inset-0 w-full h-full block"></canvas>
                                     <canvas id="smOverlay" class="absolute inset-0 w-full h-full block"></canvas>
                                     <div id="smInfo" class="hidden absolute top-2 left-2 w-[270px] max-w-[calc(100%-3.5rem)] max-h-[calc(100%-3rem)] overflow-y-auto bg-slate-900/90 border border-slate-600 rounded-lg p-3 shadow-xl"></div>
-                                    <div class="absolute top-2 right-2 flex flex-col gap-1">
+                                    <div class="sm-tools absolute top-2 right-2 flex flex-col gap-1">
                                         <button type="button" data-fs-target="smStage" onclick="toggleSkyFullscreen('smStage')" title="Schermo intero" class="w-8 h-8 rounded-full bg-slate-900/70 border border-slate-600 text-slate-200 text-sm hover:bg-slate-700">⛶</button>
                                         <button id="smZoomIn" type="button" title="Ingrandisci" class="w-8 h-8 rounded-full bg-slate-900/70 border border-slate-600 text-slate-200 text-lg leading-none hover:bg-slate-700">+</button>
                                         <button id="smZoomOut" type="button" title="Riduci" class="w-8 h-8 rounded-full bg-slate-900/70 border border-slate-600 text-slate-200 text-lg leading-none hover:bg-slate-700">−</button>
+                                        <button id="smBino" type="button" title="Cerchio del binocolo" class="w-8 h-8 rounded-full bg-slate-900/70 border border-slate-600 text-slate-200 text-sm hover:bg-slate-700">🔭</button>
                                     </div>
                                     <div id="smReadout" class="absolute bottom-0 inset-x-0 text-center text-[11px] font-mono text-slate-300 px-2 py-1 bg-gradient-to-t from-black/80 to-transparent pointer-events-none"></div>
                                 </div>
                                 <div id="smLayerBar" class="flex flex-col w-12 shrink-0 rounded-lg overflow-y-auto border border-slate-700 bg-slate-900/70" aria-label="Impostazioni della mappa"></div>
                             </div>
-                            <div class="bg-slate-900/70 border border-slate-700 rounded-lg p-2 space-y-1">
+                            <div class="sm-time bg-slate-900/70 border border-slate-700 rounded-lg p-2 space-y-1">
                                 <div class="flex flex-wrap items-center gap-x-1 gap-y-1 text-sm">
                                     <button id="smScaleBtn" type="button" title="Intervallo del cursore: 24 ore o 365 giorni" class="px-2.5 py-0.5 rounded-full border border-slate-500 text-xs font-bold text-white hover:bg-slate-700 transition">24h</button>
                                     <button id="smPrev" type="button" title="Indietro" class="px-2 text-slate-300 hover:text-white text-lg leading-none">‹</button>
@@ -3359,7 +3389,7 @@ function renderPassesTable(passes) {
                 smView = SkyStarMap.createView({ THREE, SunCalc, data, cloudsAt: starMapCloudsAt, elements: {
                     stage: $('smStage'), viewer: $('smViewer'), canvas: $('smCanvas'), overlay: $('smOverlay'), info: $('smInfo'),
                     layerBar: $('smLayerBar'), timeline: $('smTimeline'), status: $('smStatus'), readout: $('smReadout'),
-                    search: $('smSearch'), searchList: $('smSearchList'), zoomIn: $('smZoomIn'), zoomOut: $('smZoomOut'),
+                    search: $('smSearch'), searchList: $('smSearchList'), binoBtn: $('smBino'), zoomIn: $('smZoomIn'), zoomOut: $('smZoomOut'),
                     place: $('smPlaceLabel'), coords: $('smCoordsLabel'), deviceBtn: $('smDeviceBtn'), panelBtn: $('smPanelBtn'),
                     modeButtons: Array.from(document.querySelectorAll('[data-sm-mode]')),
                     scaleBtn: $('smScaleBtn'), prevBtn: $('smPrev'), nextBtn: $('smNext'), yearLabel: $('smYear'),
@@ -3527,7 +3557,7 @@ function renderPassesTable(passes) {
         }
         function exitSkyFullscreen(fromHistory) {
             if (!sgFullscreenEl) return;
-            sgFullscreenEl.classList.remove('sg-fs');
+            sgFullscreenEl.classList.remove('sg-fs', 'sm-ui-hidden');
             document.body.classList.remove('sg-fs-lock');
             sgFullscreenEl = null;
             if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
@@ -4414,7 +4444,7 @@ function renderPassesTable(passes) {
                 try {
                     // i temi grafici salvati restano (scelta dell'utente): tutto il resto viene cancellato
                     const keep = {};
-                    (window.SkyTheme ? SkyTheme.PROTECTED_KEYS : []).concat(window.SkyPlaces ? [SkyPlaces.KEY] : []).concat(window.SkyLogos ? [SkyLogos.KEY] : []).concat(window.SkyUnits ? [SkyUnits.KEY] : []).concat(window.SkyAutoTheme ? [SkyAutoTheme.KEY] : []).concat(window.SkyDisplay ? [SkyDisplay.KEY] : []).concat(window.SkyNav ? [SkyNav.KEY] : []).forEach(k => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
+                    (window.SkyTheme ? SkyTheme.PROTECTED_KEYS : []).concat(window.SkyPlaces ? [SkyPlaces.KEY] : []).concat(window.SkyLogos ? [SkyLogos.KEY] : []).concat(window.SkyInfo ? SkyInfo.KEYS : []).concat(window.SkyUnits ? [SkyUnits.KEY] : []).concat(window.SkyAutoTheme ? [SkyAutoTheme.KEY] : []).concat(window.SkyDisplay ? [SkyDisplay.KEY] : []).concat(window.SkyNav ? [SkyNav.KEY] : []).forEach(k => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
                     localStorage.clear();
                     Object.keys(keep).forEach(k => localStorage.setItem(k, keep[k]));
                 } catch (e) {}

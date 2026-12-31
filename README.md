@@ -158,6 +158,10 @@ Scheda Cielo → pianeti, Via Lattea, oggetti profondi e costellazioni della not
 
 «🔴 Modalità notte» (in Cosa guardare): schermo rosso, poco luminoso nell'APK e sempre acceso. «🧭 Punta» accanto a un oggetto: bussola che dice dove girare il telefono (`sg-night.js`). Widget Android «Cielo stasera»: voto, ore migliori, Luna.
 
+## Mappa stellare
+
+Schermo intero immersivo (tocco sul vuoto: nasconde o mostra i comandi), scheda con grafico dell'altezza e descrizione, «Segui», «Guidami», preferiti (casella di ricerca vuota) e cerchio del binocolo.
+
 ## Build APK
 
 Il workflow GitHub Actions `.github/workflows/build-apk.yml` **non parte ai push**: per risparmiare minuti si avvia solo a mano (scheda **Actions** → **Build Android APK** → **Run workflow**, ramo `main`) e compila il solo APK del telefono (debug), pubblicato come artefatto `SkyGuardian-v<versione>.<build>`. L'APK Wear OS non viene più compilato dal workflow.

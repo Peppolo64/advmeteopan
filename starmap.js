@@ -597,6 +597,17 @@
                 if (p) text(p[0], p[1], s, c || (s.length === 1 ? '#e2e8f0' : '#94a3b8'), `700 ${s.length === 1 ? 15 : 12}px system-ui, sans-serif`, 'center', null);
             });
 
+            const I = root.SkyInfo, b = I && I.bino();
+            if (b) {
+                const r = pxPerRad() * Math.tan(b.fov / 2 * DEG);
+                octx.strokeStyle = 'rgba(248,113,113,0.85)'; octx.lineWidth = 1.2;
+                octx.beginPath(); octx.arc(W / 2, H / 2, r, 0, 2 * Math.PI); octx.stroke();
+                octx.fillStyle = 'rgba(248,113,113,0.95)'; octx.font = '600 11px system-ui, sans-serif'; octx.textAlign = 'center';
+                octx.fillText(`${b.name} · ${String(b.fov).replace('.', ',')}°`, W / 2, Math.min(H - 6, H / 2 + r + 14));
+                octx.textAlign = 'left';
+            }
+            if (state.guide && state.selected) drawGuide();
+
             // Selezione
             if (state.selected) {
                 const info = selectedPosition();
@@ -614,6 +625,33 @@
                     }
                 }
             }
+        }
+
+        // freccia dal centro verso l'oggetto scelto, con le indicazioni per arrivarci
+        function drawGuide() {
+            const info = selectedPosition();
+            if (!info) return;
+            const turn = ((info.az - state.az + 540) % 360) - 180, lift = info.alt - state.alt;
+            const side = Math.abs(turn) * Math.cos(info.alt * DEG);
+            const found = Math.hypot(side, lift) < Math.max(3, state.fov / 10);
+            const a = Math.atan2(turn * Math.cos(info.alt * DEG), lift);
+            octx.save();
+            octx.translate(W / 2, H / 2);
+            if (!found) {
+                octx.rotate(a);
+                octx.fillStyle = '#fbbf24';
+                octx.beginPath(); octx.moveTo(0, -74); octx.lineTo(14, -48); octx.lineTo(5, -48); octx.lineTo(5, -26); octx.lineTo(-5, -26); octx.lineTo(-5, -48); octx.lineTo(-14, -48); octx.closePath(); octx.fill();
+                octx.rotate(-a);
+            }
+            const parts = [];
+            if (side >= 2) parts.push(`${turn > 0 ? 'destra' : 'sinistra'} ${Math.round(Math.abs(turn))}°`);
+            if (Math.abs(lift) >= 2) parts.push(`${lift > 0 ? 'su' : 'giù'} ${Math.round(Math.abs(lift))}°`);
+            const msg = found ? '🎯 Eccolo' : parts.join(' · ');
+            octx.font = '700 13px system-ui, sans-serif'; octx.textAlign = 'center';
+            const w = octx.measureText(msg).width + 16;
+            octx.fillStyle = 'rgba(2,6,23,0.75)'; octx.fillRect(-w / 2, 84, w, 22);
+            octx.fillStyle = '#fbbf24'; octx.fillText(msg, 0, 99);
+            octx.restore();
         }
 
         function drawMoon(p, r, mv) {
@@ -757,6 +795,10 @@
                 const h = A.vecToHor(f.x, f.y, f.z);
                 state.az = h.az; state.alt = h.alt;
             }
+            if (state.follow && state.selected && state.mode === 'manual') {
+                const f = selectedPosition();
+                if (f) { state.az = f.az; state.alt = Math.max(-89.5, Math.min(89.5, f.alt)); }
+            }
             applyCamera();
             applyBrightness();
             starUniforms.uPR.value = renderer.getPixelRatio();
@@ -799,6 +841,7 @@
             pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
             if (downAt) downAt.moved += Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
             if (pointers.size === 1 && state.mode === 'manual') {
+                if (state.follow && downAt && downAt.moved > 8) { state.follow = false; lastInfoKey = ''; renderInfo(); }
                 const k = camera.fov / Math.max(1, H);
                 state.az = A.norm360(state.az - (e.clientX - prev.x) * k);
                 state.alt = Math.max(-89.5, Math.min(89.5, state.alt + (e.clientY - prev.y) * k));
@@ -825,6 +868,13 @@
         if (el.zoomIn) el.zoomIn.addEventListener('click', () => setFov(state.fov / 1.5));
         if (el.zoomOut) el.zoomOut.addEventListener('click', () => setFov(state.fov * 1.5));
 
+        if (el.binoBtn) el.binoBtn.addEventListener('click', () => {
+            if (!root.SkyInfo) return;
+            const b = root.SkyInfo.nextBino();
+            say(b ? `Cerchio del binocolo ${b.name}` : 'Cerchio del binocolo spento', 2000);
+            requestRender();
+        });
+
         // ---------- Selezione e scheda dettagli ----------
         function pickAt(x, y, radius) {
             let best = null, bestScore = Infinity;
@@ -849,6 +899,9 @@
                     consider({ type: 'star', i }, projectHor(h, 0), (limitMag - S.mag[i]) * 0.9);
                 }
             }
+            // a schermo intero il tocco sul vuoto chiude la scheda, poi nasconde o mostra i comandi
+            if (!best && el.stage && el.stage.classList.contains('sg-fs') && !state.selected) el.stage.classList.toggle('sm-ui-hidden');
+            if (!best || !state.selected || JSON.stringify(best) !== JSON.stringify(state.selected)) { state.follow = false; state.guide = false; }
             state.selected = best;
             renderInfo();
             requestRender();
@@ -890,6 +943,70 @@
             const j = vecToEq(vecJ2000);
             return row('AR / Dec J2000', `${formatRa(j.ra)} · ${formatDec(j.dec)}`);
         }
+        // ---- identità stabile di un oggetto (per i preferiti) ----
+        function refId(ref) {
+            if (ref.type === 'star') return S.hip[ref.i] ? `hip:${S.hip[ref.i]}` : `star:${ref.i}`;
+            if (ref.type === 'messier') return `m:${data.messier[ref.i].id}`;
+            if (ref.type === 'con') return `con:${CONS[ref.i].id}`;
+            return ref.type === 'planet' ? `pl:${ref.id}` : ref.type;
+        }
+        let idMap = null;
+        function refById(id) {
+            if (!idMap) {
+                idMap = new Map();
+                searchIndex.forEach(it => idMap.set(refId(it.ref), it.ref));
+            }
+            if (idMap.has(id)) return idMap.get(id);
+            const m = /^(hip|star):(\d+)$/.exec(id);
+            if (!m) return null;
+            const i = m[1] === 'star' ? +m[2] : S.hip.indexOf(+m[2]);
+            return i >= 0 && i < S.n ? { type: 'star', i } : null;
+        }
+        // costellazione di un punto: quella della stella del catalogo più vicina (vicino ai confini può sbagliare)
+        function constellationAt(v) {
+            let best = -1, dot = -2;
+            for (let i = 0; i < S.n; i++) {
+                const d = S.vec[i * 3] * v[0] + S.vec[i * 3 + 1] * v[1] + S.vec[i * 3 + 2] * v[2];
+                if (d > dot && CONS[S.con[i]]) { dot = d; best = i; }
+            }
+            return best < 0 ? '' : CONS[S.con[best]].it;
+        }
+        /** Altezza dell'oggetto scelto in funzione del tempo */
+        function altFunction(s) {
+            const at = v => t => Math.asin(apply3(j2000ToHorMatrix(t, state.lat, state.lon), v)[1]) / DEG;
+            if (s.type === 'sun') return t => A.sunAltAz(SunCalc, t, state.lat, state.lon).alt;
+            if (s.type === 'moon') return t => A.moonAltAz(SunCalc, t, state.lat, state.lon).alt;
+            if (s.type === 'planet') return t => at(planetGeo(PLANETS, s.id, t).vec)(t);
+            if (s.type === 'star') return at([S.vec[s.i * 3], S.vec[s.i * 3 + 1], S.vec[s.i * 3 + 2]]);
+            return at((s.type === 'messier' ? data.messier[s.i] : CONS[s.i]).vec);
+        }
+        let chartMemo = { key: '', svg: '' };
+        function chart(s) {
+            const I = root.SkyInfo;
+            const key = `${refId(s)}|${dayKey}|${Math.round(state.t / (5 * MIN))}`;
+            if (chartMemo.key !== key) chartMemo = { key, svg: I.chartSvg(altFunction(s), t => A.sunAltAz(SunCalc, t, state.lat, state.lon).alt, day.start, day.end, state.t) };
+            return chartMemo.svg;
+        }
+        /** Righe in più della scheda: coordinate della data, diametro, distanza, costellazione, descrizione, grafico */
+        function extraInfo(s) {
+            const I = root.SkyInfo;
+            if (!I) return '';
+            let vecJ = null, key = s.type, rows = '';
+            if (s.type === 'planet') { const pl = planetPos.find(p => p.id === s.id); vecJ = pl.vec; key = s.id; rows += row('Diametro', I.sizeText(I.diameterArcsec(s.id, pl.dist * 149597870.7))); rows += row('Costellazione', constellationAt(vecJ)); }
+            if (s.type === 'moon') rows += row('Diametro', I.sizeText(I.diameterArcsec('moon', moon.dist)));
+            if (s.type === 'sun') rows += row('Diametro', I.sizeText(I.diameterArcsec('sun', 149597870.7)));
+            if (s.type === 'star') { vecJ = [S.vec[s.i * 3], S.vec[s.i * 3 + 1], S.vec[s.i * 3 + 2]]; key = (S.names[s.i] || {}).it || (S.names[s.i] || {}).n || ''; }
+            if (s.type === 'messier') {
+                const m = data.messier[s.i]; vecJ = m.vec; key = m.id;
+                rows += row('Costellazione', constellationAt(vecJ));
+                if (I.DIST[m.id]) rows += row('Distanza', `circa ${I.DIST[m.id].toLocaleString('it-IT')} anni luce`);
+            }
+            if (s.type === 'con') { vecJ = CONS[s.i].vec; key = CONS[s.i].id; }
+            if (vecJ) { const d = vecToEq(apply3(precessionMatrix(state.t), vecJ)); rows += row('AR / Dec data', `${formatRa(d.ra)} · ${formatDec(d.dec)}`); }
+            const text = I.TEXT[key];
+            return rows + (text ? `<p class="pt-1 text-slate-300">${text}</p>` : '') + `<div class="pt-1">${chart(s)}</div>`;
+        }
+        const action = (name, label, on) => `<button type="button" data-sm-${name} aria-pressed="${on ? 'true' : 'false'}" class="text-[11px] px-2 py-1 rounded border ${on ? 'border-amber-400 bg-amber-500/20 text-amber-200' : 'border-slate-600 bg-slate-800 text-slate-100 hover:bg-slate-700'}">${label}</button>`;
         let lastInfoKey = '';
         function renderInfo() {
             if (!el.info) return;
@@ -950,7 +1067,8 @@
                 title = c.it; sub = `${c.la} · genitivo ${c.gen} · sigla ${c.id}`; swatch = '#7dd3fc';
                 body = altAzRow(pos) + row('Nel giorno', riseTransitSet(fixedAltFn(c.vec), 0));
             }
-            const key = `${title}|${Math.round(state.t / MIN)}|${pos.alt.toFixed(1)}`;
+            const fav = !!root.SkyInfo && root.SkyInfo.isFavorite(refId(s));
+            const key = `${title}|${Math.round(state.t / MIN)}|${pos.alt.toFixed(1)}|${fav}|${!!state.follow}|${!!state.guide}`;
             if (key === lastInfoKey) return;
             lastInfoKey = key;
             el.info.innerHTML = `
@@ -962,11 +1080,24 @@
                     </div>
                     <button type="button" data-sm-close class="text-slate-400 hover:text-white text-lg leading-none px-1" title="Chiudi">×</button>
                 </div>
-                <div class="mt-2 space-y-0.5 text-[11px]">${body}</div>
-                <button type="button" data-sm-center class="mt-2 text-[11px] px-2 py-1 rounded border border-slate-600 bg-slate-800 text-slate-100 hover:bg-slate-700">🎯 Centra</button>`;
+                <div class="mt-2 flex flex-wrap gap-1">${action('center', '🎯 Centra')}${action('follow', '🔒 Segui', state.follow)}${action('guide', '🧭 Guidami', state.guide)}${action('fav', fav ? '★ Preferito' : '☆ Preferito', fav)}</div>
+                <div class="mt-2 space-y-0.5 text-[11px]">${body}${extraInfo(s)}</div>`;
             el.info.classList.remove('hidden');
-            el.info.querySelector('[data-sm-close]').addEventListener('click', () => { state.selected = null; renderInfo(); requestRender(); onChange(); });
-            el.info.querySelector('[data-sm-center]').addEventListener('click', centerSelected);
+            const on = (name, fn) => el.info.querySelector(`[data-sm-${name}]`).addEventListener('click', fn);
+            on('close', () => { state.selected = null; state.follow = false; state.guide = false; renderInfo(); requestRender(); onChange(); });
+            on('center', centerSelected);
+            on('follow', () => {
+                if (state.mode === 'gyro') { say('In modalità giroscopio la vista segue il telefono: usa «Guidami».', 3000); return; }
+                state.follow = !state.follow;
+                if (state.follow) centerSelected();
+                renderInfo(); requestRender();
+            });
+            on('guide', () => {
+                state.guide = !state.guide;
+                if (state.guide) { state.follow = false; if (state.mode !== 'gyro' && gyroSupported()) startGyro(); }
+                renderInfo(); requestRender();
+            });
+            on('fav', () => { if (root.SkyInfo) root.SkyInfo.toggleFavorite(refId(state.selected), title); renderInfo(); });
         }
         function centerSelected() {
             const pos = selectedPosition();
@@ -1011,6 +1142,7 @@
             let results = [];
             const close = () => { el.searchList.classList.add('hidden'); };
             const choose = it => {
+                state.follow = false; state.guide = false;
                 state.selected = it.ref;
                 if (it.ref.type === 'planet' || it.ref.type === 'sun' || it.ref.type === 'moon') {
                     const lay = it.ref.type === 'planet' ? 'planets' : 'sunMoon';
@@ -1024,13 +1156,17 @@
                 centerSelected();
                 onChange();
             };
-            el.search.addEventListener('input', () => {
-                results = search(el.search.value);
+            const list = () => {
+                const empty = !el.search.value.trim();
+                results = !empty ? search(el.search.value) : (root.SkyInfo ? root.SkyInfo.favorites() : [])
+                    .map(f => ({ label: f.label, sub: '★ preferito', ref: refById(f.id) })).filter(r => r.ref);
                 el.searchList.innerHTML = results.map((r, k) => `<li><button type="button" data-k="${k}" class="w-full text-left px-3 py-1.5 hover:bg-slate-600"><span class="text-white">${r.label}</span> <span class="text-[11px] text-slate-400">${r.sub}</span></button></li>`).join('')
-                    || (el.search.value.trim() ? '<li class="px-3 py-1.5 text-slate-400 italic">Nessun risultato</li>' : '');
-                el.searchList.classList.toggle('hidden', !el.search.value.trim());
+                    || (empty ? '' : '<li class="px-3 py-1.5 text-slate-400 italic">Nessun risultato</li>');
+                el.searchList.classList.toggle('hidden', !el.searchList.innerHTML);
                 el.searchList.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => choose(results[Number(b.dataset.k)])));
-            });
+            };
+            el.search.addEventListener('input', list);
+            el.search.addEventListener('focus', list);
             el.search.addEventListener('keydown', e => {
                 if (e.key === 'Enter' && results.length) { e.preventDefault(); choose(results[0]); }
                 if (e.key === 'Escape') close();
@@ -1313,6 +1449,10 @@
             applyLayers();
             if (isFinite(s.t)) setTime(s.t, true);
         }
+
+        setInterval(() => {
+            if (state.active && !state.playing && (state.follow || state.guide || state.selected) && Math.abs(Date.now() - state.t) < 90000) setTime(Date.now(), true);
+        }, 5000);
 
         renderModeButtons();
         setTime(state.t, true);
