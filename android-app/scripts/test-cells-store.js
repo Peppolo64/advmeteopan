@@ -24,6 +24,15 @@ test('un rilevamento finito entra nell’archivio, letto a pezzi', async () => {
     const day = s.days[0]; assert.strictEqual(day.n, 450); assert.strictEqual(day.ms[4], 449 * 15000);
     assert.strictEqual(s.S.log.length, 450, 'due celle alternate: un cambio a ogni lettura');
 });
+test('5G senza codice: salvato, recuperato una volta sola dalle registrazioni già fatte, tolto con la registrazione', async () => {
+    const nr = l => l.map(x => (x[0] === 'N' ? x.replace(',LTE,', ',NR_NSA,') + '|' + [5, 2, '', '', '', '', '', '', '', '', -105, -13, 20, '', '', '', '', '', '', 300, 0].join(':') : x)), be = St.memoryBackend(), s = St.create({ backend: be }), p = phone({ a: nr(fileOf(T0, 250, 'page')) });
+    await s.load(); const { saved } = await s.pull('a', false, p.read, p.discard), good = dump(s); assert.strictEqual(s.S.agg.radios.size, 3); assert.strictEqual(s.partners('4.222.99.123456').length, 2); assert.strictEqual(be.db.paths.get(saved.id).path[0][8], -105);
+    // com'era l'archivio con le versioni fino alla 3.25.0
+    assert.strictEqual(s.S.agg.radios.size, 3); [...be.db.cells.keys()].filter(k => C.hostCell(k)).forEach(k => be.db.cells.delete(k)); const q = be.db.sessions.get(saved.id); delete q.nsa; const t = be.db.paths.get(saved.id); t.path = t.path.map(x => x.slice(0, 8));
+    for (let i = 0; i < 2; i++) { const b = St.create({ backend: be }); await b.load(); assert.strictEqual(dump(b), good, 'apertura ' + i); } assert.strictEqual(be.db.paths.get(saved.id).path[0][8], -105);
+    const c = St.create({ backend: be }); await c.load(); const parts = []; for await (const x of c.exportParts('t')) parts.push(x); const d = St.create({ backend: St.memoryBackend() }); await d.load(); await d.replaceAll(C.readArchive(parts.join(''))); assert.strictEqual(d.partners('4.222.99.123456').length, 2); assert.strictEqual((await d.path(saved.id)).path.length, 250);
+    await c.removeSession(saved.id); assert.strictEqual(c.S.agg.cells.size + c.S.agg.radios.size, 0);
+});
 test('pagina chiusa a metà: si riparte dal punto giusto, senza doppioni', async () => {
     const whole = St.create({ backend: St.memoryBackend() }), f = fileOf(T0, 320, 'battery');
     await whole.load(); const w = phone({ a: f.slice() }); await whole.pull('a', false, w.read, w.discard);

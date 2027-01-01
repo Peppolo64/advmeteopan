@@ -13,7 +13,8 @@ module.exports = function phone(o) {
         list.sort((a, b) => b.p - a.p);
         const on = list[0], d = Math.hypot(on.w.x - x, on.w.y - y), cells = [cell([4, 1, 222, 99, 3471, on.w.enb * 256 + on.lc, on.w.pci + on.s, on.ch, on.mhz > 1000 ? 3 : 20, on.mhz > 1000 ? 20000 : 10000, on.p, -10 - Math.round(rnd() * 3), 8 + Math.round(rnd() * 6), on.p + 29, 9, o.noTa ? null : Math.floor(d / 78.07), null, null, null, 400, 0])];
         list.slice(1, 14).filter(c => c.p > -122).forEach(c => cells.push(cell([4, 0, null, null, null, null, c.w.pci + c.s, c.ch, c.mhz > 1000 ? 3 : 20, null, c.p, -14, null, null, null, null, null, null, null, 400, 0])));
-        if (o.nr) cells.push(cell([5, 2, null, null, null, null, 501, 636666, 78, null, on.p - 3, -11, 14, null, null, null, null, null, null, 400, 0]));
+        // nr: 'bare' = telefoni che del 5G aggiunto danno solo la potenza
+        if (o.nr) cells.push(cell([5, 2, null, null, null, null, ...(o.nr === 'bare' ? [null, null, null] : [501, 636666, 78]), null, on.p - 3, -11, 14, null, null, null, null, null, null, 400, 0]));
         if (more) cells.push(more);
         return `N,${t},${(LAT + y / M).toFixed(7)},${(LON + x / KX).toFixed(7)},6.0,9.5,300,${o.nr ? 'NR_NSA' : 'LTE_CA'},0,1|${cells.join('|')}`;
     };

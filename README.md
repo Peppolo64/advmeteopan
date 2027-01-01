@@ -632,6 +632,15 @@ Quattro tasti, **ognuno indipendente**: accendine uno, due o tutti insieme. A sc
 - **Operatore:** se ne guarda uno alla volta. Con più operatori in archivio compare il menù.
 - **Tutte le letture / Solo questa registrazione.** Aprendo un rilevamento salvato si passa a *Solo questa registrazione*; un tocco riporta a tutto l'archivio.
 
+**📡 E le antenne 5G?** Dipende da come il telefono usa il 5G:
+
+| Tipo di 5G | Cosa comunica il telefono | Cosa vedi sulla mappa |
+|---|---|---|
+| **Autonomo** (SA) | Codice completo della cella | Una sua antenna, come nel 4G |
+| **Aggiunto al 4G** (NSA) | Mai il codice. Su alcuni telefoni PCI e canale, su altri **solo la potenza** | L'antenna **4G con cui lavora**, con «· 5G» nell'etichetta |
+
+Nel secondo caso la posizione è quella dell'antenna 4G: di solito è la stessa, ma non è detto. Punti, esagoni, stima e portata usano invece la potenza del 5G: scegli il filtro **5G** per vederla da sola. Le letture entrano nella mappa solo con un rilevamento avviato.
+
 #### Simboli della mappa
 
 La stessa spiegazione, più breve, è nell'app: tocca **ⓘ** sulla mappa.
@@ -645,7 +654,7 @@ La stessa spiegazione, più breve, è nell'app: tocca **ⓘ** sulla mappa.
 | N. | Simbolo | Significato |
 |---|---|---|
 | 1 | 📡 su cerchio **azzurro** | Antenna **in uso** adesso |
-| 2 | 📡 su cerchio **scuro** | Altra antenna trovata. Sotto: nome o codice e margine. Più chiara se la stima è scarsa |
+| 2 | 📡 su cerchio **scuro** | Altra antenna trovata. Sotto: nome o codice e margine, con «· 5G» se lavora anche in 5G. Più chiara se la stima è scarsa |
 | 3 | **Punti** colorati | **Una lettura vera** ciascuno. Grigio: nessun segnale. Tocca per ora, potenza e cella |
 | 4 | 📵 e 📶 | Dove il segnale si è **perso** e dove è **tornato** |
 | 5 | Punto **blu** | Sei tu. Un alone blu compare se il GPS ha un errore oltre 15 m |

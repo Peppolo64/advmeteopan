@@ -57,7 +57,7 @@
         return [...m.values()].map(g => ({ gen: g.gen, lat: g.lat / g.n, lon: g.lon / g.n, dbm: g.dbm / g.n, n: g.n }));
     }
     /** Dal tracciato leggero di un rilevamento (archivi importati): [ora, lat, lon, gen, dBm, …] */
-    const pathReadings = (p, plmn) => p.path.filter(x => x[1] !== null && x[4] !== null && C.LIMITS[x[3]] && (!plmn || keyPlmn(p.keys[x[7]]) === plmn || !p.keys[x[7]])).map(x => ({ gen: x[3], lat: x[1], lon: x[2], dbm: x[4], n: 1 }));
+    const pathReadings = (p, plmn) => p.path.filter(x => x[1] !== null && x[4] !== null && C.LIMITS[x[3]] && (!plmn || keyPlmn(p.keys[x[7]]) === plmn || !p.keys[x[7]])).flatMap(x => [{ gen: x[3], lat: x[1], lon: x[2], dbm: x[4], n: 1 }].concat(x[3] === 4 && ok(x[8]) ? [{ gen: 5, lat: x[1], lon: x[2], dbm: x[8], n: 1 }] : []));
     const keyPlmn = k => { const a = String(k || '').split('.'); return a.length > 3 ? a[1] + a[2] : ''; };
     /** Punti letti senza segnale: valgono per l'operatore usato in quel rilevamento */
     function lostPoints(p, plmn) {
@@ -106,7 +106,7 @@
             radios5.filter(r => Object.entries(r.anchor).sort((a, b) => b[1] - a[1])[0][0] === s.k).forEach(r => { const q = C.siteObservations({ cells: [r] }, o.agg, index, false); if (q) q.list.forEach(c => list.push({ c, o: q.o, k: q.kx })); });
             const site = { x: sx, y: sy, k: s.k, soft: Math.hypot(C.EST.near, s.fix ? 0 : 0.5 * (s.r || 300)), cells: [] };
             list.forEach(({ c, o: org, k }) => {
-                const rec = o.agg.cells.get(c.k) || o.agg.radios.get(c.k), mhz = rec && rec.freq > 100 ? rec.freq : 1800, az = s.est && s.est.az ? s.est.az[c.k] : undefined;
+                const rec = o.agg.cells.get(c.k) || o.agg.radios.get(c.k), mhz = rec && rec.freq > 100 ? rec.freq : 1800, az = s.est && s.est.az ? s.est.az[C.hostCell(c.k) || c.k] : undefined;   // il 5G senza codice punta come la cella 4G con cui lavora
                 const D = new Float64Array(c.N), A = new Float64Array(c.N), S = new Float64Array(c.N);
                 for (let i = 0; i < c.N; i++) {
                     const x = (org.lon + c.X[i] / k - lon) * kx, y = (org.lat + c.Y[i] / M_LAT - lat) * M_LAT;

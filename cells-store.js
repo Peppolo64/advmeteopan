@@ -64,10 +64,22 @@
             cells.forEach(r => (r.type === 'c' ? S.agg.cells : S.agg.radios).set(r.k, r));
             sites.forEach(r => S.sites.set(r.k, r));
             S.sessions = sessions; days.forEach(d => S.days.set(d.d, d)); S.speed = speed; S.log = log.sort((a, b) => a.t - b.t);
+            await recoverHosted();
             S.loaded = true; regroup();
             groups.forEach((g, k) => need(k));
             return S;
         });
+        /** Fino alla 3.25.0 il 5G senza codice si perdeva: si recupera una volta sola dalle letture conservate nei rilevamenti */
+        async function recoverHosted() {
+            const list = S.sessions.filter(s => !s.nsa);
+            for (const s of list) {
+                const scans = s.imported ? [] : await scansOf(s.id), ops = []; let n = 0;
+                scans.forEach(x => C.addScan(S.agg, x, 1, k => !!C.hostCell(k)).forEach(k => { dirtyCells.add(k); n++; }));
+                s.nsa = 1; ops.push({ s: 'sessions', put: s });
+                if (n && !s.live) ops.push({ s: 'paths', put: Object.assign({ id: s.id }, C.sessionPath(scans)) });
+                await save(ops);   // letture e segno insieme: se l'app si chiude a metà non contano doppio
+            }
+        }
         function regroup() { groups = C.groupSites(S.agg); index = null; trust = C.taTrusted(S.agg); }
 
         // ------------------------------------------------------------ letture
@@ -99,7 +111,7 @@
             queue.add(k);
         }
 
-        const sessionRec = c => ({ id: c.id, name: c.name, startedAt: c.startedAt, endedAt: c.endedAt, background: c.background, reason: c.reason, settings: c.settings, pauses: c.pauses, events: c.events, offset: c.offset, seq: c.seq, state: c.state, live: c.live, summary: c.summary || null });
+        const sessionRec = c => ({ id: c.id, name: c.name, startedAt: c.startedAt, endedAt: c.endedAt, background: c.background, reason: c.reason, settings: c.settings, pauses: c.pauses, events: c.events, offset: c.offset, seq: c.seq, state: c.state, live: c.live, nsa: 1, summary: c.summary || null });
         async function openSession(header) {
             const p = C.parseNative([header]), id = 'c' + p.startedAt;
             if (!p.startedAt) return null;

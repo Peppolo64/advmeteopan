@@ -44,6 +44,15 @@ ok('reti e operatori: 5G aggiunto al 4G, rete prevalente, niente miscele tra ope
     const f = field(agg), A = at(300, 0), B = at(1700, 0); assert.strictEqual(F.valueAt(f, A.lat, A.lon).gen, 5); assert.strictEqual(F.valueAt(f, B.lat, B.lon).gen, 2);
     const g5 = field(agg, { gen: 5 }), b5 = F.valueAt(g5, B.lat, B.lon); assert.ok(!b5 || b5.conf < 0.3, 'dove il telefono ha usato altro il 5G non si promette');
 });
+ok('5G di cui il telefono dà solo la potenza: legato alla cella 4G, su mappa, stima e portata', () => {
+    const agg = C.emptyAgg(), bare = (d, m) => cell(5, '', d, Object.assign({ st: 2, mcc: '', mnc: '', pci: '', ch: '' }, m)), l = []; for (let i = 0; i < 40; i++) { const s = scan(i, i * 50, 0, [cell(4, 256001 + (i > 19), -90), bare(-105)], 'NR_NSA'); l.push(s); C.addScan(agg, s); }
+    assert.deepStrictEqual([...agg.radios.keys()].sort(), ['5.222.99.0.256001', '5.222.99.0.256002']); const r = agg.radios.get('5.222.99.0.256001'); assert.deepStrictEqual(r.anchor, { '4.222.99.1000': 20 }); assert.strictEqual(C.hostCell(r.k), '4.222.99.256001'); assert.strictEqual(C.hostCell('5.222.99.636666.501'), '');
+    const q = F.readings(agg, '22299').filter(x => x.gen === 5); assert.ok(q.length >= 30 && q.every(x => x.dbm === -105)); const A = at(500, 0), v = F.valueAt(field(agg, { gen: 5 }), A.lat, A.lon); assert.strictEqual(v.gen, 5); assert.ok(Math.abs(v.dbm + 105) < 4, v.dbm);
+    const S = sitesOf(agg), a = F.runReach({ agg, sites: S, targets: [S[0].k], plmn: '22299', gen: 5, mode: 'hear', bounds: BOX, readings: F.readings(agg, '22299'), seen: F.servedBy(agg, true) }).areas; assert.ok(a.length && a[0].est.length && a[0].seen.length);
+    const p = C.sessionPath(l); assert.strictEqual(p.path[0][8], -105); assert.strictEqual(F.pathReadings(p, '22299').filter(x => x.gen === 5).length, 40);
+    l.forEach(s => C.addScan(agg, s, -1)); assert.strictEqual(agg.cells.size + agg.radios.size, 0, 'tolta la registrazione non resta niente');
+    const no = C.emptyAgg(); C.addScan(no, scan(1, 0, 0, [cell(4, 256001, -90), cell(5, '', -105, { st: 0, mcc: '', mnc: '', pci: '', ch: '' })])); C.addScan(no, scan(2, 0, 0, [bare(-105)])); assert.strictEqual(no.radios.size, 0, 'una vicina senza codici o senza 4G resta fuori');
+});
 ok('rilievi: dietro una cresta il segnale cala, in piano no', () => {
     const ridge = x => (x > 900 && x < 1100 ? 250 : 0); assert.strictEqual(F.terrainLoss(() => 0, 0, 0, 2500, 0, 1800), 0); const L = F.terrainLoss(ridge, 0, 0, 2000, 0, 1800); assert.ok(L > 20 && L <= F.F.maxLoss, L); assert.strictEqual(F.terrainLoss(ridge, 0, 0, 800, 0, 1800), 0); assert.strictEqual(F.terrainLoss(() => NaN, 0, 0, 800, 0, 1800), 0); assert.ok(F.terrainLoss(ridge, 0, 0, 2000, 0, 800) < L || L === F.F.maxLoss);
     const agg = C.emptyAgg(); let k = 0; for (let y = -600; y <= 600; y += 60) for (const x of [300, 600, 1500, 1800]) C.addScan(agg, scan(k++, x, y, [cell(4, 256001, Math.round(-85 - 35 * Math.log10(Math.hypot(x, y) / 500) - (x > 1100 ? 22 : 0)))]));

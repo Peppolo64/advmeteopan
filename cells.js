@@ -183,6 +183,13 @@
     const cellKey = c => (!ok(c.cid) || !c.mcc || (c.gen === 2 && !ok(c.tac)) ? '' : c.gen === 2 ? `2.${c.mcc}.${c.mnc}.${c.tac}.${c.cid}` : `${c.gen}.${c.mcc}.${c.mnc}.${c.cid}`);
     /** Canale + codice fisico: è ciò che si vede delle celle vicine */
     const radioKey = (c, mcc, mnc) => (ok(c.pci) && ok(c.arfcn) && (c.mcc || mcc) ? `${c.gen}.${c.mcc || mcc}.${c.mcc ? c.mnc : mnc}.${c.arfcn}.${c.pci}` : '');
+    /**
+     * 5G appoggiato al 4G di cui il telefono dà solo la potenza (niente codice, PCI e canale): si riconosce dalla cella 4G con
+     * cui lavora. Forma: 5.MCC.MNC.0.<codice della cella 4G>; il canale 0 non esiste, quindi non si confonde con gli altri
+     */
+    const hostedKey = (c, main) => (c.gen === 5 && c.st === 2 && !c.sim === !(main && main.sim) && !cellKey(c) && !(ok(c.pci) && ok(c.arfcn)) && main && main.gen === 4 && cellKey(main) ? `5.${main.mcc}.${main.mnc}.0.${main.cid}` : '');
+    /** Cella 4G di un codice creato da hostedKey, altrimenti '' */
+    const hostCell = k => { const a = String(k).split('.'); return a.length === 5 && a[0] === '5' && a[3] === '0' ? `4.${a[1]}.${a[2]}.${a[4]}` : ''; };
     /** Codice del sito: celle con lo stesso eNB (4G), gNB (5G) o con lo stesso numero tranne l'ultima cifra (2G e 3G) stanno sulla stessa antenna */
     function siteKey(c) {
         const k = cellKey(c);
@@ -287,16 +294,16 @@
         const v = ok(s.spd) ? s.spd : 0, late = Math.max(ok(c && c.age) ? c.age : 0, 0) + Math.max(ok(s.fixAge) ? s.fixAge : 0, 0);
         return v * late / 1000 <= 80 && late <= 120000;
     }
-    /** Aggiunge una rilevazione (già normalizzata) o la toglie (sign −1). Restituisce i codici delle celle e dei canali toccati */
-    function addScan(agg, s, sign) {
+    /** Aggiunge una rilevazione (già normalizzata) o la toglie (sign −1); only: solo le celle con un codice che la supera. Restituisce i codici delle celle e dei canali toccati */
+    function addScan(agg, s, sign, only) {
         sign = sign === -1 ? -1 : 1;
         const touched = [];
         const main = s.serving;
         s.cells.forEach(c => {
             if (!ok(c.dbm)) return;
             const key = cellKey(c), used = c === main || (s.other || []).includes(c);
-            const rk = key ? '' : radioKey(c, c.plmn && c.plmn[0], c.plmn && c.plmn[1]);
-            if (!key && !rk) return;
+            const rk = key ? '' : radioKey(c, c.plmn && c.plmn[0], c.plmn && c.plmn[1]) || hostedKey(c, main);
+            if ((!key && !rk) || (only && !only(key || rk))) return;
             const where = usablePosition(s, c), map = key ? agg.cells : agg.radios, id = key || rk;
             let r = map.get(id);
             if (!r) {
@@ -622,6 +629,7 @@
 
     // ---------------------------------------------------------------- registrazioni
     /** Traccia leggera per la mappa: [ora, lat, lon, gen, dBm, qualità, disturbo, indice della cella]; lat null = senza posizione */
+    /** Tracciato leggero: [ora, lat, lon, rete, dBm, qualità, disturbo, cella] e, se c'è il 5G aggiunto al 4G, i suoi dBm */
     function sessionPath(scans) {
         const keys = [], ix = new Map(), path = [];
         scans.forEach(s => {
@@ -629,6 +637,8 @@
             if (k && !ix.has(k)) { ix.set(k, keys.length); keys.push(k); }
             const where = ok(s.lat) && s.acc <= 2 * MAX_ACC;
             path.push([s.t, where ? packNum(s.lat, 6) : null, where ? packNum(s.lon, 6) : null, c ? c.gen : 0, c ? packNum(c.dbm) : null, c ? packNum(c.q) : null, c ? packNum(c.snr) : null, k ? ix.get(k) : -1]);
+            const nr = c && c.gen === 4 && (s.extra || []).find(x => x.gen === 5 && ok(x.dbm));
+            if (nr) path[path.length - 1].push(packNum(nr.dbm));
         });
         return { keys, path };
     }
@@ -720,7 +730,7 @@ ${list.map(a => `<Placemark><name>${xml(a.title)}</name><description>${xml(a.tex
         const sites = arr(j.sites).filter(r => r && /^[2-5](\.\d+)+$/.test(r.k)).map(r => { const o = { k: r.k, name: t(r.name, 40), op: t(r.op, 40) }; if (pos(r.fix)) o.fix = { lat: +r.fix.lat, lon: +r.fix.lon, src: t(r.fix.src, 12), ref: t(r.fix.ref, 40), t: n(r.fix.t) || 0 }; return o; });
         const sessions = arr(j.sessions).filter(r => r && /^c\d+$/.test(r.id) && ok(num(r.startedAt))).map(r => ({
             id: r.id, name: t(r.name, 80), startedAt: +r.startedAt, endedAt: n(r.endedAt) || +r.startedAt, background: !!r.background, reason: t(r.reason, 20), summary: r.summary && typeof r.summary === 'object' ? Object.fromEntries(Object.entries(r.summary).filter(([, v]) => v === null || ok(v))) : {},
-            keys: arr(r.keys).filter(k => KEY.test(k)), path: arr(r.path).filter(p => Array.isArray(p) && p.length === 8 && p.every(v => v === null || ok(v))), events: arr(r.events).filter(e => e && ok(num(e.t))).map(e => ({ t: +e.t, lat: n(e.lat), lon: n(e.lon), kind: e.kind === 'back' ? 'back' : 'lost' })), imported: true }));
+            keys: arr(r.keys).filter(k => KEY.test(k)), path: arr(r.path).filter(p => Array.isArray(p) && (p.length === 8 || p.length === 9) && p.every(v => v === null || ok(v))), events: arr(r.events).filter(e => e && ok(num(e.t))).map(e => ({ t: +e.t, lat: n(e.lat), lon: n(e.lon), kind: e.kind === 'back' ? 'back' : 'lost' })), imported: true }));
         const days = arr(j.days).filter(d => d && /^\d{4}-\d\d-\d\d$/.test(d.d) && Array.isArray(d.lv) && d.lv.length === 5 && d.ms).map(d => { const o = emptyDay(d.d); Object.keys(o.ms).forEach(k => { o.ms[k] = n(d.ms[k]) || 0; }); o.lv = d.lv.map(v => n(v) || 0); ['n', 'sum', 'on', 'off'].forEach(k => { o[k] = n(d[k]) || 0; }); o.min = n(d.min); o.max = n(d.max); return o; });
         const speed = arr(j.speed).filter(r => r && ok(num(r.t))).map(r => ({ t: +r.t, mode: r.mode === 'light' ? 'light' : 'full', down: n(r.down), up: n(r.up), ping: n(r.ping), jitter: n(r.jitter), bytes: n(r.bytes), via: t(r.via, 12), net: t(r.net, 20), band: t(r.band, 6), dbm: n(r.dbm), key: KEY.test(r.key) ? r.key : '', lat: n(r.lat), lon: n(r.lon) }));
         const log = arr(j.log).filter(r => r && ok(num(r.t)) && ['cell', 'net', 'lost', 'back'].includes(r.kind)).map(r => ({ t: +r.t, kind: r.kind, lat: n(r.lat), lon: n(r.lon), gen: n(r.gen) || 0, net: t(r.net, 20), key: KEY.test(r.key) ? r.key : '', from: typeof r.from === 'number' ? r.from : KEY.test(r.from) ? r.from : '', band: t(r.band, 6), pci: n(r.pci), dbm: n(r.dbm), after: n(r.after) }));
@@ -805,7 +815,7 @@ ${list.map(a => `<Placemark><name>${xml(a.title)}</name><description>${xml(a.tex
         overpassQuery, parseOverpass, openCellIdUrl, parseOpenCellId, beaconDbBody, parseBeaconDb, throughput, median, jitterOf, trackSignal, parseTrackLine, signalAt, bestBin, coverage, COVERAGE, COVERAGE_COLORS,
         EST, EST_VERSION, LTE_BANDS, NR_BANDS, LEVEL_NAMES, LIMITS, SCALE, Q_LIMITS, SNR_LIMITS, POWER_NAME, QUAL_NAME, SNR_NAME, TECH, NETS, REL_NAMES, BIN_M, MAX_ACC, TA_STEP,
         bandLte, bandNr, bandWcdma, bandGsm, bandOf, nrFreq, level, qLevel, snrLevel, asu, powerPw, taRange, operator, netLabel, netGen, netText,
-        normCell, normScan, pickServing, cellKey, radioKey, siteKey, siteId, sectorLabel, parseScanLine, parseNative, packScan, unpackScan,
+        normCell, normScan, pickServing, cellKey, radioKey, hostedKey, hostCell, siteKey, siteId, sectorLabel, parseScanLine, parseNative, packScan, unpackScan,
         distanceM, bearing, compassName, destination, binKey, emptyAgg, addScan, usablePosition, binsOf, taTrusted, groupSites, neighbourBins, radioIndex, siteObservations, logLike,
         estimateSteps, estimateSite, oddReadings, reliability,
     };
