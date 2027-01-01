@@ -339,6 +339,11 @@
         .sg-fs #trkMap, .sg-fs #cMap { height: 100% !important; }
         /* Reti mobili: tasti dei livelli a schermo intero e legenda, sopra una mappa sempre chiara */
         .sg-laybar { display: none; }
+        /* spiegazioni di «Reti mobili»: la pressione lunga non deve selezionare il testo */
+        #cellsRoot [data-i] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; border-radius: 6px; }
+        #cellsRoot [data-i]:active:not(:has([data-i]:active)) { outline: 2px solid rgb(var(--sg-accent-400)); outline-offset: 3px; }
+        .sg-info-sheet { max-height: 88vh; max-height: 88dvh; }
+        #sgInfoBody { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
         .sg-fs .sg-laybar { display: flex; gap: 6px; position: absolute; left: 8px; right: 8px; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); z-index: 1000; max-width: 480px; margin: 0 auto; }
         .sg-fs .sg-cellmap .leaflet-bottom.leaflet-left, .sg-cellmap.sg-fs .leaflet-bottom.leaflet-left { bottom: 68px; }
         .sg-laybar button { flex: 1; min-width: 0; min-height: 56px; padding: 4px 2px; border-radius: 12px; border: 0; background: #fff; color: #1f2937; font: 700 13px/1.2 Inter, system-ui; box-shadow: 0 1px 5px rgba(0,0,0,.5); cursor: pointer; }
@@ -3675,7 +3680,7 @@ function renderPassesTable(passes) {
         function ensureCellsPanel() {
             if (cellsPanel) return Promise.resolve(cellsPanel);
             if (cellsLoader) return cellsLoader;
-            cellsLoader = Promise.all(['cells-store.js', 'speedtest.js', 'cells-field.js', 'cells-ui.js'].map(loadScriptOnce)).then(() => {
+            cellsLoader = Promise.all(['cells-store.js', 'speedtest.js', 'cells-field.js', 'cells-info.js', 'cells-ui.js'].map(loadScriptOnce)).then(() => {
                 const box = document.getElementById('cellsRoot');
                 box.innerHTML = '';
                 cellsPanel = SkyCellsPanel.createPanel({ el: box, plugin: cellsPlugin(), powerPlugin: trackerPlugin(), store: SkyCellStore.create(), speed: SkySpeed, field: SkyCellField, http: cellsHttp,

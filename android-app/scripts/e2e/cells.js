@@ -6,7 +6,7 @@ const TILE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQV
 let base, browser; const tests = [];
 const T = (name, opts, fn) => tests.push({ name, opts, fn });
 async function open(o) {
-    const ctx = await browser.newContext({ viewport: { width: o.w || 390, height: o.h || 844 }, locale: 'it-IT', timezoneId: 'Europe/Rome', acceptDownloads: true });
+    const ctx = await browser.newContext({ viewport: { width: o.w || 390, height: o.h || 844 }, locale: 'it-IT', timezoneId: 'Europe/Rome', acceptDownloads: true, hasTouch: !!o.touch });
     const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.errors = []; p.outside = []; p.dialogs = []; p.answers = [];
     p.on('pageerror', e => { if (!/localStorage.*Access is denied/.test(e.message)) p.errors.push(e.stack); });
     p.on('dialog', d => { p.dialogs.push(d.message()); const a = p.answers.shift(); if (a === false) d.dismiss(); else d.accept(typeof a === 'string' ? a : undefined); });
@@ -304,6 +304,75 @@ for (const both of [false, true]) T(`«Cancella tutti i dati»: antenne ${both ?
 for (const [name, w, raw] of [['telefono stretto', 320, {}], ['testo molto grande', 390, { 'sg-display-v1': '{"size":"xl"}' }], ['computer', 1280, {}]]) T(`niente fuori dallo schermo: ${name}`, { view: 'misura', w, raw, cfg: { vMis: true, vEst: true, vReach: true, terrain: false }, phone: { current: 60, nr: true } }, async p => {
     await settled(p); await p.evaluate(() => document.querySelectorAll('#cellsRoot details').forEach(d => { d.open = true; }));
     for (const v of ['misura', 'celle', 'mappa', 'grafici', 'vel', 'stat', 'crono', 'tel']) { await p.view(v); const bad = await p.evaluate(() => [...document.querySelectorAll('#cellsRoot *')].filter(e => e.offsetParent && !e.closest('.leaflet-container') && (e.getBoundingClientRect().right > innerWidth + 1 || (e.matches('button, .truncate') && e.scrollWidth > e.clientWidth + 1))).map(e => e.outerHTML.slice(0, 110))); assert.deepStrictEqual(bad.slice(0, 3), [], v); }
+});
+
+// ------------------------------------------------ spiegazioni: pressione lunga e tasto «i» (cells-info.js)
+/** Tiene premuto al centro di un elemento per ms */
+const press = async (p, sel, ms, dx) => { const h = p.locator(sel).locator('visible=true').first(); await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); if (dx) await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2 + dx); await p.waitForTimeout(ms); await p.mouse.up(); await p.waitForTimeout(120); };
+const info = p => p.evaluate(() => { const s = document.querySelector('#sgInfo'); return s ? s.innerText : ''; });
+const RD = (t, dbm, more) => `N,${t},,,,,,LTE,0,1|4:1:222:99:3471:31604738:269:1350:3:20000:${dbm}:-11:${more === undefined ? 7 : more}::::::::300:0`;
+T('spiegazioni: pressione lunga, livelli, valore che si aggiorna, chiusura con ✕, fuori, Esc e Indietro', { view: 'misura' }, async p => {
+    await p.evaluate(l => { __phone.reading(l); }, RD(Date.now() + 60000, -105));
+    await press(p, '#mGauge svg', 150); assert.strictEqual(await info(p), '', 'un tocco breve non apre'); await press(p, '#mGauge svg', 700, 30); assert.strictEqual(await info(p), '', 'se il dito si muove non apre');
+    await press(p, '#mGauge svg', 600); let s = await info(p);
+    for (const k of ['Potenza (RSRP)', 'Ora', '−105 dBm', 'Debole', 'sei qui', 'da −80 dBm in su', 'da −110 a −100 dBm', 'sotto −110 dBm', 'Cosa aspettarti', 'Debole:', 'Cosa puoi fare', 'Dettaglio tecnico']) assert.ok(s.includes(k), k);
+    assert.ok(!/potenza media dei segnali/.test(s)); await p.click('#sgInfo summary'); assert.match(await info(p), /potenza media dei segnali/);
+    await p.evaluate(l => { __phone.reading(l); }, RD(Date.now() + 61000, -75)); await p.waitForFunction(() => /−75 dBm[\s\S]*Ottimo:/.test(document.querySelector('#sgInfo').innerText)); assert.match(await info(p), /potenza media dei segnali/, 'il dettaglio resta aperto');
+    await p.click('#sgInfo [data-b="close"]'); assert.strictEqual(await info(p), ''); await p.waitForTimeout(150); const n = await p.evaluate(() => history.state);
+    await press(p, '#mTiles [data-i^="snr|"]', 600); assert.match(await info(p), /Disturbo \(SNR\)[\s\S]*7 dB[\s\S]*Discreto/); await p.mouse.click(195, 30); await p.waitForTimeout(150); assert.strictEqual(await info(p), '', 'tocco fuori');
+    await press(p, '#mTiles [data-i^="band|"]', 600); assert.match(await info(p), /Banda[\s\S]*Valori tipici[\s\S]*1800–2100 MHz[^\n]*◀ adesso/); await p.keyboard.press('Escape'); await p.waitForTimeout(150); assert.strictEqual(await info(p), '', 'Esc');
+    await press(p, '#mTiles [data-i^="dist|"]', 600); assert.match(await info(p), /Distanza/); await p.goBack().catch(() => {}); await p.waitForTimeout(150); assert.strictEqual(await info(p), '', 'Indietro');
+    assert.ok(await p.isVisible('#mGauge svg'), 'la pagina resta quella'); assert.deepStrictEqual(await p.evaluate(() => history.state), n); assert.strictEqual(await p.evaluate(() => document.body.style.overflow), '');
+});
+T('spiegazioni: tasto «i», elenco delle voci, Indietro torna all’elenco', { view: 'celle' }, async p => {
+    await p.click('#cMain [data-act="info"]'); let s = await info(p); for (const k of ['Spiegazioni', 'RSRP', 'TAC', 'ECI', 'LCID', 'RSSI', 'CQI', 'Età del dato']) assert.ok(s.includes(k), k);
+    const rows = await p.evaluate(() => [document.querySelectorAll('#sgInfo [data-b="item"]').length, new Set([...document.querySelectorAll('#cMain [data-ib] [data-i]')].map(x => x.dataset.i.split('|')[0])).size]); assert.strictEqual(rows[0], rows[1], 'tutte le voci della scheda');
+    await p.click('#sgInfo [data-b="item"] >> text=TAC'); assert.match(await info(p), /TAC[\s\S]*Ora[\s\S]*3471/); await p.goBack().catch(() => {}); await p.waitForTimeout(150); assert.match(await info(p), /Spiegazioni/);
+    await p.click('#sgInfo [data-b="item"] >> text=CQI'); await p.click('#sgInfo [data-b="back"]'); await p.waitForTimeout(150); assert.match(await info(p), /Spiegazioni/); await p.click('#sgInfo [data-b="item"] >> text=RSSI'); assert.match(await info(p), /Fasce indicative/);
+    await p.click('#sgInfo [data-b="close"]'); await p.waitForTimeout(200); assert.strictEqual(await info(p), ''); assert.ok(!(await p.evaluate(() => history.state && history.state.sgInfo)), 'cronologia del browser pulita');
+    await p.click('#cNbHead [data-act="info"]'); s = await info(p); assert.match(s, /Cella vicina/); assert.ok(!/−\d+ dBm/.test(s), 'valida per tutte le vicine: nessun valore'); await p.click('#sgInfo [data-b="item"] >> nth=0'); s = await info(p); assert.ok(!/sei qui|\nOra\n/.test(s)); assert.match(s, /Ottimo:[\s\S]*Pessimo:/);
+});
+T('spiegazioni: la vicina tenuta premuta spiega, toccata apre ancora la mappa; clic destro', { view: 'celle' }, async p => {
+    await settled(p); await p.waitForSelector('#cNb [data-act="site"]'); await press(p, '#cNb [data-act="site"] > span:first-child', 900); assert.match(await info(p), /Cella vicina[\s\S]*Ora/); assert.ok(await p.isVisible('#cMain') && !(await p.isVisible('#cMap')), 'non apre la mappa');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(200); await p.click('#cMain [data-i^="cid|"]', { button: 'right' }); assert.match(await info(p), /ECI/); await p.click('#sgInfo [data-b="close"]'); await p.waitForTimeout(200);
+    await p.click('#cNb [data-act="site"]'); await p.waitForTimeout(500); assert.ok(await p.isVisible('#cMap'), 'il tocco breve apre la mappa');
+});
+T('spiegazioni: col dito vero (tocco), la pagina scorre ancora', { view: 'celle', touch: true }, async p => {
+    const c = await p.context().newCDPSession(p), at = async s => { const h = p.locator(s).first(); await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox(); return { x: b.x + 20, y: b.y + b.height / 2 }; }, send = (type, pts) => c.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+    const a = await at('#cMain [data-i^="qual|"]'); await send('touchStart', [a]); await p.waitForTimeout(650); await send('touchEnd', []); await p.waitForTimeout(200); assert.match(await info(p), /Qualità \(RSRQ\)/);
+    const x = await p.locator('#sgInfo [data-b="close"]').boundingBox(); await p.touchscreen.tap(x.x + 20, x.y + 20); await p.waitForTimeout(250); assert.strictEqual(await info(p), '');
+    await p.evaluate(() => scrollTo(0, 0)); const b = await at('#cMain [data-i^="area|"]'), y0 = await p.evaluate(() => scrollY); await send('touchStart', [b]); for (let i = 1; i <= 8; i++) { await send('touchMove', [{ x: b.x, y: b.y - i * 20 }]); await p.waitForTimeout(16); } await p.waitForTimeout(600); await send('touchEnd', []); assert.strictEqual(await info(p), '', 'scorrere non apre'); assert.ok(await p.evaluate(() => scrollY) > y0 + 60, 'la pagina scorre');
+});
+T('spiegazioni: cella che cambia rete o sparisce mentre si legge', { view: 'misura' }, async p => {
+    const t = Date.now() + 60000; await p.evaluate(l => { __phone.reading(l); }, RD(t, -95)); await press(p, '#mTiles [data-i^="qual|"]', 600); assert.match(await info(p), /RSRQ/);
+    await p.evaluate(t => { __phone.reading(`N,${t},,,,,,UMTS,0,1|3:1:222:99:100:7000001:44:10588:::-85:-7:::::::::0`); }, t + 1000); await p.waitForFunction(() => /Ec\/No/.test(document.querySelector('#sgInfo').innerText));
+    await p.evaluate(t => { __phone.reading(`N,${t},,,,,,,1,0`); }, t + 2000); await p.waitForFunction(() => /non è più in vista/.test(document.querySelector('#sgInfo').innerText)); assert.ok(!/NaN|undefined/.test(await info(p)));
+});
+for (const [name, w, raw] of [['telefono stretto con testo molto grande', 320, { 'sg-display-v1': '{"size":"xl"}' }], ['computer', 1280, {}]]) T(`spiegazioni: ogni voce di ogni pagina, ${name}`, { view: 'misura', w, h: 700, raw, cfg: { vMis: true }, phone: { current: 60, nr: true, phonePermission: true } }, async p => {
+    await settled(p); let tot = 0;
+    for (const v of ['misura', 'celle', 'mappa', 'grafici', 'vel', 'stat', 'crono', 'tel']) {
+        await p.view(v); if (v === 'grafici') await p.waitForTimeout(1500);
+        const r = await p.evaluate(async v => {
+            const out = [], vis = n => n.getClientRects().length, box = document.querySelector('#v_' + v), seen = new Set(); let n = 0;
+            // ogni valore mostrato in un riquadro ha la sua spiegazione
+            box.querySelectorAll('.tabular-nums').forEach(e => { const k = e.parentElement.querySelector('.text-slate-400'); if (vis(e) && k && /^\S/.test(k.textContent) && e.matches('.font-semibold') && !e.closest('[data-i]') && !e.closest('#cSites,#cSess,#sList,table,button')) out.push('senza spiegazione: ' + e.parentElement.innerText.slice(0, 50)); });
+            box.querySelectorAll('[data-act="info"]').forEach(b => { const q = b.getBoundingClientRect(); if (vis(b) && (q.width < 36 || q.height < 36)) out.push('tasto piccolo'); });
+            const wait = ms => new Promise(r => setTimeout(r, ms)), list = [...new Set([...box.querySelectorAll('[data-i]')].filter(vis).map(e => e.dataset.i.split('|').slice(0, 3).join('|')))].filter(k => { const q = k.split('|'), id = q[0] + q[2]; if (seen.has(id)) return false; seen.add(id); return true; });
+            for (const k of list) {
+                const e = [...box.querySelectorAll('[data-i]')].find(x => x.dataset.i.startsWith(k + '|') && vis(x)); if (!e) continue;
+                e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })); const s = document.querySelector('#sgInfo'); if (!s) { out.push('non si apre: ' + k); continue; } n++;
+                s.querySelector('details').open = true; const t = s.innerText, b = s.querySelector('#sgInfoBody'), P = s.firstChild.getBoundingClientRect();
+                if (/\b(NaN|undefined|null|Infinity)\b|\[object/.test(t)) out.push(`testo rotto: ${k} ${t.match(/.{0,30}\b(NaN|undefined|null|Infinity)\b/)}`);
+                if (!/Cosa aspettarti[\s\S]*Cosa puoi fare[\s\S]*Dettaglio tecnico/.test(t)) out.push('incompleta: ' + k);
+                if (P.top < 0 || P.bottom > innerHeight + 1 || b.scrollWidth > b.clientWidth + 1) out.push('fuori: ' + k);
+                s.querySelectorAll('#sgInfoBody *, #sgInfoHead *').forEach(x => { const q = x.getBoundingClientRect(); if (q.width && (q.left < P.left - 1 || q.right > P.right + 1)) out.push(`taglio: ${k} ${x.textContent.slice(0, 30)}`); if (q.width && x.childElementCount === 0 && x.textContent.trim() && parseFloat(getComputedStyle(x).fontSize) < 12) out.push('testo piccolo: ' + k); });
+                s.querySelector('[data-b="close"]').click(); for (let i = 0; i < 20 && history.state && history.state.sgInfo; i++) await wait(10); await wait(15);
+            }
+            return { n, out: [...new Set(out)] };
+        }, v);
+        assert.deepStrictEqual(r.out, [], v); assert.ok(r.n >= { misura: 10, celle: 18, mappa: 4, grafici: 4, vel: 2, stat: 7, crono: 1, tel: 15 }[v], `${v}: ${r.n} voci`); tot += r.n;
+    }
+    assert.ok(tot > 65, `${tot} voci`);
 });
 
 (async () => {

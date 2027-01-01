@@ -28,6 +28,7 @@ for (const localPath of [
   'sg-profiles.js',
   'cells-store.js',
   'cells-field.js',
+  'cells-info.js',
   'cells-ui.js',
   'speedtest.js',
   'weathericons.js',

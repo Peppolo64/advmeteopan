@@ -494,7 +494,7 @@ Da solo, il percorso legge la copertura ogni 10 s; insieme alle antenne segue l'
 
 Mostra che segnale hai, trova le antenne attorno a te e disegna la copertura. Le letture dal vivo ci sono solo nell'app Android; sul sito puoi aprire un archivio esportato dal telefono. Le immagini usano dati inventati.
 
-**In questo capitolo:** [le pagine](#le-pagine) · [trovare le antenne](#trovare-le-antenne) · [cosa vedere sulla mappa](#cosa-vedere-sulla-mappa) · [simboli della mappa](#simboli-della-mappa) · [cerchio e portata](#il-cerchio-e-la-portata) · [come si calcola la posizione](#come-si-calcola-la-posizione) · [confermare](#confermare-o-correggere-una-posizione) · [copertura stimata](#copertura-stimata-calcolo-e-affidabilità) · [esportare](#esportare-e-importare)
+**In questo capitolo:** [le pagine](#le-pagine) · [le spiegazioni](#le-spiegazioni-tieni-premuto-su-una-voce) · [trovare le antenne](#trovare-le-antenne) · [cosa vedere sulla mappa](#cosa-vedere-sulla-mappa) · [simboli della mappa](#simboli-della-mappa) · [cerchio e portata](#il-cerchio-e-la-portata) · [come si calcola la posizione](#come-si-calcola-la-posizione) · [confermare](#confermare-o-correggere-una-posizione) · [copertura stimata](#copertura-stimata-calcolo-e-affidabilità) · [esportare](#esportare-e-importare)
 
 #### Le pagine
 
@@ -523,6 +523,49 @@ Mostra che segnale hai, trova le antenne attorno a te e disegna la copertura. Le
   <img src="docs/img/reti-telefono.webp" width="180" alt="Telefono">
 </p>
 <p align="center"><sub>Velocità &nbsp;·&nbsp; Statistiche &nbsp;·&nbsp; Cronologia &nbsp;·&nbsp; Telefono</sub></p>
+
+##### Le spiegazioni: tieni premuto su una voce
+
+Non devi ricordare le sigle. In tutte le pagine di Reti mobili ogni voce ha la sua spiegazione.
+
+<p align="center">
+  <img src="docs/img/reti-spiegazione.webp" width="230" alt="Spiegazione della potenza con valore, scala e livelli">
+  <img src="docs/img/reti-spiegazioni-elenco.webp" width="230" alt="Elenco delle voci di una scheda">
+  <img src="docs/img/reti-spiegazione-banda.webp" width="230" alt="Spiegazione della banda con i valori tipici">
+</p>
+<p align="center"><sub>La potenza con i suoi livelli &nbsp;·&nbsp; L'elenco aperto da ⓘ &nbsp;·&nbsp; Una voce senza livelli: la banda</sub></p>
+
+| Per | Fai così |
+|---|---|
+| Aprire una spiegazione | **Tieni premuto** mezzo secondo su un valore, una riga o il quadrante. Sul computer: clic destro |
+| Vedere tutte le voci di una scheda | Tocca **ⓘ** e scegli dall'elenco |
+| Tornare all'elenco | ‹ in alto o il tasto Indietro del telefono |
+| Chiudere | ✕, un tocco fuori dal pannello o Indietro |
+| Copiare un valore, per esempio il codice della cella | **Copia**, accanto al valore |
+
+Il tocco breve fa quello che faceva prima: su una cella vicina riconosciuta apre la mappa.
+
+**Cosa trovi nel pannello**
+
+| Parte | Cosa dice |
+|---|---|
+| **Ora** | Il valore di adesso e il suo livello. Si aggiorna mentre leggi. Nelle altre pagine può essere l'ultima prova, il valore mediano o quello del periodo scelto |
+| **Scala** | Cinque colori da Pessimo a Ottimo, con «sei qui» sotto al tuo valore |
+| **Livelli** | Gli intervalli, con il tuo evidenziato. Cambiano con la rete: −100 dBm non vale lo stesso in 2G e in 4G |
+| **Valori tipici** | Al posto dei livelli, per le voci in cui «meglio» o «peggio» non ha senso: codici, bande, distanza, stato della SIM |
+| **Cosa aspettarti** | L'effetto pratico su chiamate, Internet, video e batteria |
+| **Cosa puoi fare** | Un consiglio |
+| **Dettaglio tecnico** | Da aprire: come si calcola, minimo e massimo, perché a volte compare «—» |
+
+I livelli di potenza, ASU, picowatt, qualità (RSRQ, Ec/No) e disturbo (SNR) sono **quelli usati dall'app** per colori, mappe e statistiche. Per RSSI, CQI, velocità, ping, variazione e letture deboli non esiste una tabella ufficiale: il pannello scrive «Fasce indicative».
+
+| Livello | Qualità (dB) | Disturbo (dB) | Download (Mbit/s) | Upload (Mbit/s) | Ping (ms) | Variazione (ms) |
+|---|---|---|---|---|---|---|
+| 🟢 Ottimo | da −9 in su | da 20 in su | da 100 in su | da 30 in su | fino a 30 | fino a 5 |
+| 🟢 Buono | da −12 a −9 | da 13 a 20 | da 30 a 100 | da 10 a 30 | da 30 a 60 | da 5 a 15 |
+| 🟡 Discreto | da −15 a −12 | da 5 a 13 | da 10 a 30 | da 5 a 10 | da 60 a 100 | da 15 a 30 |
+| 🟠 Debole | da −18 a −15 | da 0 a 5 | da 2 a 10 | da 1 a 5 | da 100 a 200 | da 30 a 50 |
+| 🔴 Pessimo | sotto −18 | sotto 0 | sotto 2 | sotto 1 | oltre 200 | oltre 50 |
 
 **I livelli di potenza.** La potenza si misura in **dBm**, numeri negativi: più vicino a zero è più forte. Dieci dBm in più significano dieci volte la potenza. I colori sono gli stessi in punti, esagoni e gradiente:
 
@@ -982,6 +1025,7 @@ flowchart LR
 | `altimeter.js`, `livealt.js`, `geoid.js`, `tracker.js` | Altimetro, quota istantanea, geoide, GPS Tracking |
 | `sg-profiles.js` | Profili con nome, combinazioni, pannello di avvio unico |
 | `cells.js`, `cells-store.js`, `cells-ui.js`, `speedtest.js` | Reti mobili: calcoli e stima delle antenne, archivio, pannello, prova di velocità |
+| `cells-info.js` | Spiegazioni delle voci di Reti mobili: testi, livelli e pannello |
 | `cells-field.js` | Copertura stimata (gradiente) e file KMZ, GeoJSON, GeoTIFF, PNG |
 | `snapshot.js`, `tilestore.js` | Snapshot di 48 ore e mappe offline |
 | `weathericons.js` | Icone meteo |
