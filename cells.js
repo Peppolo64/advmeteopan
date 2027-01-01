@@ -619,9 +619,11 @@
     /** Celle dell'archivio → esagoni con la potenza media della cella in uso. o: { size (m), ref (lat), plmn, gen, bounds } */
     function hexes(agg, o) {
         const size = o.size, ref = ok(o.ref) ? o.ref : 42, kx = mLon(ref), dx = size * Math.sqrt(3), dy = size * 1.5, map = new Map(), B = o.bounds;
-        agg.cells.forEach(r => {
+        // il 5G aggiunto al 4G (NSA) non ha codice di cella: si conta solo quando si guarda il 5G
+        (o.gen === 5 ? [...agg.cells.values(), ...agg.radios.values()] : [...agg.cells.values()]).forEach(r => {
             if ((o.plmn && r.mcc + r.mnc !== o.plmn) || (o.gen && r.gen !== o.gen)) return;
             binsOf(r).forEach(b => {
+                if (r.type === 'r') b.used = b.n;
                 if (!b.used || (B && (b.lat < B.s || b.lat > B.n || b.lon < B.w || b.lon > B.e))) return;
                 const x = b.lon * kx, y = b.lat * M_LAT;
                 // esagono più vicino: si confrontano le due righe possibili

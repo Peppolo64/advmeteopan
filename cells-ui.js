@@ -11,7 +11,7 @@
     'use strict';
     const KEY = 'sg-cells-v1';
     const ok = Number.isFinite, doc = root.document;
-    const DEFAULTS = { view: 'misura', bg: false, link: false, base: 'osm', hex: false, path: true, sectors: true, contours: false, hexGen: 0, range: 10, sort: 'dbm', log: 'all', period: 'week', speed: '', ocid: '', siteSort: 'near', series: { rssi: false, nr: true },
+    const DEFAULTS = { view: 'misura', bg: false, link: false, base: 'osm', cov: '', terrain: true, covOne: false, plmn: '', expSites: true, expCov: true, expFmt: 'kmz', expArea: 'all', path: true, sectors: true, contours: false, hexGen: 0, range: 10, sort: 'dbm', log: 'all', period: 'week', speed: '', ocid: '', siteSort: 'near', series: { rssi: false, nr: true },
                        rec: { everyS: 15, minM: 25, minBattery: 15, maxHours: 12, slowStill: true, alert: true, keepAwake: true } };
     const Pr = root.SkyProfiles;
     const LIMITS = { everyS: [10, 180], minM: [0, 1000], minBattery: [0, 90], maxHours: [0, 72] };
@@ -42,6 +42,8 @@
     const rgb = n => (getComputedStyle(doc.documentElement).getPropertyValue('--sg-' + n).trim() || '128 128 128').split(/\s+/).map(Number);
     const css = n => `rgb(${rgb(n).join(',')})`;
     const scale = () => C.levelColors(rgb);
+    // sulla mappa (sempre chiara) e nei file i colori non dipendono dal tema
+    const MAP_RGB = { 'red-500': [239, 68, 68], 'amber-400': [251, 191, 36], 'emerald-500': [16, 185, 129] }, mapScale = () => C.levelColors(n => MAP_RGB[n]);
     const light = () => doc.documentElement.classList.contains('sg-light');
 
     // ---------------------------------------------------------------- pezzi di pagina
@@ -124,6 +126,8 @@
             let c = null;
             try { c = JSON.parse(root.localStorage.getItem(KEY) || 'null'); } catch (e) { /* predefinite */ }
             c = Object.assign({}, DEFAULTS, c && typeof c === 'object' ? c : {});
+            if (c.hex) c.cov = 'hex';   // fino alla 3.23 gli esagoni erano un livello della mappa
+            delete c.hex; if (!['', 'hex', 'field'].includes(c.cov)) c.cov = '';
             c.rec = clampRec(c.rec); c.series = Object.assign({}, DEFAULTS.series, c.series);
             if (!VIEWS.some(v => v[0] === c.view)) c.view = 'misura';
             if (!plugin && !(root.localStorage.getItem(KEY) || '').includes('"view"')) c.view = 'vel';   // sul sito si parte da ciò che funziona
@@ -162,7 +166,7 @@
         el.classList.add('space-y-3');
         $('v_misura').innerHTML = `${card('<div id="mTop"></div><div id="mGauge" class="max-w-md mx-auto"></div><div id="mSub" class="text-center text-sm text-slate-300"></div><div id="mSpark" class="mt-2 max-w-xl mx-auto"></div>')}<div id="mNr"></div><div id="mTiles"></div><div id="mNeigh"></div>`;
         $('v_celle').innerHTML = '<div id="cMain"></div><div id="cExtra" class="space-y-2"></div><div id="cNbHead"></div><div id="cNb" class="grid gap-2 lg:grid-cols-2"></div>';
-        $('v_mappa').innerHTML = `<div id="cRec" class="space-y-3"></div><div id="cMapBox" class="sg-cellmap"><div id="cMap" class="sg-fs-grow w-full rounded-xl border border-slate-700 z-0" style="height:min(62vh,460px)"></div></div><div id="cMapInfo"></div><div id="cSel"></div><div id="cBest"></div>
+        $('v_mappa').innerHTML = `<div id="cRec" class="space-y-3"></div><div id="cCov"></div><div id="cMapBox" class="sg-cellmap"><div id="cMap" class="sg-fs-grow w-full rounded-xl border border-slate-700 z-0" style="height:min(62vh,460px)"></div></div><div id="cMapInfo"></div><div id="cSel"></div><div id="cBest"></div>
             <div class="grid gap-3 lg:grid-cols-2 lg:items-start">${fold('cSites', '📡 Antenne trovate')}${fold('cSess', '📂 Rilevamenti salvati')}${plugin ? fold('cSet', '⚙️ Profilo e impostazioni') : ''}${fold('cNet', '🌍 Fonti online')}${fold('cArch', '💾 Archivio: esporta e importa')}</div>`;
         $('v_grafici').innerHTML = `<div id="gRange"></div>${card('<div id="g1Head"></div><canvas id="g1" class="w-full block mt-1 touch-pan-y" style="height:230px"></canvas><div id="g1Leg"></div>')}${card('<div id="g2Head"></div><canvas id="g2" class="w-full block mt-1 touch-pan-y" style="height:180px"></canvas><div id="g2Leg"></div>')}<div id="gTable"></div>`;
         $('v_vel').innerHTML = `${card('<div id="sNums"></div><canvas id="sChart" class="w-full block mt-3" style="height:110px"></canvas><div id="sMore"></div><div id="sCtl" class="mt-3 space-y-2"></div>')}<div id="sList" class="space-y-2"></div>`;
@@ -401,14 +405,15 @@
             const topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 19, maxNativeZoom: 17, subdomains: 'abc', attribution: '© OpenTopoMap (CC-BY-SA), © OpenStreetMap' });
             (cfg.base === 'topo' ? topo : osm).addTo(map);
             const canvas = L.canvas({ padding: 0.4 });
-            const G = map.sg = { canvas, hex: L.layerGroup(), path: L.layerGroup(), sectors: L.layerGroup(), sites: L.layerGroup().addTo(map), masts: L.layerGroup().addTo(map), me: L.layerGroup().addTo(map) };
-            const over = { 'Percorso colorato': ['path', G.path], 'Copertura (esagoni)': ['hex', G.hex], 'Settori delle antenne': ['sectors', G.sectors] };
+            const G = map.sg = { canvas, hex: L.layerGroup().addTo(map), field: L.layerGroup().addTo(map), path: L.layerGroup(), sectors: L.layerGroup(), sites: L.layerGroup().addTo(map), masts: L.layerGroup().addTo(map), me: L.layerGroup().addTo(map) };
+            const over = { 'Percorso colorato': ['path', G.path], 'Settori delle antenne': ['sectors', G.sectors] };
             if (o.contourLayer) { G.contours = o.contourLayer(L); over['Curve di livello'] = ['contours', G.contours]; }
             Object.values(over).forEach(([k, l]) => { if (cfg[k]) l.addTo(map); });
             L.control.layers({ Stradale: osm, Topografica: topo }, Object.fromEntries(Object.entries(over).map(([n, x]) => [n, x[1]])), { collapsed: true }).addTo(map);
             map.on('baselayerchange', e => { cfg.base = e.name === 'Topografica' ? 'topo' : 'osm'; keep(); });
             map.on('overlayadd overlayremove', e => { const x = Object.values(over).find(v => v[1] === e.layer); if (!x) return; cfg[x[0]] = e.type === 'overlayadd'; keep(); drawMap(true); });
             map.on('moveend zoomend', () => drawMap(true));
+            map.on('click', e => { const v = !st.pick && cfg.cov === 'field' && st.field && field.valueAt(st.field, e.latlng.lat, e.latlng.lng); if (v) L.popup().setLatLng(e.latlng).setContent(`<b>circa ${num(v.dbm)} dBm</b> · ${C.LEVEL_NAMES[C.level(v.gen, v.dbm)]}<br>${field.NET[v.gen]}, stima: ±${num(v.sd)} dB`).openOn(map); });
             // «Sposta a mano»: il tocco vale ovunque sulla mappa, anche sopra un punto del percorso o un'antenna
             $('cMap').addEventListener('click', e => { if (!st.pick || e.target.closest('.leaflet-control')) return; e.stopPropagation(); e.preventDefault(); onMapClick({ latlng: map.mouseEventToLatLng(e) }); }, true);
             map.on('dragstart', () => { st.dragged = Date.now(); });
@@ -469,12 +474,13 @@
         async function paint() {
             await currentPath();
             if (!map) return;
-            const G = map.sg, sc = scale(), Z = map.getZoom(), B = map.getBounds(), b = { s: B.getSouth(), n: B.getNorth(), w: B.getWest(), e: B.getEast() }, me = position(), on = serving();
+            const G = map.sg, sc = mapScale(), Z = map.getZoom(), B = map.getBounds(), b = { s: B.getSouth(), n: B.getNorth(), w: B.getWest(), e: B.getEast() }, me = position(), on = serving();
             const inside = p => p.lat >= b.s && p.lat <= b.n && p.lon >= b.w && p.lon <= b.e;
             if (G.legend) G.legend.innerHTML = `debole ${sc.map(c => `<i style="width:16px;height:10px;border-radius:2px;background:${c};display:inline-block"></i>`).join('')} forte`;
             // esagoni: media della cella in uso, su tutto l'archivio
             G.hex.clearLayers();
-            if (cfg.hex) C.hexes(store.S.agg, { size: C.HEX_BY_ZOOM(Math.round(Z)), gen: +cfg.hexGen || 0, bounds: { s: b.s - 0.02, n: b.n + 0.02, w: b.w - 0.02, e: b.e + 0.02 } }).slice(0, 4000).forEach(h => L.polygon(h.pts, { renderer: G.canvas, color: '#fff', weight: 1, fillColor: sc[h.lvl], fillOpacity: 0.7 }).bindPopup(`<b>${num(h.dbm)} dBm</b> · ${C.LEVEL_NAMES[h.lvl]}<br>${plural(h.n, 'lettura', 'letture')} in ${h.gen}G`).addTo(G.hex));
+            if (cfg.cov === 'hex') C.hexes(store.S.agg, { size: C.HEX_BY_ZOOM(Math.round(Z)), gen: +cfg.hexGen || 0, plmn: covOp(), bounds: { s: b.s - 0.02, n: b.n + 0.02, w: b.w - 0.02, e: b.e + 0.02 } }).slice(0, 4000).forEach(h => L.polygon(h.pts, { renderer: G.canvas, color: '#fff', weight: 1, fillColor: sc[h.lvl], fillOpacity: 0.7 }).bindPopup(`<b>${num(h.dbm)} dBm</b> · ${C.LEVEL_NAMES[h.lvl]}<br>${plural(h.n, 'lettura', 'letture')} in ${h.gen}G`).addTo(G.hex));
+            drawField(b);
             // percorso colorato
             G.path.clearLayers();
             const P = st.sessPath;
@@ -515,6 +521,130 @@
             drawMe();
             renderMapInfo();
         }
+        // ------------------------------------------------------------ copertura stimata (cells-field.js)
+        const field = o.field || null, EXPORT_CELLS = 250000;
+        const covColors = () => mapScale().map(c => c.match(/\d+/g).map(Number));
+        /** Operatore mostrato: quello scelto, quello della SIM in uso, altrimenti il più letto. Mai due insieme */
+        const covOps = () => field.operators(store.S.agg);
+        function covOp() { const l = covOps(), s = st.scan && st.scan.serving, now = s && s.mcc ? s.mcc + s.mnc : ''; return (l.find(x => x.plmn === cfg.plmn) || l.find(x => x.plmn === now) || l[0] || { plmn: '' }).plmn; }
+        /** Reti con letture di quell'operatore: il 3G compare solo se c'è */
+        function covGens() { const p = covOp(), g = new Set(); store.S.agg.cells.forEach(r => { if (r.used > 0 && field.plmnOf(r) === p) g.add(r.gen); }); store.S.agg.radios.forEach(r => { if (r.gen === 5 && field.plmnOf(r) === p) g.add(5); }); return g; }
+        const covGen = () => { const g = +cfg.hexGen || 0; return g === 3 && !covGens().has(3) ? 0 : g; };
+        const covSession = () => (cfg.covOne && st.sess && st.sessPath ? st.sessPath : null);
+        /** Letture da usare: tutto l'archivio o solo il rilevamento aperto. Si tengono finché non cambia qualcosa */
+        async function covSource() {
+            const op = covOp(), one = covSession() ? st.sess : '', cur = store.S.cur, n = [...store.S.agg.cells.values()].reduce((a, r) => a + r.n, 0), list = store.sites().filter(s => ok(s.lat));
+            const key = [op, one, n, store.S.sessions.length, list.map(s => `${s.k}${s.lat}${s.lon}`).join()].join('|');
+            if (st.covSrc && st.covSrc.key === key) return st.covSrc;
+            let readings, paths;
+            if (one) {
+                const scans = cur && cur.id === one ? cur.scans : await store.scansOf(one), p = await store.path(one);
+                if (scans.length) { const a = C.emptyAgg(); scans.forEach(s => C.addScan(a, s)); readings = field.readings(a, op); } else readings = p ? field.pathReadings(p, op) : [];
+                paths = [p];
+            } else { readings = field.readings(store.S.agg, op); paths = []; for (const s of store.S.sessions) paths.push(await store.path(s.id)); }
+            return (st.covSrc = { key, op, readings, lost: paths.filter(Boolean).flatMap(p => field.lostPoints(p, op)), sites: list });
+        }
+        // quote del terreno: riquadri pubblici, tenuti sul telefono per riusarli senza rete
+        const demTiles = new Map(), DEM_CACHE = 'sg-dem-v1', DEM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
+        function demTile(key) {
+            if (demTiles.has(key)) return demTiles.get(key);
+            const job = (async () => {
+                const url = `${DEM_URL}${key}.png`, box = root.caches ? await root.caches.open(DEM_CACHE).catch(() => null) : null;
+                let r = box && await box.match(url).catch(() => null);
+                if (!r) {
+                    if (root.navigator.onLine === false || (o.inSnapshot && o.inSnapshot())) throw new Error('senza rete');
+                    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 12000);
+                    try { r = await root.fetch(url, { signal: stop.signal }); } finally { clearTimeout(t); }
+                    if (!r.ok) throw new Error('quote ' + r.status);
+                    if (box) await box.put(url, r.clone()).catch(() => {});
+                }
+                const img = await root.createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), cv = doc.createElement('canvas'); cv.width = cv.height = 256;
+                const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, 256, 256);
+                const d = x.getImageData(0, 0, 256, 256).data, out = new Float32Array(65536);
+                for (let i = 0; i < 65536; i++) out[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
+                return out;
+            })().catch(() => { demTiles.delete(key); return null; });
+            demTiles.set(key, job);
+            if (demTiles.size > 60) demTiles.delete(demTiles.keys().next().value);
+            return job;
+        }
+        /** Funzione quota(lat, lon) per l'area indicata, oppure null se mancano troppi riquadri */
+        async function loadDem(b) {
+            const X = (lon, n) => (lon + 180) / 360 * n, Y = (lat, n) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n;
+            let z = 12, x0, x1, y0, y1;
+            for (; z > 5; z--) { const n = 2 ** z; x0 = Math.floor(X(b.w, n)); x1 = Math.floor(X(b.e, n)); y0 = Math.floor(Y(b.n, n)); y1 = Math.floor(Y(b.s, n)); if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 20) break; }
+            const W = x1 - x0 + 1, jobs = [], n = 2 ** z;
+            for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) jobs.push(demTile(`${z}/${x}/${y}`));
+            const T = await Promise.all(jobs);
+            if (T.filter(Boolean).length < T.length * 0.7) return null;
+            const px = (x, y) => { const i = Math.floor(x / 256) - x0, j = Math.floor(y / 256) - y0, t = i >= 0 && j >= 0 && i < W ? T[j * W + i] : null; return t ? t[(y & 255) * 256 + (x & 255)] : NaN; };
+            return (lat, lon) => { const x = X(lon, n) * 256 - 0.5, y = Y(lat, n) * 256 - 0.5, i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j; return (px(i, j) * (1 - u) + px(i + 1, j) * u) * (1 - v) + (px(i, j + 1) * (1 - u) + px(i + 1, j + 1) * u) * v; };
+        }
+        /** Calcolo a piccoli passi; alive() falso = superato da una richiesta più nuova */
+        async function covCompute(src, b, cell, maxCells, progress, alive) {
+            const gen = covGen(), m = 6000 / 111320, k = m / Math.cos((b.s + b.n) / 2 * Math.PI / 180);
+            const dem = cfg.terrain ? await loadDem({ s: b.s - m, n: b.n + m, w: b.w - k, e: b.e + k }) : null;
+            if (alive && !alive()) return undefined;
+            const it = field.compute({ readings: src.readings, lost: src.lost, agg: store.S.agg, sites: src.sites, plmn: src.op, gen, bounds: b, cell, maxCells, dem });
+            let end = performance.now() + 14, shown = 0;
+            for (; ;) {
+                const r = it.next();
+                if (r.done) return r.value;
+                if (performance.now() < end) continue;
+                if (progress && ok(r.value) && performance.now() - shown > 400) { shown = performance.now(); progress(r.value); }
+                await new Promise(f => setTimeout(f, 0));
+                if (alive && !alive()) return undefined;
+                end = performance.now() + 14;
+            }
+        }
+        function covImage(f, mercator) { const cv = doc.createElement('canvas'); cv.width = f.w; cv.height = f.h; cv.getContext('2d').putImageData(new ImageData(field.pixels(f, covColors(), mercator), f.w, f.h), 0, 0); return cv; }
+        const MIN_ZOOM = 10;
+        async function drawField(b) {
+            const G = map.sg, my = st.covRun = (st.covRun || 0) + 1, alive = () => my === st.covRun && cfg.cov === 'field' && map && st.visible;
+            if (cfg.cov !== 'field' || !field || map.getZoom() < MIN_ZOOM) { G.field.clearLayers(); st.field = null; st.covKey = ''; st.covBusy = false; renderCov(); return; }
+            const Z = map.getZoom(), cell = Math.max(12, 6 * 156543 * Math.cos(map.getCenter().lat * Math.PI / 180) / 2 ** Z), src = await covSource();
+            if (!alive()) return;
+            const mode = [covGen(), cfg.terrain, src.op, covSession() ? st.sess : '', covColors().join()].join('|'), key = [Z, mode, src.key].join('|'), old = st.field && st.covKey === key ? field.boundsOf(st.field) : null;
+            // già pronta per questa zona, oppure rilevamento in corso: durante la registrazione si aggiorna al massimo ogni 20 secondi
+            const inside = old && old.s <= b.s && old.n >= b.n && old.w <= b.w && old.e >= b.e;
+            if (inside) { st.covBusy = false; renderCov(); return; }
+            if (recording() && st.field && st.covMode === Z + mode && Date.now() - st.covAt < 20000) { const q = field.boundsOf(st.field); if (q.s <= b.s && q.n >= b.n && q.w <= b.w && q.e >= b.e) { st.covBusy = false; return; } }
+            if (st.covMode && st.covMode !== Z + mode && st.covMode.slice(String(Z).length) !== mode) G.field.clearLayers();   // altra rete o altro operatore: via subito il colore vecchio
+            st.covBusy = true; renderCov();
+            const dy = (b.n - b.s) * 0.25, dx = (b.e - b.w) * 0.25, area = { s: b.s - dy, n: b.n + dy, w: b.w - dx, e: b.e + dx };
+            let f;
+            try { f = await covCompute(src, area, cell, 60000, null, alive); } catch (e) { if (alive()) { st.covBusy = false; renderCov(); say('Copertura non calcolata: ' + (e.message || e)); } return; }
+            if (f === undefined || !alive()) return;
+            st.field = f; st.covKey = key; st.covMode = Z + mode; st.covAt = Date.now(); st.covBusy = false;
+            G.field.clearLayers();
+            if (f) { const q = field.boundsOf(f); L.imageOverlay(covImage(f, true).toDataURL(), [[q.s, q.w], [q.n, q.e]], { interactive: false, className: 'sg-field' }).addTo(G.field); }
+            renderCov();
+        }
+        const covError = f => { const l = Object.values(f.nets).filter(n => ok(n.rmse)); if (!l.length) return 'Ancora poche letture per verificare l’errore.'; const t = l.reduce((a, n) => a + n.tested, 0); return `Errore verificato sulle tue letture: ±${num(l.reduce((a, n) => a + n.rmse * n.tested, 0) / t)} dB a ${field.F.hide} m di distanza.`; };
+        function renderCov() {
+            if (!field || !$('cCov')) return;
+            if (store.empty() || !store.S.agg.cells.size) { set('cCov', ''); return; }
+            const ops = covOps(), g = covGens(), nets = [[0, 'Tutte'], [5, '5G'], [4, '4G']].concat(g.has(3) ? [[3, '3G']] : [], [[2, '2G']]), on = cfg.cov, f = st.field, none = covGen() && !g.has(covGen());
+            const s = st.sess && store.S.sessions.find(x => x.id === st.sess), far = map && map.getZoom() < MIN_ZOOM;
+            const note = none ? `Nessuna lettura ${{ 5: '5G', 4: '4G', 3: '3G', 2: '2G' }[covGen()]} di questo operatore.` : on !== 'field' ? '' : far ? 'Avvicina la mappa per vedere la copertura stimata.' : st.covBusy ? '⏳ Calcolo della copertura…' : !f ? 'In questa zona non ci sono letture.' : `${covError(f)}${cfg.terrain && !f.terrain ? ' <span class="text-amber-200">Quote del terreno non disponibili: rilievi esclusi.</span>' : ''} Dove il colore sfuma la stima è meno certa; tocca la mappa per il valore.`;
+            set('cCov', card(`<div class="text-sm font-semibold text-slate-100 mb-2">Copertura sulla mappa</div>${seg('cov', [['', 'Spenta'], ['hex', 'Misurata'], ['field', 'Stimata']], on)}${!on ? '' : `<div class="mt-2">${seg('hexgen', nets, covGen())}</div>
+                ${ops.length > 1 ? `<label class="mt-2 flex items-center justify-between gap-3 text-sm text-slate-300"><span>Operatore</span><select id="cOp" class="min-h-[44px] max-w-[70%] px-3 bg-slate-700 border border-slate-600 rounded-lg text-white text-sm">${ops.map(x => `<option value="${esc(x.plmn)}" ${x.plmn === covOp() ? 'selected' : ''}>${esc(C.operator(x.mcc, x.mnc))}</option>`).join('')}</select></label>` : ''}
+                ${on === 'field' && s ? `<div class="mt-2">${seg('cov-one', [[0, 'Tutte le letture'], [1, 'Solo questa registrazione']], cfg.covOne ? 1 : 0)}</div>` : ''}
+                ${on === 'field' ? `<div class="mt-3">${row('⛰️ Ombra dei rilievi', 'Montagne e colline tra te e l’antenna. La prima volta in una zona serve la rete.', toggle('terrain', cfg.terrain, 'Ombra dei rilievi'))}</div>` : ''}
+                ${note ? `<div class="text-sm text-slate-300 mt-2" role="status">${note}</div>` : ''}`}`));
+            const e = $('cOp'); if (e) e.value = covOp();
+        }
+        /** Formato valido per ciò che si esporta: le sole antenne non possono stare in un'immagine o in una griglia */
+        const expFormat = () => (cfg.expCov ? cfg.expFmt : cfg.expFmt === 'geojson' ? 'geojson' : 'kmz');
+        function exportBox() {
+            const both = cfg.expSites && cfg.expCov, off = !cfg.expSites && !cfg.expCov, fmt = expFormat(), one = covSession(), net = covGen() ? field.NET[covGen()] : 'tutte le reti', op = covOp();
+            const ABOUT = { kmz: cfg.expCov ? `Per Google Earth: immagine già al suo posto, legenda${both ? ' e antenne' : ''}.` : 'KML per Google Earth: ogni antenna con i dati e il cerchio dell’errore.', geojson: cfg.expCov ? `Aree colorate per rete e livello di segnale${both ? ', più le antenne' : ''}, in un solo file.` : 'Un punto per antenna, con i suoi dati.', tif: `Griglia per programmi GIS: potenza in dBm, incertezza e rete di ogni punto${both ? '. Con le antenne è uno zip' : ''}.`, png: `Zip con immagine trasparente, file delle coordinate e legenda${both ? ', più le antenne' : ''}.` };
+            return `<div class="border-t border-slate-700 pt-3 space-y-3"><div class="text-sm font-semibold text-slate-100">🗺️ Esporta la mappa</div>
+                ${row('📡 Antenne trovate', 'Coordinate, operatore ed errore stimato', toggle('exp-sites', cfg.expSites, 'Esporta le antenne'))}${row('🌈 Copertura stimata', `Il gradiente: ${net}${op ? `, ${esc(C.operator(op.slice(0, 3), op.slice(3)))}` : ''}`, toggle('exp-cov', cfg.expCov, 'Esporta la copertura stimata'))}
+                <div class="space-y-1.5 ${off ? 'hidden' : ''}">${seg('exp-fmt', cfg.expCov ? [['kmz', 'KMZ'], ['geojson', 'GeoJSON'], ['tif', 'GeoTIFF'], ['png', 'PNG']] : [['kmz', 'KML'], ['geojson', 'GeoJSON']], fmt).replace('flex gap', 'flex flex-wrap gap')}<div class="text-xs text-slate-400">${ABOUT[fmt]}</div></div>
+                ${cfg.expCov ? seg('exp-area', [['all', 'Tutta la zona letta'], ['view', 'Zona sullo schermo']], cfg.expArea) : ''}${one ? '<div class="text-xs text-slate-400">Solo la registrazione aperta.</div>' : ''}
+                ${btn('exp-map', st.exporting ? '⏳ Preparazione…' : '⬇️ Esporta', off || st.exporting ? 'disabled' : '', `w-full font-semibold ${off ? 'opacity-40' : 'bg-blue-600 border-blue-600 text-white'}`)}</div>`;
+        }
         function drawMe() {
             if (!map) return;
             const p = position(), G = map.sg;
@@ -536,7 +666,8 @@
             if (st.pick) parts.push('<b class="text-amber-200">Tocca sulla mappa il punto dell’antenna</b>');
             if (cfg.path && s && !(cur && cur.id === s.id)) parts.push(`Percorso: ${esc((trackOf(s) || s).name)}`);
             if (left > 2) parts.push(`⏳ calcolo di ${left} antenne`);
-            set('cMapInfo', `${cfg.hex ? `<div class="mb-2">${seg('hexgen', [[0, 'Tutte'], [5, '5G'], [4, '4G'], [3, '3G'], [2, '2G']], cfg.hexGen)}</div>` : ''}${parts.length ? `<div class="text-sm text-slate-300 px-1">${parts.join(' · ')}${st.pick ? ` <button type="button" data-act="nopick" class="underline ml-1">annulla</button>` : ''}</div>` : ''}`);
+            renderCov();
+            set('cMapInfo', `${parts.length ? `<div class="text-sm text-slate-300 px-1">${parts.join(' · ')}${st.pick ? ` <button type="button" data-act="nopick" class="underline ml-1">annulla</button>` : ''}</div>` : ''}`);
         }
 
         // ------------------------------------------------------------ antenna scelta
@@ -602,12 +733,12 @@
         function renderArch() {
             if (!$('cArchBox').open) return;
             const none = store.empty();
-            set('cArch', `<div class="text-sm text-slate-300">I file contengono i luoghi dove sei passato: condividili solo con chi vuoi.</div>${none ? '' : `<div class="grid grid-cols-2 gap-2">${btn('exp-json', '⬇️ Archivio completo')}${btn('exp-kml', '⬇️ Antenne KML')}${btn('exp-geo', '⬇️ Antenne GeoJSON')}${btn('exp-csv', '⬇️ Letture CSV')}</div>`}${btn('import', '📂 Importa un archivio', '', 'w-full')}${none ? '' : btn('wipe', '🗑 Cancella antenne e letture', '', 'w-full border-red-800 text-red-200')}<div class="text-xs text-slate-400">«Archivio completo» è il file da importare su un altro telefono o sul sito. Il KML si apre in Google Earth, il CSV in un foglio di calcolo.</div>`);
+            set('cArch', `<div class="text-sm text-slate-300">I file contengono i luoghi dove sei passato: condividili solo con chi vuoi.</div>${none ? '' : `<div class="grid grid-cols-2 gap-2">${btn('exp-json', '⬇️ Archivio completo')}${btn('exp-csv', '⬇️ Letture CSV')}</div>${exportBox()}`}${btn('import', '📂 Importa un archivio', '', 'w-full')}${none ? '' : btn('wipe', '🗑 Cancella antenne e letture', '', 'w-full border-red-800 text-red-200')}<div class="text-xs text-slate-400">«Archivio completo» è il file da importare su un altro telefono o sul sito. Il CSV si apre in un foglio di calcolo.</div>`);
         }
         function renderMappa() {
             renderRec(); renderSel(); renderBest(); renderSites(); renderSessions(); renderNet(); renderArch(); renderSettings(); renderMapInfo();
             const hide = !plugin && store.empty();
-            $('cMapBox').classList.toggle('hidden', hide);
+            $('cMapBox').classList.toggle('hidden', hide); $('cCov').classList.toggle('hidden', hide);
             if (!hide && store.S.loaded) { const first = !map; if (first) currentPath().then(() => { if (!map && st.visible && cfg.view === 'mappa') { buildMap(); drawMap(); } }); else drawMap(); }
         }
 
@@ -729,22 +860,75 @@
         }
         const stamp = () => { const d = new Date(); return `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`; };
         const siteRows = () => store.sites().filter(s => ok(s.lat)).map(s => ({ k: s.k, title: siteName(s), lat: s.lat, lon: s.lon, r: s.r || 0, text: `${C.operator(s.mcc, s.mnc)} ${s.gen}G, codice ${s.id}, ${s.n} letture${s.fix ? ', posizione confermata' : `, affidabilità ${C.REL_NAMES[s.rel]}`}`, props: { operatore: C.operator(s.mcc, s.mnc), generazione: s.gen, codice: s.id, letture: s.n, confermata: !!s.fix } }));
+        /** File binario: nell'app passa al telefono a pezzi in base64 */
+        async function outputBytes(name, type, bytes) {
+            if (!plugin) { await output(name, type, [bytes]); return; }
+            const STEP = 150000;   // multiplo di 3: ogni pezzo si decodifica da solo
+            for (let p = 0; p === 0 || p < bytes.length; p += STEP) await plugin.exportChunk({ name, base64: field.base64(bytes.subarray(p, p + STEP)), first: p === 0 });
+            await plugin.shareExport({ name, type });
+        }
+        async function finishEstimates() {   // prima si finiscono i calcoli, altrimenti mancherebbero delle antenne
+            if (!store.pendingEstimates()) return;
+            say('⏳ Calcolo delle ultime posizioni…');
+            while (store.pendingEstimates()) { store.estimate(25); await new Promise(r => setTimeout(r, 0)); }
+            say('');
+        }
+        const pngOf = cv => new Promise((res, rej) => cv.toBlob(b => (b ? b.arrayBuffer().then(a => res(new Uint8Array(a))) : rej(new Error('immagine non creata'))), 'image/png'));
+        function legendImage(title) {
+            const cv = doc.createElement('canvas'), x = cv.getContext('2d'), sc = covColors(); cv.width = 300; cv.height = 92;
+            x.fillStyle = 'rgba(15,23,42,.88)'; x.fillRect(0, 0, 300, 92); x.fillStyle = '#fff'; x.font = '700 15px Inter, system-ui, sans-serif'; x.fillText(title, 12, 24, 276);
+            const g = x.createLinearGradient(12, 0, 288, 0); sc.forEach((c, i) => g.addColorStop(0.1 + i * 0.2, field.hex(c))); x.fillStyle = g; x.fillRect(12, 36, 276, 16);
+            x.fillStyle = '#e2e8f0'; x.font = '13px Inter, system-ui, sans-serif'; x.fillText('debole', 12, 72); x.textAlign = 'right'; x.fillText('forte', 288, 72); x.textAlign = 'center'; x.fillText('stima', 150, 72);
+            return cv;
+        }
+        /** Antenne e/o copertura stimata, nel formato scelto */
+        async function exportMap() {
+            if (st.exporting) return;
+            const wantSites = cfg.expSites, wantCov = cfg.expCov, fmt = expFormat();
+            if (!wantSites && !wantCov) return;
+            st.exporting = true; renderArch();
+            try {
+                await finishEstimates();
+                const one = covSession(), keys = one && one.keys ? new Set(one.keys.map(k => (keyInfo(k) || {}).site)) : null;
+                let rows = wantSites ? siteRows().filter(r => !keys || keys.has(r.k)) : [];
+                if (!wantCov) {
+                    if (!rows.length) { say('Nessuna antenna con una posizione, per ora.'); return; }
+                    await output(`antenne-${stamp()}.${fmt === 'geojson' ? 'geojson' : 'kml'}`, fmt === 'geojson' ? 'application/geo+json' : 'application/vnd.google-earth.kml+xml', [fmt === 'geojson' ? C.sitesToGeoJson(rows) : C.sitesToKml(rows, 'Antenne SkyGuardian')]);
+                    return;
+                }
+                say('⏳ Calcolo della copertura…', 60000);
+                const src = await covSource(), all = src.readings.filter(r => !covGen() || r.gen === covGen());
+                if (!all.length) { say('Nessuna lettura con posizione per la rete scelta.'); return; }
+                let b;
+                if (cfg.expArea === 'view' && map) { const B = map.getBounds(); b = { s: B.getSouth(), n: B.getNorth(), w: B.getWest(), e: B.getEast() }; }
+                else {
+                    b = all.reduce((a, r) => ({ s: Math.min(a.s, r.lat), n: Math.max(a.n, r.lat), w: Math.min(a.w, r.lon), e: Math.max(a.e, r.lon) }), { s: 90, n: -90, w: 180, e: -180 });
+                    const m = 1500 / 111320, k = m / Math.cos((b.s + b.n) / 2 * Math.PI / 180); b = { s: b.s - m, n: b.n + m, w: b.w - k, e: b.e + k };
+                }
+                const f = await covCompute(src, b, 25, EXPORT_CELLS, p => say(`⏳ Calcolo della copertura: ${Math.round(p * 100)}%`, 60000));
+                if (!f || !f.conf.some(c => c > 0)) { say('Nell’area scelta non ci sono letture sufficienti.'); return; }
+                const op = covOp(), name = op ? C.operator(op.slice(0, 3), op.slice(3)) : '', net = covGen() ? field.NET[covGen()] : 'tutte le reti', colors = covColors();
+                const note = `Copertura stimata dalle letture del telefono (${net}${name ? ', ' + name : ''}), non misurata ovunque. Un punto ogni ${Math.round(f.cell)} m. ${covError(f)}${f.terrain ? ' Rilievi considerati.' : ''} Creata il ${new Date().toLocaleString('it-IT')} con SkyGuardian.`;
+                const o2 = { title: `Copertura ${net}${name ? ' · ' + name : ''}`, note, colors, operator: name, sites: rows }, base = `copertura-${stamp()}`;
+                if (fmt === 'geojson') await output(`${base}.geojson`, 'application/geo+json', [field.toGeoJson(f, o2)]);
+                else if (fmt === 'tif') {
+                    const tif = field.geoTiff(f, note);
+                    if (rows.length) await outputBytes(`${base}.zip`, 'application/zip', field.zip([['copertura.tif', tif], ['antenne.geojson', C.sitesToGeoJson(rows)]])); else await outputBytes(`${base}.tif`, 'image/tiff', tif);
+                } else {
+                    const png = await pngOf(covImage(f, false)), leg = await pngOf(legendImage(o2.title));
+                    if (fmt === 'kmz') await outputBytes(`${base}.kmz`, 'application/vnd.google-earth.kmz', field.kmz(f, png, leg, o2)); else await outputBytes(`${base}.zip`, 'application/zip', field.pngPack(f, png, leg, o2));
+                }
+                say(cfg.terrain && !f.terrain ? 'File creato, ma senza i rilievi: quote del terreno non disponibili.' : plugin ? '' : 'File creato.', 5000);
+            } catch (e) { say('Esportazione non riuscita: ' + (e.message || e)); } finally { st.exporting = false; renderArch(); }
+        }
         async function exportAs(kind, id) {
             try {
-                if (kind !== 'csv' && store.pendingEstimates()) {   // prima si finiscono i calcoli, altrimenti mancherebbero delle antenne
-                    say('⏳ Calcolo delle ultime posizioni…');
-                    while (store.pendingEstimates()) { store.estimate(25); await new Promise(r => setTimeout(r, 0)); }
-                    say('');
-                }
+                if (kind !== 'csv') await finishEstimates();
                 if (kind === 'json') await output(`reti-mobili-${stamp()}.json`, 'application/json', store.exportParts(st.status ? `${st.status.manufacturer || ''} ${st.status.model || ''}`.trim() : ''));
                 else if (kind === 'csv') {
                     const list = id ? [id] : store.S.sessions.filter(s => !s.live && !s.imported).map(s => s.id);
                     if (!list.length) { say('Le letture una per una ci sono solo nei rilevamenti fatti su questo telefono.'); return; }
                     await output(`letture-${stamp()}.csv`, 'text/csv', (async function* () { let head = true; for (const k of list) { const t = C.scansToCsv(await store.scansOf(k)); yield head ? t : t.slice(t.indexOf('\n') + 1); head = false; } })());
-                } else {
-                    const rows = siteRows();
-                    if (!rows.length) { say('Nessuna antenna con una posizione, per ora.'); return; }
-                    await output(`antenne-${stamp()}.${kind === 'kml' ? 'kml' : 'geojson'}`, kind === 'kml' ? 'application/vnd.google-earth.kml+xml' : 'application/geo+json', [kind === 'kml' ? C.sitesToKml(rows, 'Antenne SkyGuardian') : C.sitesToGeoJson(rows)]);
                 }
             } catch (e) { say('Esportazione non riuscita: ' + (e.message || e)); }
         }
@@ -903,7 +1087,7 @@
             bg: () => { if (recording()) return; cfg.bg = !cfg.bg; keep(); renderRec(); }, link: () => { cfg.link = !cfg.link; keep(); pushSettings(); renderSettings(); },
             'open-set': () => { const b = $('cSetBox'); b.open = true; renderSettings(); b.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
             exempt: () => (o.powerPlugin || plugin).requestBatteryExemption().catch(() => plugin.openAppSettings()), 'app-settings': () => plugin.openAppSettings(), 'note-settings': () => plugin.openNotificationSettings(), 'saver-settings': () => plugin.openBatterySaverSettings(), 'loc-settings': () => plugin.openLocationSettings(),
-            range: d => { cfg.range = +d.v; keep(); st.cross = {}; renderGrafici(); }, series: d => { cfg.series[d.v] = !cfg.series[d.v]; keep(); renderGrafici(); }, sort: d => { cfg.sort = d.v; keep(); renderCelle(); }, hexgen: d => { cfg.hexGen = +d.v; keep(); drawMap(); renderMapInfo(); },
+            range: d => { cfg.range = +d.v; keep(); st.cross = {}; renderGrafici(); }, series: d => { cfg.series[d.v] = !cfg.series[d.v]; keep(); renderGrafici(); }, sort: d => { cfg.sort = d.v; keep(); renderCelle(); }, hexgen: d => { cfg.hexGen = +d.v; keep(); drawMap(); renderMapInfo(); renderArch(); },
             sitesort: d => { cfg.siteSort = d.v; keep(); renderSites(); }, more: () => { st.more += 60; renderView(); },
             site: d => { if (cfg.view !== 'mappa') go('mappa'); currentPath().then(() => { if (!map) buildMap(); select(d.k, true); renderSites(); renderNet(); $('cMapBox').scrollIntoView({ behavior: 'smooth', block: 'start' }); }); },
             centre: d => select(d.k, true), point: d => { const s = store.site(d.k); if (s) pointAt(siteName(s), s); },
@@ -919,7 +1103,8 @@
             'sess-name': d => { const s = store.S.sessions.find(x => x.id === d.k), t = trackOf(s), n = root.prompt(t ? 'Nome della registrazione' : 'Nome del rilevamento', (t || s).name); if (n !== null && t && n.trim()) o.track().rename(t.id, n).then(() => store.rename(d.k, n)).then(renderView); else if (n !== null) store.rename(d.k, n).then(renderView); },
             'sess-del': d => { const s = store.S.sessions.find(x => x.id === d.k); if (trackOf(s)) { st.askDel = s.id; renderSessions(); return; } if (!ask(`Eliminare «${s.name}»? ${s.imported ? 'Le antenne importate con l’archivio restano.' : 'Le sue letture si tolgono anche da antenne e mappa.'} Non si può annullare.`)) return; dropSession(d.k); },
             osm: searchOsm, ocid: () => searchCell('ocid'), beacon: () => searchCell('beacon'),
-            'exp-json': () => exportAs('json'), 'exp-kml': () => exportAs('kml'), 'exp-geo': () => exportAs('geo'), 'exp-csv': () => exportAs('csv'), import: () => $('cFile').click(),
+            'exp-json': () => exportAs('json'), 'exp-map': exportMap, 'exp-sites': () => { cfg.expSites = !cfg.expSites; keep(); renderArch(); }, 'exp-cov': () => { cfg.expCov = !cfg.expCov; keep(); renderArch(); }, 'exp-fmt': d => { cfg.expFmt = d.v; keep(); renderArch(); }, 'exp-area': d => { cfg.expArea = d.v; keep(); renderArch(); },
+            cov: d => { cfg.cov = d.v; keep(); if (map) map.closePopup(); drawMap(); renderCov(); }, terrain: () => { cfg.terrain = !cfg.terrain; keep(); drawMap(); renderCov(); }, 'cov-one': d => { cfg.covOne = d.v === '1'; keep(); drawMap(); renderCov(); renderArch(); }, 'exp-csv': () => exportAs('csv'), import: () => $('cFile').click(),
             wipe: async () => { if (recording()) { say('Ferma prima il rilevamento in corso.'); return; } if (!ask('Cancellare antenne, letture, rilevamenti, statistiche, cronologia e prove di velocità di «Reti mobili»? Non si può annullare.')) return; await wipe(); say('Archivio di «Reti mobili» cancellato.', 4000); renderView(); },
             speed: speedTest, 'speed-stop': () => { if (st.test) st.test.ctrl.abort(); }, speedmode: d => { cfg.speed = d.v; keep(); renderSpeed(); }, 'speed-del': d => store.removeSpeed(+d.v).then(renderSpeed),
             period: d => { cfg.period = d.v; keep(); renderStat(); }, 'stat-reset': () => { if (ask('Azzerare le statistiche? Antenne, mappa e cronologia restano.')) store.resetStats().then(renderStat); },
@@ -959,6 +1144,7 @@
         el.addEventListener('change', e => {
             const t = e.target;
             if (t.dataset.rec) { edit({ [t.dataset.rec]: t.value === '' ? NaN : t.value }); t.value = cfg.rec[t.dataset.rec]; }
+            else if (t.id === 'cOp') { cfg.plmn = t.value; keep(); drawMap(); renderCov(); renderArch(); }
             else if (t.id === 'cOcid') { cfg.ocid = t.value.trim().slice(0, 80); keep(); }
             else if (t.id === 'cFile' && t.files[0]) { const f = t.files[0]; t.value = ''; importFile(f); }
         });

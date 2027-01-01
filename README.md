@@ -528,7 +528,37 @@ Un servizio in primo piano, separato da quello di GPS Tracking ma collegabile, l
 
 </details>
 
-**Esporta e importa.** L'archivio completo (JSON) si apre su un altro telefono o sul sito; le antenne escono in KML e GeoJSON, le letture in CSV. Questi file contengono i luoghi dove sei passato.
+### 🌈 Copertura stimata
+
+<p align="center">
+  <img src="docs/img/reti-copertura.webp" width="240" alt="Copertura stimata sulla mappa">
+  <img src="docs/img/reti-esporta.webp" width="240" alt="Esportazione della mappa">
+</p>
+<p align="center"><sub>Gradiente della potenza &nbsp;·&nbsp; Esportazione (dati di esempio)</sub></p>
+
+In *Antenne*, **Copertura sulla mappa** ha tre stati: *Spenta*, *Misurata* (esagoni, solo dove sei passato) e *Stimata*: un colore sfumato e semitrasparente anche tra una strada e l'altra. Si filtra per rete (il 3G compare solo se è stato letto), si guarda un operatore alla volta e vale per tutto l'archivio o per una sola registrazione, con o senza percorso GPS. Tocca la mappa per leggere il valore e il suo margine.
+
+<details>
+<summary>🔧 Come si calcola e quanto è affidabile</summary>
+
+1. Per ogni cella si ricava dalle letture come cala la potenza con la distanza dall'antenna stimata o confermata, tenendo conto dei settori e, se attivi, dei **rilievi** (quote Terrain Tiles; antenna ipotizzata a 25 m dal suolo). Quanto pesano i rilievi lo decidono le letture.
+2. La differenza tra letture e modello si distribuisce attorno ai punti misurati (kriging). I punti senza segnale contano come zona pessima.
+3. L'incertezza cresce lontano dalle letture: il colore sfuma e oltre 3 km sparisce.
+
+L'app nasconde a turno una parte delle letture, la prevede con le altre e mostra l'**errore verificato**. In simulazione (terreno piano) l'errore è circa 4 dB vicino alle letture, 6 dB tra 100 e 300 m, 7 dB fino a 700 m; un livello di colore vale 10 dB. Tra montagne ripide è maggiore: 8 dB tra 100 e 300 m e circa 12 oltre. Edifici e alberi non sono nel modello. È una stima, non la mappa di un operatore.
+
+</details>
+
+**Esporta la mappa.** Scegli antenne, copertura o tutte e due, su tutta la zona letta o su quella dello schermo:
+
+| Formato | Contenuto |
+|---|---|
+| KMZ | Immagine già posizionata, legenda e antenne, per Google Earth (solo antenne: KML) |
+| GeoJSON | Aree `tipo: "copertura"` con `rete`, `livello` (1–5), `nome`, `dbm_min`, `dbm_max`, `operatore` e colore; punti `tipo: "antenna"` |
+| GeoTIFF | Griglia WGS 84 a tre bande: potenza (dBm), incertezza (dB), rete (2, 3, 4, 5); −9999 = nessun dato |
+| PNG | Zip con immagine trasparente, `.pgw`, `.prj`, bordi in JSON e legenda |
+
+**Esporta e importa.** L'archivio completo (JSON) si apre su un altro telefono o sul sito; le letture escono in CSV. Questi file contengono i luoghi dove sei passato.
 
 ---
 
@@ -716,6 +746,7 @@ flowchart LR
 | `altimeter.js`, `livealt.js`, `geoid.js`, `tracker.js` | Altimetro, quota istantanea, geoide, GPS Tracking |
 | `sg-profiles.js` | Profili con nome, combinazioni, pannello di avvio unico |
 | `cells.js`, `cells-store.js`, `cells-ui.js`, `speedtest.js` | Reti mobili: calcoli e stima delle antenne, archivio, pannello, prova di velocità |
+| `cells-field.js` | Copertura stimata (gradiente) e file KMZ, GeoJSON, GeoTIFF, PNG |
 | `snapshot.js`, `tilestore.js` | Snapshot di 48 ore e mappe offline |
 | `weathericons.js` | Icone meteo |
 | `android-app/` | Progetto Android, plugin Java, widget, script di build e test |

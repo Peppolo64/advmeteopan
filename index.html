@@ -3660,10 +3660,10 @@ function renderPassesTable(passes) {
         function ensureCellsPanel() {
             if (cellsPanel) return Promise.resolve(cellsPanel);
             if (cellsLoader) return cellsLoader;
-            cellsLoader = Promise.all(['cells-store.js', 'speedtest.js', 'cells-ui.js'].map(loadScriptOnce)).then(() => {
+            cellsLoader = Promise.all(['cells-store.js', 'speedtest.js', 'cells-field.js', 'cells-ui.js'].map(loadScriptOnce)).then(() => {
                 const box = document.getElementById('cellsRoot');
                 box.innerHTML = '';
-                cellsPanel = SkyCellsPanel.createPanel({ el: box, plugin: cellsPlugin(), powerPlugin: trackerPlugin(), store: SkyCellStore.create(), speed: SkySpeed, http: cellsHttp,
+                cellsPanel = SkyCellsPanel.createPanel({ el: box, plugin: cellsPlugin(), powerPlugin: trackerPlugin(), store: SkyCellStore.create(), speed: SkySpeed, field: SkyCellField, http: cellsHttp,
                     version: window.SKY_VERSION || '', inSnapshot: () => !!activeSnapshotId, contourLayer: SkyTracker.contourLayer,
                     track: cellsPlugin() ? () => ensureTrackerPanel() : null, onStart: () => openLaunch('cells') });
                 return cellsPanel;

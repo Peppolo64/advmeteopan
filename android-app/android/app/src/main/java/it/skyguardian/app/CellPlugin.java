@@ -361,7 +361,7 @@ public class CellPlugin extends Plugin {
     public void exportChunk(PluginCall call) {
         try {
             File f = exportFile(call.getString("name", "reti-mobili.json"));
-            try (FileOutputStream o = new FileOutputStream(f, !Boolean.TRUE.equals(call.getBoolean("first", false)))) { o.write(call.getString("text", "").getBytes(StandardCharsets.UTF_8)); }
+            try (FileOutputStream o = new FileOutputStream(f, !Boolean.TRUE.equals(call.getBoolean("first", false)))) { { String b = call.getString("base64"); o.write(b != null ? android.util.Base64.decode(b, android.util.Base64.DEFAULT) : call.getString("text", "").getBytes(StandardCharsets.UTF_8)); } }
             call.resolve(new JSObject().put("size", f.length()));
         } catch (Exception e) { call.reject("Esportazione non riuscita: " + e.getMessage()); }
     }
