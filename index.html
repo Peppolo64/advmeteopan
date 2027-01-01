@@ -59,6 +59,7 @@
     <script src="sg-logos.js"></script>
     <script src="tilestore.js"></script>
     <script src="cells.js"></script>
+    <script src="sg-profiles.js"></script>
     <script src="ephemeris.js"></script>
     <script src="skycore.js"></script>
     <script src="starmap.js"></script>
@@ -1233,11 +1234,14 @@
                         </div>
                         <div id="trkPower"></div>
                         <div id="trkStatus" class="text-xs text-amber-300 min-h-[1rem]"></div>
+                        <div class="bg-slate-900/60 border border-slate-700 rounded-lg p-3">
+                            <div class="text-sm font-semibold text-slate-100 mb-2">Profilo del percorso</div>
+                            <div id="trkProfileBar"></div>
+                        </div>
                         <details class="group/set bg-slate-900/40 border border-slate-700 rounded-lg">
-                            <summary class="list-none cursor-pointer px-3 py-2 flex flex-wrap items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
-                                <span class="text-sm font-semibold text-slate-100">⚙️ Impostazioni di registrazione GPX</span>
-                                <span class="flex items-center gap-2 text-[12px] text-slate-400" onclick="event.stopPropagation()">Profilo
-                                    <select id="trkProfile" class="px-1.5 py-1 text-sm bg-slate-700 border border-slate-600 rounded text-white disabled:opacity-50"></select></span>
+                            <summary class="list-none cursor-pointer min-h-[46px] px-3 py-2 flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+                                <span class="text-sm font-semibold text-slate-100">⚙️ Personalizza i valori e il GPX</span>
+                                <span class="text-slate-400 group-open/set:rotate-180 transition-transform">▾</span>
                             </summary>
                             <div id="trkSettings" class="px-3 pb-3"></div>
                         </details>
@@ -1258,6 +1262,7 @@
                             <canvas id="trkChart" class="w-full h-44 block"></canvas>
                         </div>
                         <div id="trkMapBox" class="hidden">
+                            <div id="trkMapBar" class="mb-2"></div>
                             <div id="trkMap" class="sg-fs-grow w-full h-72 rounded-lg border border-slate-700 z-0"></div>
                         </div>
                         <div id="trkInfo" class="text-[11px] text-slate-400"></div>
@@ -3607,10 +3612,12 @@ function renderPassesTable(passes) {
                 liveInFlight: () => !!(trkLive && trkLive.inFlight),
                 geoidAt: (lat, lon) => window.SkyGeoid ? SkyAltimeter.calc.geoidUndulation(window.SkyGeoid, lat, lon) : NaN,
                 version: window.SKY_VERSION || '',
+                onStart: () => openLaunch('track'),
+                cells: cellsPlugin() ? cellsLink : null,
                 elements: { caps: $('trkCaps'), speed: $('trkSpeed'), speedErr: $('trkSpeedErr'), fixInfo: $('trkFixInfo'),
                             startBtn: $('trkStart'), pauseBtn: $('trkPause'), stopBtn: $('trkStop'),
                             bgSwitch: $('trkBgSwitch'), bgKnob: $('trkBgKnob'), bgNote: $('trkBgNote'), power: $('trkPower'),
-                            status: $('trkStatus'), profile: $('trkProfile'), settings: $('trkSettings'), stats: $('trkStats'),
+                            status: $('trkStatus'), profileBar: $('trkProfileBar'), mapBar: $('trkMapBar'), settings: $('trkSettings'), stats: $('trkStats'),
                             filterNote: $('trkFilterNote'), gapNote: $('trkGapNote'), trackInfo: $('trkInfo'), chartBox: $('trkChartBox'), chartModes: $('trkChartModes'), chartLegend: $('trkChartLegend'),
                             chart: $('trkChart'), mapBox: $('trkMapBox'), map: $('trkMap'), archive: $('trkArchive'), compare: $('trkCompare') }
             });
@@ -3657,10 +3664,45 @@ function renderPassesTable(passes) {
                 const box = document.getElementById('cellsRoot');
                 box.innerHTML = '';
                 cellsPanel = SkyCellsPanel.createPanel({ el: box, plugin: cellsPlugin(), powerPlugin: trackerPlugin(), store: SkyCellStore.create(), speed: SkySpeed, http: cellsHttp,
-                    version: window.SKY_VERSION || '', inSnapshot: () => !!activeSnapshotId, contourLayer: SkyTracker.contourLayer });
+                    version: window.SKY_VERSION || '', inSnapshot: () => !!activeSnapshotId, contourLayer: SkyTracker.contourLayer,
+                    track: cellsPlugin() ? () => ensureTrackerPanel() : null, onStart: () => openLaunch('cells') });
                 return cellsPanel;
             }).catch(e => { cellsLoader = null; document.getElementById('cellsRoot').innerHTML = '<p class="text-sm text-amber-200">Pannello non caricato: controlla la connessione e riaprilo.</p>'; throw e; });
             return cellsLoader;
+        }
+        /** Antenne rilevate insieme a un percorso, per GPS Tracking (il pannello Reti mobili si carica solo se servono) */
+        const cellsLink = {
+            ready: async () => { const p = await ensureCellsPanel(); await p.refresh(); await p.ready(); },
+            session: t => (cellsPanel ? cellsPanel.sessionOf(t) : null),
+            sites: t => cellsPanel.sitesOf(t),
+            remove: t => cellsPanel.removeOf(t),
+        };
+        /** Pannello di avvio unico: percorso, antenne o tutti e due, con i rispettivi profili (sg-profiles.js) */
+        let launching = false;
+        async function openLaunch(from) {
+            if (launching) return;
+            launching = true;
+            try {
+                const trk = ensureTrackerPanel(), plugin = cellsPlugin();
+                if (document.documentElement.classList.contains('wear-app')) { await trk.start({ bg: trk.background, cells: null }); return; }   // sull'orologio si parte subito
+                const cel = plugin ? await ensureCellsPanel().catch(() => null) : null, st = plugin ? await plugin.status().catch(() => null) : null;
+                const SPLIT = 'sg-launch-track';   // da Reti mobili: l'ultima volta anche il percorso?
+                let withTrack = false; try { withTrack = localStorage.getItem(SPLIT) === '1'; } catch (e) { /* ignora */ }
+                await SkyProfiles.openLaunch({
+                    from, track: trk.launch, cells: cel && st ? cel.launch : null,
+                    bg: from === 'track' ? trk.background : cel.cfg.bg, both: from === 'track' ? !!(cel && cel.cfg.link) : withTrack,
+                    trackWhy: trk.tracking ? 'Un percorso è già in corso' : '', cellsWhy: st && !st.available ? 'Questo dispositivo non ha la rete mobile' : st && st.active ? 'Rilevamento già in corso, a parte' : '',
+                    everyS: () => cel.cfg.rec.everyS, power: () => trackerPlugin().powerStatus(), exempt: () => trackerPlugin().requestBatteryExemption(),
+                    start: async o => {
+                        if (cel) { cel.setBg(o.bg); if (from === 'track' && !(st && st.active)) cel.setLink(o.cells); }
+                        if (from === 'cells') try { localStorage.setItem(SPLIT, o.track ? '1' : '0'); } catch (e) { /* ignora */ }
+                        if (!o.track) return cel.start();
+                        const why = await trk.start({ bg: o.bg, cells: o.cells ? cel.settings() : null });
+                        if (!why && o.cells) { await cel.started(); if (trk.cellsError) alert('Il percorso è partito, le antenne no: ' + trk.cellsError); }
+                        return why;
+                    },
+                });
+            } finally { launching = false; }
         }
         function handleCellsToggle() {
             if (!isSectionOpen('sectionReti')) { if (cellsPanel) cellsPanel.setOpen(false); return; }
@@ -4600,7 +4642,7 @@ function renderPassesTable(passes) {
                 try {
                     // i temi grafici salvati restano (scelta dell'utente): tutto il resto viene cancellato
                     const keep = {};
-                    (window.SkyTheme ? SkyTheme.PROTECTED_KEYS : []).concat(window.SkyPlaces ? [SkyPlaces.KEY] : []).concat(window.SkyLogos ? [SkyLogos.KEY] : []).concat(window.SkyInfo ? SkyInfo.KEYS : []).concat(window.SkyStarMap ? [SkyStarMap.CFG_KEY] : []).concat(window.SkyUnits ? [SkyUnits.KEY] : []).concat(window.SkyAutoTheme ? [SkyAutoTheme.KEY] : []).concat(window.SkyDisplay ? [SkyDisplay.KEY] : []).concat(window.SkyNav ? [SkyNav.KEY] : []).concat(cells ? [] : ['sg-cells-v1']).forEach(k => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
+                    (window.SkyTheme ? SkyTheme.PROTECTED_KEYS : []).concat(window.SkyPlaces ? [SkyPlaces.KEY] : []).concat(window.SkyLogos ? [SkyLogos.KEY] : []).concat(window.SkyInfo ? SkyInfo.KEYS : []).concat(window.SkyStarMap ? [SkyStarMap.CFG_KEY] : []).concat(window.SkyUnits ? [SkyUnits.KEY] : []).concat(window.SkyAutoTheme ? [SkyAutoTheme.KEY] : []).concat(window.SkyDisplay ? [SkyDisplay.KEY] : []).concat(window.SkyNav ? [SkyNav.KEY] : []).concat(window.SkyProfiles ? [SkyProfiles.KEY] : []).concat(cells ? [] : ['sg-cells-v1']).forEach(k => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
                     localStorage.clear();
                     Object.keys(keep).forEach(k => localStorage.setItem(k, keep[k]));
                 } catch (e) {}

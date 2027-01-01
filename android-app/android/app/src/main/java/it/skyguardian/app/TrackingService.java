@@ -121,7 +121,8 @@ public class TrackingService extends Service {
             o.intervalMs = Math.round(s.optDouble("intervalS", 1) * 1000);
             o.minDistanceM = (float) s.optDouble("minDistanceM", 0);
             o.fullGnss = s.optBoolean("fullGnss", false);
-            o.signal = s.optBoolean("signal", true);      // segnale della rete mobile ogni 10 s
+            o.signal = s.optBoolean("signal", true);      // copertura della rete mobile
+            o.signalMs = Math.round(Math.max(10, Math.min(180, s.optDouble("signalEveryS", 10))) * 1000);
             o.accel = s.optBoolean("flight", false);   // profilo Volo in aereo: accelerometro acceso
         } catch (Exception ignored) { }
         return o;

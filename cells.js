@@ -122,6 +122,14 @@
         return serving ? { 2: '2G', 3: '3G', 4: 'LTE', 5: '5G' }[serving.gen] || '—' : n ? n[0] : '—';
     }
     const netGen = (net, serving) => (NETS[net] && NETS[net][1]) || (serving ? serving.gen : 0);
+    /**
+     * Copertura in una parola, uguale per tutti i telefoni (campo sg:coverage del GPX): 5G, LTE, 3G, EDGE, GPRS, 2G (se il telefono
+     * non dice quale), NESSUNA (letto: non c'è segnale). Le varianti (LTE+, H+…) stanno in sg:net
+     */
+    const COVERAGE = ['5G', 'LTE', '3G', 'EDGE', 'GPRS', '2G', 'NESSUNA'];
+    const coverage = (net, serving) => { if (!serving) return 'NESSUNA'; const g = netGen(net, serving); return net === 'EDGE' || net === 'GPRS' ? net : { 5: '5G', 4: 'LTE', 3: '3G', 2: '2G' }[g] || 'NESSUNA'; };
+    /** Colori della copertura (validati per chi distingue male i colori), sempre insieme al nome */
+    const COVERAGE_COLORS = { '5G': '#8b5cf6', LTE: '#0ea5e9', '3G': '#d97706', EDGE: '#db2777', GPRS: '#db2777', '2G': '#db2777', NESSUNA: '#64748b' };
     const netText = net => (NETS[net] ? NETS[net][2] : '');
 
     // ---------------------------------------------------------------- celle
@@ -762,7 +770,7 @@ ${list.map(a => `<Placemark><name>${xml(a.title)}</name><description>${xml(a.tex
 
     const api = {
         levelColors, dayKey, emptyDay, dayAdd, daySum, PERIODS, changes, sessionPath, sessionSummary, hexes, HEX_BY_ZOOM, scansToCsv, CSV_HEAD, sitesToKml, sitesToGeoJson, ARCHIVE_TYPE, ARCHIVE_V, readArchive,
-        overpassQuery, parseOverpass, openCellIdUrl, parseOpenCellId, beaconDbBody, parseBeaconDb, throughput, median, jitterOf, trackSignal, parseTrackLine, signalAt, bestBin,
+        overpassQuery, parseOverpass, openCellIdUrl, parseOpenCellId, beaconDbBody, parseBeaconDb, throughput, median, jitterOf, trackSignal, parseTrackLine, signalAt, bestBin, coverage, COVERAGE, COVERAGE_COLORS,
         EST, EST_VERSION, LTE_BANDS, NR_BANDS, LEVEL_NAMES, LIMITS, SCALE, Q_LIMITS, SNR_LIMITS, POWER_NAME, QUAL_NAME, SNR_NAME, TECH, NETS, REL_NAMES, BIN_M, MAX_ACC, TA_STEP,
         bandLte, bandNr, bandWcdma, bandGsm, bandOf, nrFreq, level, qLevel, snrLevel, asu, powerPw, taRange, operator, netLabel, netGen, netText,
         normCell, normScan, pickServing, cellKey, radioKey, siteKey, siteId, sectorLabel, parseScanLine, parseNative, packScan, unpackScan,

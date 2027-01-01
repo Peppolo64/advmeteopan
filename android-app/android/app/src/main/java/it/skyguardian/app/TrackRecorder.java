@@ -36,7 +36,8 @@ final class TrackRecorder implements SensorEventListener {
         boolean fullGnss = false;
         boolean accel = false;   // in volo: accelerometro acceso, media tra un fix e l'altro nel punto
         boolean fused = true;    // anche il Fused Location Provider (se ci sono i Google Play Services)
-        boolean signal = false;  // ogni 10 s anche la cella in uso (segnale lungo il percorso)
+        boolean signal = false;  // anche la cella in uso (copertura lungo il percorso)
+        long signalMs = 10000;   // ogni quanto: 10 s, oppure l'intervallo delle antenne se si registrano insieme
         boolean sensors = true;  // barometro (il rilevamento delle antenne non ne ha bisogno)
     }
 
@@ -107,7 +108,8 @@ final class TrackRecorder implements SensorEventListener {
                 lastFixAt > 0 ? now - lastFixAt : -1,            // età dell'ultimo fix GPS ricevuto (ms)
                 gnssRunning,                                     // 1 motore GNSS avviato, 0 fermato, -1 non noto
                 PowerInfo.locationPowerSaveMode(context) });     // limiti del GPS imposti dal risparmio energetico
-            if (signalSink != null && signalOn && (beatCount++ & 1) == 0) try {   // una volta ogni 10 s
+            if (signalSink != null && signalOn && (signalAt == 0 || now - signalAt >= signalMs - BEAT_MS / 2)) try {
+                signalAt = now;
                 CellReader.get(context).read(4000, r -> { if (running && signalSink != null) signalSink.onSignal(CellCalc.trackLine(r.scan)); });
             } catch (Throwable e) { log(tag + ": segnale non letto: " + e); }
             beatHandler.postDelayed(this, BEAT_MS);
@@ -118,7 +120,7 @@ final class TrackRecorder implements SensorEventListener {
     void setBeatSink(BeatSink s) { beatSink = s; }
     private SignalSink signalSink;
     private boolean signalOn;
-    private int beatCount;
+    private long signalAt, signalMs = 10000;
     /** Segnale della rete mobile lungo il percorso (se scelto nelle impostazioni) */
     void setSignalSink(SignalSink s) { signalSink = s; }
     private volatile boolean running = false;
@@ -193,6 +195,7 @@ final class TrackRecorder implements SensorEventListener {
         } catch (Throwable e) { lastError = "accelerometro: " + e; }
         running = true;
         signalOn = o.signal && CellReader.available(context);
+        signalMs = o.signalMs; signalAt = 0;
         beatHandler.removeCallbacks(beatTask);
         if (beatSink != null) beatHandler.post(beatTask);
         return true;

@@ -353,6 +353,10 @@ public class TrackerPlugin extends Plugin {
         JSObject settings = call.getObject("settings", new JSObject());
         String json = settings != null ? settings.toString() : "{}";
         WidgetPrefs.setLastTrackSettings(getContext(), json);   // il widget GPX riusa queste impostazioni
+        // pannello di avvio unico: antenne sì o no, e con quale profilo
+        JSObject cellSettings = call.getObject("cells");
+        String cells = cellSettings != null ? cellSettings.toString() : CellControl.lastSettings(getContext());
+        json = CellControl.withTrack(getContext(), json, call.getBoolean("withCells"), cells);
         TrackStore.begin(background, json);
         boolean ok;
         if (background) {
@@ -377,11 +381,13 @@ public class TrackerPlugin extends Plugin {
             call.reject("GPS spento: attivalo nelle impostazioni di Android");
             return;
         }
-        CellControl.trackStarted(getContext(), background);   // antenne insieme al percorso, se scelto in Reti mobili
+        String cellsError = CellControl.trackStarted(getContext(), background, cells);   // antenne insieme al percorso, se scelto
         GpxWidget.updateAll(getContext());
         JSObject r = power();
         r.put("startedAt", TrackStore.startedAt());
         r.put("background", background);
+        r.put("settings", TrackStore.settings());
+        r.put("cellsError", cellsError);
         call.resolve(r);
     }
 

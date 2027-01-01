@@ -419,7 +419,7 @@ Il geoide si rigenera con `node android-app/scripts/build-geoid.js <egm96-univer
 <details>
 <summary>⚙️ Impostazioni di registrazione e background</summary>
 
-**Impostazioni di registrazione** (con profili Camminata, Corsa, Bicicletta, Auto, Rilievo di precisione, Risparmio batteria): intervallo tra i punti, distanza minima, precisione minima del punto, precisione per iniziare, errore di velocità ammesso, velocità minima e massima plausibile, pausa automatica (soglia e tempo), fonte della quota (GPS, barometro, combinata), tracciamento GNSS completo, processore sveglio, dati extra nel GPX (precisione, satelliti, velocità e direzione in formato Garmin, pressione). I dati grezzi restano salvati: le impostazioni si applicano al calcolo e all'esportazione. La frequenza L1/L5 la sceglie il chip GNSS (Android non la fa scegliere alle app).
+**Impostazioni di registrazione** (con profili Camminata, Corsa, Bicicletta, Auto, Rilievo di precisione, Risparmio batteria): intervallo tra i punti, distanza minima, precisione minima del punto, precisione per iniziare, errore di velocità ammesso, velocità minima e massima plausibile, pausa automatica (soglia e tempo), fonte della quota (GPS, barometro, combinata), tracciamento GNSS completo, processore sveglio, dati extra nel GPX (precisione, satelliti, velocità e direzione in formato Garmin, pressione, copertura cellulare, antenne). I dati grezzi restano salvati: le impostazioni si applicano al calcolo e all'esportazione. La frequenza L1/L5 la sceglie il chip GNSS (Android non la fa scegliere alle app).
 
 **Esegui in background** (switch, solo app): servizio in primo piano con notifica «SkyGuardian sta registrando» e tasti Pausa/Riprendi e Ferma, wake lock parziale durante la registrazione, richiesta di esenzione dall'ottimizzazione batteria e controllo delle impostazioni del telefono (su Samsung: Batteria «Senza restrizioni» e «Consenti attività in background»). I punti sono scritti su file man mano: se il sistema chiude l'app, il percorso si recupera alla riapertura. Senza background il GPS si ferma con l'app: quei periodi valgono velocità zero e abbassano la media. Il workflow ammette solo questo servizio e i relativi permessi; continua a bloccare receiver, avvio automatico e posizione in background.
 
@@ -456,7 +456,39 @@ La tabella «Confronto delle prove» dà l'esito di ogni combinazione batteria �
 
 </details>
 
-Con **📶 Colora per segnale** sulla mappa il percorso prende i colori della rete mobile, letta ogni 10 s durante la registrazione (solo app; si spegne nelle impostazioni). Gli stessi valori vanno nel GPX (`sg:net`, `sg:dbm`, `sg:quality`, `sg:snr`, `sg:cell`).
+Sopra la mappa scegli il colore del percorso: semplice, **📶 Copertura** (tipo di rete) o **Potenza** del segnale (solo app; la lettura si spegne nelle impostazioni).
+
+### 🔗 Percorso e antenne insieme
+
+<p align="center">
+  <img src="docs/img/registra-insieme.webp" width="240" alt="Pannello di avvio">
+  <img src="docs/img/copertura.webp" width="240" alt="Copertura lungo il percorso">
+</p>
+<p align="center"><sub>Pannello di avvio &nbsp;·&nbsp; Copertura e antenne lungo il percorso (dati di esempio)</sub></p>
+
+Nell'app, **Avvia** apre lo stesso pannello da GPS Tracking e da Reti mobili: accendi il percorso, le antenne o tutti e due. I profili sono già quelli dell'ultima volta; puoi cambiarli dal menù o ritoccare i valori lì. Insieme formano **una sola registrazione 🔗**, che si apre da entrambi i pannelli. Pausa e Ferma valgono per tutti e due. Quando la elimini scegli se togliere il percorso, le antenne o tutto.
+
+**Profili.** Ai predefiniti (per le antenne: Equilibrato, Preciso, A piedi, Veicolo, Risparmio energetico, Lunga durata) puoi aggiungere i tuoi: si salvano con nome, si modificano, si duplicano. Una **combinazione** tiene insieme un profilo del percorso e uno delle antenne con un nome solo. I profili restano anche dopo «Cancella tutti i dati».
+
+<details>
+<summary>📄 Copertura cellulare nel GPX</summary>
+
+Ogni punto ha la lettura più vicina nel tempo, dentro `<extensions>` (spazio dei nomi `sg` = `https://skyguardian.app/gpx/1`):
+
+| Campo | Significato |
+|---|---|
+| `sg:coverage` | `5G`, `LTE`, `3G`, `EDGE`, `GPRS`, `2G` (tipo esatto non comunicato) o `NESSUNA` (letto: nessun segnale). Se manca, in quel punto non c'è una lettura |
+| `sg:net` | Nome esatto: `5G`, `5G+`, `LTE`, `LTE+`, `H+`, `E`… |
+| `sg:operator` | Operatore della cella |
+| `sg:dbm`, `sg:level` | Potenza in dBm e livello da 1 (pessimo) a 5 (ottimo) |
+| `sg:quality`, `sg:snr` | Qualità (RSRQ o Ec/No, dB) e rapporto segnale/disturbo (dB) |
+| `sg:band`, `sg:cell` | Banda e cella (`generazione.MCC.MNC.codice`) |
+
+In `<metadata>` ci sono i valori possibili (`sg:coveragelegend`), i secondi tra due letture (`sg:coverageinterval`) e la quota di tempo per ogni rete (`sg:coveragesummary type="LTE" percent="71.2"`). Le antenne trovate sono `<wpt>` di tipo `antenna`, con `sg:site`, `sg:operator`, `sg:generation`, `sg:error` (errore stimato in metri, 0 se confermata) e `sg:confirmed`. Si spengono da *Dati extra nel GPX*.
+
+Da solo, il percorso legge la copertura ogni 10 s; insieme alle antenne segue l'intervallo del loro profilo (10–180 s).
+
+</details>
 
 ### 📶 Reti mobili
 
@@ -682,6 +714,7 @@ flowchart LR
 | `skydata.js`, `sky/` | Stelle, NGC/IC, culture, disegni, comete e asteroidi, Astronomy Engine |
 | `ephemeris.js` | Effemeridi 3D |
 | `altimeter.js`, `livealt.js`, `geoid.js`, `tracker.js` | Altimetro, quota istantanea, geoide, GPS Tracking |
+| `sg-profiles.js` | Profili con nome, combinazioni, pannello di avvio unico |
 | `cells.js`, `cells-store.js`, `cells-ui.js`, `speedtest.js` | Reti mobili: calcoli e stima delle antenne, archivio, pannello, prova di velocità |
 | `snapshot.js`, `tilestore.js` | Snapshot di 48 ore e mappe offline |
 | `weathericons.js` | Icone meteo |
@@ -767,7 +800,7 @@ cd android && ./gradlew :app:assembleDebug
 
 </details>
 
-`npm test` controlla snapshot, astronomia, altimetro, percorsi, reti mobili, widget e temi. `node scripts/e2e/cells.js` (dopo la build, con Playwright) prova il pannello «Reti mobili» con un telefono simulato. Blocca inoltre la build se compaiono permessi o servizi non previsti, come la posizione in background.
+`npm test` controlla snapshot, astronomia, altimetro, percorsi, reti mobili, widget e temi. `node scripts/e2e/cells.js` (dopo la build, con Playwright) prova «Reti mobili» e la registrazione insieme al percorso con un telefono simulato. Blocca inoltre la build se compaiono permessi o servizi non previsti, come la posizione in background.
 
 ---
 

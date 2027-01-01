@@ -385,7 +385,11 @@ ok('segnale della rete mobile: righe C del telefono, GPX e impostazioni', () => 
         assert.strictEqual(C.signalLookup([]), null);
         const S = Object.assign({}, RAW, { extras: {} }), pts = r.points.map(a => ({ t: a[0], lat: a[1], lon: a[2], hAcc: a[3], speed: a[4], speedAcc: a[5], msl: a[6], alt: a[7], vAcc: a[8], p: NaN, sats: NaN, satsL5: NaN, course: NaN }));
         const g = C.toGpx(C.process(pts, { settings: S }), { signalAt: at });
-        assert.match(g, /<sg:net>LTE\+<\/sg:net><sg:dbm>-98<\/sg:dbm><sg:quality>-11<\/sg:quality><sg:snr>9<\/sg:snr><sg:cell>4\.222\.99\.31604738<\/sg:cell>/);
+        assert.match(g, /<sg:coverage>LTE<\/sg:coverage><sg:net>LTE\+<\/sg:net><sg:operator>WINDTRE<\/sg:operator><sg:dbm>-98<\/sg:dbm><sg:level>3<\/sg:level><sg:quality>-11<\/sg:quality><sg:snr>9<\/sg:snr><sg:band>B3<\/sg:band><sg:cell>4\.222\.99\.31604738<\/sg:cell>/);
+        assert.match(g, /<sg:coveragesummary type="LTE" percent="[\d.]+"\/>/); assert.ok(g.indexOf('<desc>') < g.indexOf('<time>'), 'ordine dello schema GPX');
+        const w = C.toGpx(C.process(pts, { settings: S }), { signalAt: at, sites: [{ lat: 37.9, lon: 14.05, r: 84.6, title: 'Colle <1>', text: 'x & y', props: { codice: 123456, operatore: '222-99', generazione: 4, confermata: false } }, { lat: NaN, lon: 1, props: {} }] });
+        assert.strictEqual((w.match(/<wpt /g) || []).length, 1); assert.match(w, /<name>Colle &lt;1&gt;<\/name>[\s\S]*<sg:error>85<\/sg:error>/); assert.ok(w.indexOf('<wpt') < w.indexOf('<trk>'));
+        assert.ok(C.signalLookup(r.signals, 60)(T0 + 90000), 'letture rade: vale quella entro un intervallo'); assert.strictEqual(C.signalLookup(r.signals, 60)(T0 + 120000), null);
         assert.match(g, /<sg:net>nessuna<\/sg:net>/); assert.ok(!/NaN|undefined/.test(g));
         assert.ok(!/sg:net/.test(C.toGpx(C.process(pts, { settings: S }), {})), 'senza letture niente campi');
         assert.ok(!/sg:net/.test(C.toGpx(C.process(pts, { settings: Object.assign({}, RAW, { extras: { signal: false } }) }), { signalAt: at })), 'casella spenta');

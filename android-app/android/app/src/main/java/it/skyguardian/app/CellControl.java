@@ -103,13 +103,33 @@ final class CellControl {
     }
 
     // ---------------------------------------------------------------- insieme a GPS Tracking
-    static void trackStarted(Context c, boolean background) {
-        if (!linkEnabled(c)) return;
-        CellStore.init(c.getFilesDir());
-        if (CellStore.isActive()) return;   // già avviato a mano: resta indipendente
-        String s = lastSettings(c);
-        String why = start(c, background, s, true);
+    /**
+     * Impostazioni del percorso che sta per partire, con il segno «linked» se partono anche le antenne: allora la copertura
+     * lungo il percorso si legge con l'intervallo del profilo delle antenne.
+     * @param want scelta fatta nel pannello di avvio; null = quella salvata (widget GPX)
+     */
+    static String withTrack(Context c, String json, Boolean want, String cells) {
+        try {
+            CellStore.init(c.getFilesDir());
+            JSONObject o = new JSONObject(json);
+            o.remove("linked"); o.remove("signalEveryS");
+            // rilevamento già avviato a mano: resta indipendente
+            if ((want != null ? want : linkEnabled(c)) && !CellStore.isActive() && CellReader.available(c)) {
+                o.put("linked", true).put("signal", true).put("signalEveryS", CellRecorder.settingsFrom(cells).everyS);
+                JSONObject x = o.optJSONObject("extras");
+                o.put("extras", (x == null ? new JSONObject() : x).put("signal", true));
+            }
+            return o.toString();
+        } catch (Exception e) { return json; }
+    }
+    /** Percorso appena partito: se è segnato «linked» partono anche le antenne, che ricordano a quale percorso appartengono. @return "" o il motivo */
+    static String trackStarted(Context c, boolean background, String cells) {
+        if (!optBool(TrackStore.settings(), "linked", false)) return "";
+        String why;
+        try { why = start(c, background, new JSONObject(cells).put("track", TrackStore.startedAt()).toString(), true); }
+        catch (Exception e) { why = String.valueOf(e.getMessage()); }
         if (!why.isEmpty()) TrackRecorder.log("antenne: non avviate con il percorso: " + why);
+        return why;
     }
     static void trackPaused(Context c) { if (CellStore.isLinked()) pause(c, "track"); }
     static void trackResumed(Context c) { if (CellStore.isLinked()) resume(c, "track"); }

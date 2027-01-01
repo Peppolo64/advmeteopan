@@ -52,7 +52,41 @@ module.exports = function phone(o) {
     };
     /** Il telefono avanza di n letture lungo la strada, mentre il rilevamento è attivo */
     P.drive = (n, every) => { for (let i = 0; i < n; i++) { P.step++; P.where = at(P.step * 130); const last = P.files['cells-current.csv'], t = Math.max(Date.now() + i * (every || 1), 0); last.push(line(t, ...P.where)); P.st.count++; } P.reading(); P.emit('stored', { count: P.st.count, size: 1 }); };
-    const Tracker = { addListener: async () => ({ remove() {} }), requestBatteryExemption: calls('requestBatteryExemption', () => { P.st.ignoringBatteryOptimizations = true; return {}; }), powerStatus: async () => S(), status: async () => ({ active: false }), recover: async () => (P.track ? { found: true, lines: P.track } : { found: false }), discardRecovered: async () => { P.track = null; }, exportGpx: calls('exportGpx'), setSettings: async () => {}, setSpeedSource: async () => {}, startPreview: async () => {}, stopPreview: async () => {} };
-    const known = Object.assign({ Cells }, o.tracker ? { Tracker } : { Tracker });
+    // ---------- GPS Tracking: avvio (anche insieme alle antenne, come CellControl.withTrack), pausa, fine e letture
+    const TK = P.tk = { on: {}, active: false, paused: false, background: false, startedAt: 0, settings: '{}', points: [], signals: [], pauses: [] };
+    const tell = (ev, d) => (TK.on[ev] || []).slice().forEach(f => f(d || {}));
+    /** Viaggio di s secondi: un punto ogni 5 s, copertura e letture delle antenne con l'intervallo scelto. nets: [fino a (0…1), rete, gen] */
+    P.ride = (s, nets) => {
+        const every = JSON.parse(TK.settings).signalEveryS || 10, t0 = TK.startedAt;
+        nets = nets || [[1, 'LTE_CA', 4]];
+        for (let i = 0; i <= s; i += 5) {
+            const [x, y] = at(i * 12), t = t0 + i * 1000, n = nets.find(z => i / s <= z[0]);
+            const a = [t, +(LAT + y / M).toFixed(7), +(LON + x / KX).toFixed(7), 5, 12, 0.3, 600, 640, 3, null, 20, null, 0]; TK.points.push(a); tell('point', { p: a });
+            if (i % every) continue;
+            const l = line(t, x, y), c = l.split('|')[1].split(':'), low = n[2] === 2 ? '2:1:222:99:100:5001:12:62:::-88:::::::::::0' : '';
+            TK.signals.push(!n[2] ? `C,${t},0,,,,,,,,,` : low ? `C,${t},2,-88,,,222,99,5001,12,62,${n[1]}` : `C,${t},4,${c[10]},${c[11]},${c[12]},222,99,${c[5]},${c[6]},${c[7]},${n[1]}`);
+            if (P.st.active && P.st.linked) { P.files['cells-current.csv'].push(!n[2] ? lost(t, x, y) : low ? l.split('|')[0].replace('LTE_CA', n[1]).replace(/,1$/, ',1') + '|' + low : l.replace(',LTE_CA,', `,${n[1]},`)); P.st.count++; }
+        }
+        if (P.st.active) P.emit('stored', { count: P.st.count, size: 1 });
+    };
+    const endCells = () => { if (P.st.active && P.st.linked) { P.st.active = false; P.st.linked = false; P.files['cells-current.csv'].push(`F,${TK.startedAt + (o.back || 0)},track`); P.emit('stopped', { from: 'track' }); } };
+    const Tracker = {
+        addListener: async (ev, f) => { (TK.on[ev] = TK.on[ev] || []).push(f); return { remove() { TK.on[ev] = TK.on[ev].filter(x => x !== f); } }; },
+        requestBatteryExemption: calls('requestBatteryExemption', () => { P.st.ignoringBatteryOptimizations = true; return {}; }), powerStatus: async () => S(),
+        status: async () => Object.assign(S(), { active: TK.active, paused: TK.paused, background: TK.background, startedAt: TK.startedAt, settings: TK.settings }),
+        start: calls('trackStart', a => {
+            if (o.trackFails) throw new Error(o.trackFails);
+            const s = Object.assign({}, a.settings), both = a.withCells && !P.st.active && P.st.available;
+            if (both) Object.assign(s, { linked: true, signal: true, signalEveryS: a.cells.everyS });
+            Object.assign(TK, { active: true, paused: false, background: !!a.background, startedAt: Date.now() - (o.back || 0), settings: JSON.stringify(s), points: [], signals: [], pauses: [] });
+            if (both && !o.cellsFail) { const c = JSON.stringify(Object.assign({}, a.cells, { track: TK.startedAt })); Object.assign(P.st, { active: true, linked: true, paused: false, background: !!a.background, startedAt: TK.startedAt, settings: c }); P.files['cells-current.csv'] = [`S,${TK.startedAt},1,${c}`]; P.emit('started', { from: 'track' }); }
+            return Object.assign(S(), { startedAt: TK.startedAt, background: TK.background, settings: TK.settings, cellsError: both && o.cellsFail || '' });
+        }),
+        pause: calls('trackPause', () => { TK.paused = true; if (P.st.linked) { P.st.paused = true; P.emit('paused'); } return {}; }), resume: calls('trackResume', () => { TK.paused = false; if (P.st.linked) { P.st.paused = false; P.emit('resumed'); } return {}; }),
+        stop: calls('trackStop', () => { TK.active = false; endCells(); return { count: TK.points.length }; }),
+        getPoints: async a => ({ points: TK.points.slice(a.from), beats: [], beatsFrom: a.beatsFrom, signals: TK.signals.slice(a.signalsFrom), signalsFrom: a.signalsFrom, pauses: TK.pauses, paused: TK.paused }), markArchived: async () => {},
+        recover: async () => (P.track ? { found: true, lines: P.track } : { found: false }), discardRecovered: async () => { P.track = null; }, exportGpx: calls('exportGpx'), setSettings: async () => {}, setSpeedSource: async () => {}, startPreview: async () => ({}), stopPreview: async () => {},
+    };
+    const known = { Cells, Tracker };
     if (o.native !== false) window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', isPluginAvailable: n => !!known[n], Plugins: Object.assign({}, known, o.http ? { CapacitorHttp: { request: async a => { P.calls.push(['http', a]); return window.__http(a); }, get: async a => window.__http(a) } } : {}), registerPlugin: () => ({}) };
 };

@@ -13,8 +13,9 @@
     const ok = Number.isFinite, doc = root.document;
     const DEFAULTS = { view: 'misura', bg: false, link: false, base: 'osm', hex: false, path: true, sectors: true, contours: false, hexGen: 0, range: 10, sort: 'dbm', log: 'all', period: 'week', speed: '', ocid: '', siteSort: 'near', series: { rssi: false, nr: true },
                        rec: { everyS: 15, minM: 25, minBattery: 15, maxHours: 12, slowStill: true, alert: true, keepAwake: true } };
+    const Pr = root.SkyProfiles;
     const LIMITS = { everyS: [10, 180], minM: [0, 1000], minBattery: [0, 90], maxHours: [0, 72] };
-    const clampRec = r => { const o = Object.assign({}, DEFAULTS.rec, r); Object.keys(LIMITS).forEach(k => { const v = Math.round(+o[k]); o[k] = ok(v) ? Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], v)) : DEFAULTS.rec[k]; }); ['slowStill', 'alert', 'keepAwake'].forEach(k => { o[k] = o[k] !== false; }); return o; };
+    const clampRec = r => { const o = Object.assign({}, DEFAULTS.rec, r); Object.keys(LIMITS).forEach(k => { const v = Math.round(+o[k]); o[k] = ok(v) ? Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], v)) : DEFAULTS.rec[k]; }); ['slowStill', 'alert', 'keepAwake'].forEach(k => { o[k] = o[k] !== false; }); if (typeof o.profile !== 'string') o.profile = Pr.matchCells(o); return o; };
 
     // ---------------------------------------------------------------- testi e numeri
     const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -115,6 +116,7 @@
         const st = { open: false, visible: false, scan: null, meta: null, pos: null, hist: [], status: null, statusAt: 0, perm: null, sel: null, sess: null, sessPath: null, masts: null, mastsInfo: '', online: {}, pick: null, cross: {}, phone: null, test: null, pathKey: '', more: 30, busy: '', store };
         let map = null, L = null, ticker = null, pumping = false, sayTimer = null, lastFile = 0;
         const handles = [];
+        const recording = () => !!(st.status && st.status.active);
         const $ = id => el.querySelector('#' + id);
         const ask = o.confirm || (t => root.confirm(t));
 
@@ -161,12 +163,28 @@
         $('v_misura').innerHTML = `${card('<div id="mTop"></div><div id="mGauge" class="max-w-md mx-auto"></div><div id="mSub" class="text-center text-sm text-slate-300"></div><div id="mSpark" class="mt-2 max-w-xl mx-auto"></div>')}<div id="mNr"></div><div id="mTiles"></div><div id="mNeigh"></div>`;
         $('v_celle').innerHTML = '<div id="cMain"></div><div id="cExtra" class="space-y-2"></div><div id="cNbHead"></div><div id="cNb" class="grid gap-2 lg:grid-cols-2"></div>';
         $('v_mappa').innerHTML = `<div id="cRec" class="space-y-3"></div><div id="cMapBox" class="sg-cellmap"><div id="cMap" class="sg-fs-grow w-full rounded-xl border border-slate-700 z-0" style="height:min(62vh,460px)"></div></div><div id="cMapInfo"></div><div id="cSel"></div><div id="cBest"></div>
-            <div class="grid gap-3 lg:grid-cols-2 lg:items-start">${fold('cSites', '📡 Antenne trovate')}${fold('cSess', '📂 Rilevamenti salvati')}${plugin ? fold('cSet', '⚙️ Impostazioni del rilevamento') : ''}${fold('cNet', '🌍 Fonti online')}${fold('cArch', '💾 Archivio: esporta e importa')}</div>`;
+            <div class="grid gap-3 lg:grid-cols-2 lg:items-start">${fold('cSites', '📡 Antenne trovate')}${fold('cSess', '📂 Rilevamenti salvati')}${plugin ? fold('cSet', '⚙️ Profilo e impostazioni') : ''}${fold('cNet', '🌍 Fonti online')}${fold('cArch', '💾 Archivio: esporta e importa')}</div>`;
         $('v_grafici').innerHTML = `<div id="gRange"></div>${card('<div id="g1Head"></div><canvas id="g1" class="w-full block mt-1 touch-pan-y" style="height:230px"></canvas><div id="g1Leg"></div>')}${card('<div id="g2Head"></div><canvas id="g2" class="w-full block mt-1 touch-pan-y" style="height:180px"></canvas><div id="g2Leg"></div>')}<div id="gTable"></div>`;
         $('v_vel').innerHTML = `${card('<div id="sNums"></div><canvas id="sChart" class="w-full block mt-3" style="height:110px"></canvas><div id="sMore"></div><div id="sCtl" class="mt-3 space-y-2"></div>')}<div id="sList" class="space-y-2"></div>`;
         $('v_stat').innerHTML = '<div id="tBox" class="space-y-3"></div>';
         $('v_crono').innerHTML = '<div id="kFilter"></div><div id="kBox" class="space-y-2"></div>';
         $('v_tel').innerHTML = '<div id="pBox" class="space-y-3"></div>';
+
+        // ------------------------------------------------------------ profilo del rilevamento (predefiniti e personali, sg-profiles.js)
+        const fieldBoxes = new Map();   // dove sono mostrati i campi → cosa fare dopo una modifica
+        let profileBar = null;
+        const changed = () => { keep(); pushSettings(); renderRec(); renderSettings(); };
+        const recSummary = r => `Una lettura ogni ${r.everyS} s${r.minM ? `, almeno ${r.minM} m` : ''} · ${r.slowStill ? 'rallenta da fermo' : 'non rallenta da fermo'} · ${[r.minBattery ? `stop sotto il ${r.minBattery}%` : '', r.maxHours ? `dopo ${r.maxHours} ore` : ''].filter(Boolean).join(' o ') || 'nessuno stop automatico'}`;
+        const profile = Pr.adapter({
+            kind: 'cells', presets: Pr.CELL_PRESETS, get: () => cfg.rec, set: s => { cfg.rec = clampRec(s); changed(); }, locked: recording,
+            preset: k => Object.assign({}, cfg.rec, Pr.presetValues(Pr.CELL_PRESETS[k])), summary: recSummary,
+            pick: s => { const o2 = {}, r = clampRec(s); Object.keys(LIMITS).concat(['slowStill', 'alert', 'keepAwake']).forEach(k => { o2[k] = r[k]; }); return o2; },
+        });
+        /** Un valore cambiato a mano: il profilo tuo resta scelto, altrimenti si guarda se coincide con un preset */
+        function edit(patch) { const r = clampRec(Object.assign({}, cfg.rec, patch)); r.profile = profile.user() ? profile.key() : Pr.matchCells(r); cfg.rec = r; changed(); if (profileBar) profileBar.render(); fieldBoxes.forEach(fn => { if (fn) fn(); }); }
+        if ($('cSet')) { const d = doc.createElement('div'); d.id = 'cProf'; d.className = 'px-3 pb-3'; $('cSet').before(d); profileBar = Pr.bar(d, profile, { id: 'cProfile' }); fieldBoxes.set($('cSet'), null); }
+        /** Il rilevamento fa parte di una registrazione insieme al percorso GPS */
+        const together = () => { const s = st.status, t = o.track && s && s.active && s.linked ? o.track() : null; return t && t.linked ? t : null; };
 
         // ------------------------------------------------------------ testata e menu
         const siteName = s => (s ? s.name || `Antenna ${s.id}` : '');
@@ -332,20 +350,19 @@
         }
 
         // ------------------------------------------------------------ rilevamento: avvio, pausa, batteria
-        const recording = () => !!(st.status && st.status.active);
         function renderRec() {
             if (!plugin) { set('cRec', ''); return; }
             const s = st.status;
             if (!s) { set('cRec', ''); return; }
             if (s.active) {
                 const cur = store.S.cur, sum = cur ? C.sessionSummary(cur.scans) : null, el0 = s.elapsed + (s.paused ? 0 : Date.now() - st.statusAt);
-                set('cRec', card(`<div class="text-[15px] font-bold text-slate-100">${s.paused ? '⏸ Rilevamento in pausa' : '🔴 Rilevamento in corso'}</div><div class="text-sm text-slate-300 mt-0.5 tabular-nums">${clock(el0)}${sum ? ` · ${plural(sum.scans, 'lettura', 'letture')} · ${plural(sum.sites, 'antenna', 'antenne')} · ${num(sum.km, sum.km < 10 ? 1 : 0)} km` : ''}</div>
-                    <div class="text-xs text-slate-400 mt-0.5">${s.background ? 'Continua ad app chiusa e a schermo spento, con la notifica.' : 'Si sospende se lasci l’app.'}${s.linked ? ' Collegato a GPS Tracking.' : ''}${s.still ? ' Sei fermo: GPS spento, una lettura al minuto.' : ''}</div>
-                    <div class="grid grid-cols-2 gap-2 mt-3">${s.paused ? big('resume', '▶ Riprendi', 'bg-emerald-600') : big('pause', '⏸ Pausa', 'bg-amber-600')}${big('stop', '⏹ Ferma', 'bg-red-600')}</div>`)
+                set('cRec', card(`<div class="text-[15px] font-bold text-slate-100">${together() ? (s.paused ? '⏸ 🔗 Percorso + antenne in pausa' : '🔴 🔗 Percorso + antenne in corso') : s.paused ? '⏸ Rilevamento in pausa' : '🔴 Rilevamento in corso'}</div><div class="text-sm text-slate-300 mt-0.5 tabular-nums">${clock(el0)}${sum ? ` · ${plural(sum.scans, 'lettura', 'letture')} · ${plural(sum.sites, 'antenna', 'antenne')} · ${num(sum.km, sum.km < 10 ? 1 : 0)} km` : ''}</div>
+                    <div class="text-xs text-slate-400 mt-0.5">${s.background ? 'Continua ad app chiusa e a schermo spento, con la notifica.' : 'Si sospende se lasci l’app.'}${together() ? ' Pausa e Ferma valgono per tutti e due.' : ''}${s.still ? ' Sei fermo: GPS spento, una lettura al minuto.' : ''}</div>
+                    <div class="grid grid-cols-2 gap-2 mt-3">${s.paused ? big('resume', '▶ Riprendi', 'bg-emerald-600') : big('pause', '⏸ Pausa', 'bg-amber-600')}${big('stop', '⏹ Ferma', 'bg-red-600')}</div>${together() ? `<div class="mt-2">${btn('stop-cells', 'Ferma solo le antenne', '', 'w-full')}</div>` : ''}`)
                     + (s.background && (!s.ignoringBatteryOptimizations || s.backgroundRestricted) ? power(s) : ''));
                 return;
             }
-            set('cRec', `${big('start', '▶ Avvia rilevamento antenne', 'bg-emerald-600')}${card(row('Esegui in background', cfg.bg ? 'Continua ad app chiusa e a schermo spento, con una notifica con Pausa e Ferma.' : 'Spento: il rilevamento si sospende quando lasci l’app.', toggle('bg', cfg.bg, 'Esegui in background')), 'px-3 py-2.5')}${cfg.bg ? power(s) : ''}`);
+            set('cRec', `${big('start', '▶ Avvia rilevamento antenne', 'bg-emerald-600')}${card(row(`Profilo: ${esc(profile.label())}`, recSummary(cfg.rec), `<button type="button" data-act="open-set" class="shrink-0 min-h-[40px] text-sm px-3 rounded-lg border border-slate-500 text-slate-100 hover:bg-slate-700">Cambia</button>`), 'px-3 py-2.5')}${card(row('Esegui in background', cfg.bg ? 'Continua ad app chiusa e a schermo spento, con una notifica con Pausa e Ferma.' : 'Spento: il rilevamento si sospende quando lasci l’app.', toggle('bg', cfg.bg, 'Esegui in background')), 'px-3 py-2.5')}${cfg.bg ? power(s) : ''}`);
         }
         /** Stessi controlli di GPS Tracking: cosa può interrompere il rilevamento a schermo spento */
         function power(P) {
@@ -359,15 +376,17 @@
                 ${line(P.powerSaveMode ? '⚠️' : '🔋', `Risparmio energetico <b>${P.saverLevel === 2 ? 'attivo (massimo)' : P.powerSaveMode ? 'attivo' : 'non attivo'}</b>${gps ? `: ${gps}` : ''}`, 'saver-settings', 'Modifica')}
                 ${line('🪫', r.minBattery ? `Si ferma da solo sotto il <b>${r.minBattery}%</b> di batteria${r.maxHours ? ` o dopo <b>${r.maxHours} ore</b>` : ''}` : r.maxHours ? `Si ferma da solo dopo <b>${r.maxHours} ore</b>` : 'Non si ferma mai da solo', 'open-set', 'Cambia')}</div>`);
         }
-        function renderSettings() {
-            if (!$('cSet')) return;
+        function renderSettings() { fieldBoxes.forEach((fn, box) => renderFields(box, !fn)); }
+        /** own: nel pannello (con le voci che non fanno parte del profilo); altrimenti nel pannello di avvio */
+        function renderFields(box, own) {
             const r = cfg.rec, off = recording();
             const field = (k, t, d, u) => row(t, d, `<label class="flex items-center gap-1.5 shrink-0"><input type="number" inputmode="numeric" data-rec="${k}" min="${LIMITS[k][0]}" max="${LIMITS[k][1]}" value="${r[k]}" class="w-20 min-h-[44px] text-right text-base font-semibold px-2 bg-slate-700 border border-slate-600 rounded-lg text-white"><span class="text-sm text-slate-300 w-7">${u}</span></label>`);
-            set('cSet', `<div class="space-y-3">${off ? '<div class="text-xs text-amber-200">Le modifiche valgono dal prossimo avvio.</div>' : ''}${field('everyS', 'Una lettura ogni', 'Da 10 a 180 secondi. Più fitta: antenne più precise, più batteria.', 's')}${field('minM', 'Distanza minima', 'Da fermo non si salvano letture tutte uguali (0 = salva sempre).', 'm')}${field('minBattery', 'Ferma se la batteria scende sotto', '0 = mai. In carica non conta.', '%')}${field('maxHours', 'Ferma dopo', '0 = mai.', 'ore')}
+            set(box, `<div class="space-y-3">${off ? '<div class="text-xs text-amber-200">Le modifiche valgono dal prossimo avvio.</div>' : ''}${field('everyS', 'Una lettura ogni', 'Da 10 a 180 secondi. Più fitta: antenne più precise, più batteria.', 's')}${field('minM', 'Distanza minima', 'Da fermo non si salvano letture tutte uguali (0 = salva sempre).', 'm')}${field('minBattery', 'Ferma se la batteria scende sotto', '0 = mai. In carica non conta.', '%')}${field('maxHours', 'Ferma dopo', '0 = mai.', 'ore')}
                 ${row('Rallenta da fermo', 'Dopo 10 minuti fermo spegne il GPS e legge circa una volta al minuto (a schermo spento anche più di rado); riparte appena ti muovi.', toggle('rec-slowStill', r.slowStill, 'Rallenta da fermo'))}
                 ${row('Avvisa se perdi il segnale', 'Notifica quando il segnale manca e quando torna; il punto resta sulla mappa.', toggle('rec-alert', r.alert, 'Avvisa se perdi il segnale'))}
                 ${row('Tieni sveglio il processore', 'Letture puntuali a schermo spento. Spento: meno batteria, possibili salti.', toggle('rec-keepAwake', r.keepAwake, 'Tieni sveglio il processore'))}
-                ${row('Insieme a GPS Tracking', 'Parte, va in pausa e si ferma insieme al percorso. Se lo avvii da qui resta indipendente.', toggle('link', cfg.link, 'Insieme a GPS Tracking'))}</div>`);
+                ${own ? row('Insieme a GPS Tracking', 'Già pronto nel pannello di avvio del percorso, e attivo anche quando parti dal widget GPX. Puoi cambiarlo a ogni avvio.', toggle('link', cfg.link, 'Insieme a GPS Tracking')) : ''}</div>`);
+            box.querySelectorAll('input[data-rec]').forEach(i => { if (i !== doc.activeElement) i.value = r[i.dataset.rec]; });
         }
 
         // ------------------------------------------------------------ mappa
@@ -423,14 +442,25 @@
             else if (pts.length === 1) map.setView(pts[0], 15);
             else map.fitBounds(pts, { paddingTopLeft: [44, 24], paddingBottomRight: [58, 30], maxZoom: 16 });
         }
-        async function openPath(id) { st.sess = id; st.sessPath = id ? await store.path(id) : null; st.pathKey = ''; if (map) { fit(true); drawMap(); } renderSessions(); renderMapInfo(); }
+        /** Tracciato di un rilevamento; se è stato fatto insieme a un percorso GPS si usano tutti i punti del percorso */
+        async function loadPath(id) {
+            const p = await store.path(id), s = store.S.sessions.find(x => x.id === id), t = trackOf(s);
+            if (!p || !t) return p;
+            const scans = await o.track().coverageScans(t.id).catch(() => null);
+            if (!scans || scans.length < 2) return p;
+            const full = C.sessionPath(scans), keys = full.keys.concat(p.keys.filter(k => !full.keys.includes(k)));
+            return { keys, path: full.path, events: p.events };
+        }
+        /** Percorso GPS registrato insieme a un rilevamento, se c'è ancora */
+        const trackOf = s => (s && s.settings && s.settings.track && o.track ? o.track().find(s.settings.track) : null);
+        async function openPath(id) { st.sess = id; st.sessPath = id ? await loadPath(id) : null; st.pathKey = ''; if (map) { fit(true); drawMap(); } renderSessions(); renderMapInfo(); }
         /** Percorso mostrato: quello scelto, altrimenti il rilevamento in corso o l'ultimo */
         async function currentPath() {
             const cur = store.S.cur, id = st.sess || (cur ? cur.id : (store.S.sessions.slice().sort((a, b) => b.startedAt - a.startedAt)[0] || {}).id);
             if (!id) { st.sessPath = null; st.shown = null; return; }
             const key = `${id}|${cur && cur.id === id ? cur.scans.length : 'f'}`;
             if (st.pathKey === key && st.sessPath) return;
-            st.pathKey = key; st.shown = id; st.sessPath = await store.path(id);
+            st.pathKey = key; st.shown = id; st.sessPath = await loadPath(id);
         }
         const siteIcon = (s, on, sel) => L.divIcon({ className: '', iconSize: [36, 36], iconAnchor: [18, 18], html: `<div style="width:36px;height:36px;border-radius:50%;background:${on ? INK.on : INK.off};border:${sel ? '3px solid #fbbf24' : '2px solid #fff'};box-shadow:0 1px 4px rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font-size:18px;${!s.fix && s.rel === 0 ? 'opacity:.75' : ''}">${s.fix ? '🗼' : '📡'}</div>` });
         const tag = (t, dy) => L.divIcon({ className: '', iconSize: [170, 18], iconAnchor: [85, dy], html: `<div style="white-space:nowrap;text-align:center;font:700 12px Inter,system-ui;color:#0f172a;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">${esc(t)}</div>` });
@@ -504,7 +534,7 @@
         function renderMapInfo() {
             const s = store.S.sessions.find(x => x.id === st.shown), cur = store.S.cur, left = store.pendingEstimates(), parts = [];
             if (st.pick) parts.push('<b class="text-amber-200">Tocca sulla mappa il punto dell’antenna</b>');
-            if (cfg.path && s && !(cur && cur.id === s.id)) parts.push(`Percorso: ${esc(s.name)}`);
+            if (cfg.path && s && !(cur && cur.id === s.id)) parts.push(`Percorso: ${esc((trackOf(s) || s).name)}`);
             if (left > 2) parts.push(`⏳ calcolo di ${left} antenne`);
             set('cMapInfo', `${cfg.hex ? `<div class="mb-2">${seg('hexgen', [[0, 'Tutte'], [5, '5G'], [4, '4G'], [3, '3G'], [2, '2G']], cfg.hexGen)}</div>` : ''}${parts.length ? `<div class="text-sm text-slate-300 px-1">${parts.join(' · ')}${st.pick ? ` <button type="button" data-act="nopick" class="underline ml-1">annulla</button>` : ''}</div>` : ''}`);
         }
@@ -559,7 +589,7 @@
             const l = store.S.sessions.filter(s => !s.live).sort((a, b) => b.startedAt - a.startedAt);
             set('cSessSide', num(l.length));
             if (!$('cSessBox').open) return;
-            set('cSess', l.length ? l.map(s => { const u = s.summary || {}, on = st.shown === s.id; return `<div class="px-3 py-2 rounded-lg border ${on ? 'border-blue-500 bg-blue-950/30' : 'border-slate-700 bg-slate-950/40'}"><div class="text-sm font-semibold text-slate-100 break-words">${esc(s.name)}</div><div class="text-xs text-slate-400">${span(s.endedAt - s.startedAt)} · ${plural(u.scans || 0, 'lettura', 'letture')} · ${plural(u.sites || 0, 'antenna', 'antenne')} · ${num(u.km, u.km < 10 ? 1 : 0)} km${ok(u.avg) ? ` · media ${num(u.avg)} dBm` : ''}${REASONS[s.reason] ? ` · ${REASONS[s.reason]}` : ''}</div><div class="grid grid-cols-[1.4fr_1fr_1.4fr_1fr] gap-1.5 mt-2 whitespace-nowrap">${btn('sess-open', '👁 Apri', `data-k="${s.id}"`, 'px-1')}${btn('sess-name', '✏️', `data-k="${s.id}" aria-label="Rinomina"`, 'px-1')}${s.imported ? '<span></span>' : btn('sess-csv', '⬇️ CSV', `data-k="${s.id}"`, 'px-1')}${btn('sess-del', '🗑', `data-k="${s.id}" aria-label="Elimina"`, 'px-1 border-red-800 text-red-200')}</div></div>`; }).join('') : '<div class="text-sm text-slate-400">Nessun rilevamento salvato.</div>');
+            set('cSess', l.length ? l.map(s => { const u = s.summary || {}, on = st.shown === s.id, t = trackOf(s); return `<div class="px-3 py-2 rounded-lg border ${on ? 'border-blue-500 bg-blue-950/30' : 'border-slate-700 bg-slate-950/40'}"><div class="text-sm font-semibold text-slate-100 break-words">${t ? '🔗 ' : ''}${esc((t || s).name)}</div><div class="text-xs text-slate-400">${t ? 'percorso + antenne · ' : ''}${span(s.endedAt - s.startedAt)} · ${plural(u.scans || 0, 'lettura', 'letture')} · ${plural(u.sites || 0, 'antenna', 'antenne')} · ${num(u.km, u.km < 10 ? 1 : 0)} km${ok(u.avg) ? ` · media ${num(u.avg)} dBm` : ''}${REASONS[s.reason] ? ` · ${REASONS[s.reason]}` : ''}</div>${t && t.summary ? o.track().coverageBar(t.summary.coverage) : ''}${st.askDel === s.id ? `<div class="mt-2 rounded-lg border border-red-800 bg-red-950/30 p-2.5 space-y-2"><div class="text-sm text-slate-100">Cosa vuoi eliminare? Non si può annullare.</div><div class="grid grid-cols-2 gap-2">${btn('del-track', '🥾 Solo il percorso', `data-k="${s.id}"`)}${btn('del-cells', '📡 Solo le antenne', `data-k="${s.id}"`)}${btn('del-all', '🗑 Tutto', `data-k="${s.id}"`, 'bg-red-600 border-red-600 text-white')}${btn('del-no', 'Annulla')}</div></div>` : ''}<div class="grid ${t ? 'grid-cols-6' : 'grid-cols-[1.4fr_1fr_1.4fr_1fr]'} gap-1.5 mt-2 whitespace-nowrap ${st.askDel === s.id ? 'hidden' : ''}">${btn('sess-open', '👁 Apri', `data-k="${s.id}"`, t ? 'px-1 col-span-3' : 'px-1')}${t ? btn('sess-gpx', '⬇️ GPX', `data-k="${s.id}"`, 'px-1 col-span-3') : ''}${btn('sess-name', '✏️', `data-k="${s.id}" aria-label="Rinomina"`, t ? 'px-1 col-span-2' : 'px-1')}${s.imported ? '<span></span>' : btn('sess-csv', '⬇️ CSV', `data-k="${s.id}"`, t ? 'px-1 col-span-2' : 'px-1')}${btn('sess-del', '🗑', `data-k="${s.id}" aria-label="Elimina"`, `px-1 border-red-800 text-red-200 ${t ? 'col-span-2' : ''}`)}</div></div>`; }).join('') : '<div class="text-sm text-slate-400">Nessun rilevamento salvato.</div>');
         }
         function renderNet() {
             if (!$('cNetBox').open) return;
@@ -698,7 +728,7 @@
             a.href = url; a.download = name; doc.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
         }
         const stamp = () => { const d = new Date(); return `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`; };
-        const siteRows = () => store.sites().filter(s => ok(s.lat)).map(s => ({ title: siteName(s), lat: s.lat, lon: s.lon, r: s.r || 0, text: `${C.operator(s.mcc, s.mnc)} ${s.gen}G, codice ${s.id}, ${s.n} letture${s.fix ? ', posizione confermata' : `, affidabilità ${C.REL_NAMES[s.rel]}`}`, props: { operatore: C.operator(s.mcc, s.mnc), generazione: s.gen, codice: s.id, letture: s.n, confermata: !!s.fix } }));
+        const siteRows = () => store.sites().filter(s => ok(s.lat)).map(s => ({ k: s.k, title: siteName(s), lat: s.lat, lon: s.lon, r: s.r || 0, text: `${C.operator(s.mcc, s.mnc)} ${s.gen}G, codice ${s.id}, ${s.n} letture${s.fix ? ', posizione confermata' : `, affidabilità ${C.REL_NAMES[s.rel]}`}`, props: { operatore: C.operator(s.mcc, s.mnc), generazione: s.gen, codice: s.id, letture: s.n, confermata: !!s.fix } }));
         async function exportAs(kind, id) {
             try {
                 if (kind !== 'csv' && store.pendingEstimates()) {   // prima si finiscono i calcoli, altrimenti mancherebbero delle antenne
@@ -860,14 +890,16 @@
             if (!root.SkyNight || !root.SkyNight.point) return;
             root.SkyNight.point({ name, altAz: () => { const me = position(); return { alt: 0, az: me ? C.bearing(me, p) : 0 }; }, info: () => { const me = position(); return me ? rangeText(me, p) : 'posizione non disponibile'; }, hint: 'Tieni il telefono in verticale, come per una foto, e gira su te stesso. Bussola magnetica: muovi il telefono a «8» se sbaglia.', flat: true });
         }
+        /** Solo antenne: '' se è partito, altrimenti il motivo */
         async function startRec() {
-            try { const s = await plugin.start({ background: cfg.bg, settings: cfg.rec }); st.status = s; st.statusAt = Date.now(); st.sess = null; st.sel = null; st.pathKey = ''; if (cfg.bg && s.notifications === false) say('Notifiche negate: il rilevamento continua, ma senza i tasti Pausa e Ferma.'); renderView(); startLive(); }
-            catch (e) { say(e.message || String(e), 9000); }
+            try { const s = await plugin.start({ background: cfg.bg, settings: cfg.rec }); st.status = s; st.statusAt = Date.now(); st.sess = null; st.sel = null; st.pathKey = ''; if (cfg.bg && s.notifications === false) say('Notifiche negate: il rilevamento continua, ma senza i tasti Pausa e Ferma.'); renderView(); startLive(); return ''; }
+            catch (e) { const why = e.message || String(e); say(why, 9000); return why; }
         }
         const ACTS = {
             view: d => go(d.v), allow: () => startLive(true).then(() => refresh()).then(renderView),
-            start: startRec, pause: async () => { st.status = await plugin.pause(); st.statusAt = Date.now(); renderView(); }, resume: async () => { st.status = await plugin.resume(); st.statusAt = Date.now(); renderView(); },
-            stop: async () => { await plugin.stop(); await refresh(); renderView(); },
+            start: () => (o.onStart ? o.onStart() : startRec()), pause: async () => { const t = together(); if (t) { await t.pause(); await refresh(); renderView(); return; } st.status = await plugin.pause(); st.statusAt = Date.now(); renderView(); }, resume: async () => { const t = together(); if (t) { await t.resume(); await refresh(); renderView(); return; } st.status = await plugin.resume(); st.statusAt = Date.now(); renderView(); },
+            stop: async () => { const t = together(); if (t) await t.stop(); else await plugin.stop(); await refresh(); renderView(); },
+            'stop-cells': async () => { await plugin.stop(); await refresh(); renderView(); },
             bg: () => { if (recording()) return; cfg.bg = !cfg.bg; keep(); renderRec(); }, link: () => { cfg.link = !cfg.link; keep(); pushSettings(); renderSettings(); },
             'open-set': () => { const b = $('cSetBox'); b.open = true; renderSettings(); b.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
             exempt: () => (o.powerPlugin || plugin).requestBatteryExemption().catch(() => plugin.openAppSettings()), 'app-settings': () => plugin.openAppSettings(), 'note-settings': () => plugin.openNotificationSettings(), 'saver-settings': () => plugin.openBatterySaverSettings(), 'loc-settings': () => plugin.openLocationSettings(),
@@ -882,8 +914,10 @@
             'fix-online': d => { const r = st.online[d.k][d.v]; store.editSite(d.k, { fix: { lat: r.lat, lon: r.lon, src: d.v, ref: '', t: Date.now() } }).then(() => { delete st.online[d.k]; renderView(); }); },
             'best-map': () => { st.best = st.bestSpot; if (st.best && map) { map.setView([st.best.lat, st.best.lon], Math.max(15, map.getZoom())); drawMap(); $('cMapBox').scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 'best-point': () => { if (st.bestSpot) pointAt('Dove prende meglio', st.bestSpot); },
             'sess-open': d => openPath(d.k).then(() => $('cMapBox').scrollIntoView({ behavior: 'smooth', block: 'start' })), 'sess-csv': d => exportAs('csv', d.k),
-            'sess-name': d => { const s = store.S.sessions.find(x => x.id === d.k), n = root.prompt('Nome del rilevamento', s.name); if (n !== null) store.rename(d.k, n).then(renderView); },
-            'sess-del': d => { const s = store.S.sessions.find(x => x.id === d.k); if (!ask(`Eliminare «${s.name}»? ${s.imported ? 'Le antenne importate con l’archivio restano.' : 'Le sue letture si tolgono anche da antenne e mappa.'} Non si può annullare.`)) return; store.removeSession(d.k).then(() => { if (st.sess === d.k) st.sess = null; st.pathKey = ''; st.sessPath = null; if (st.sel && !store.site(st.sel)) st.sel = null; pump(); renderView(); }); },
+            'sess-gpx': d => { const t = trackOf(store.S.sessions.find(x => x.id === d.k)); return t && o.track().exportGpx(t.id); },
+            'del-no': () => { st.askDel = null; renderSessions(); }, 'del-track': async d => { const t = trackOf(store.S.sessions.find(x => x.id === d.k)); st.askDel = null; if (t) await o.track().remove(t.id); st.pathKey = ''; renderView(); }, 'del-cells': d => dropSession(d.k), 'del-all': async d => { const t = trackOf(store.S.sessions.find(x => x.id === d.k)); await dropSession(d.k); if (t) await o.track().remove(t.id); renderView(); },
+            'sess-name': d => { const s = store.S.sessions.find(x => x.id === d.k), t = trackOf(s), n = root.prompt(t ? 'Nome della registrazione' : 'Nome del rilevamento', (t || s).name); if (n !== null && t && n.trim()) o.track().rename(t.id, n).then(() => store.rename(d.k, n)).then(renderView); else if (n !== null) store.rename(d.k, n).then(renderView); },
+            'sess-del': d => { const s = store.S.sessions.find(x => x.id === d.k); if (trackOf(s)) { st.askDel = s.id; renderSessions(); return; } if (!ask(`Eliminare «${s.name}»? ${s.imported ? 'Le antenne importate con l’archivio restano.' : 'Le sue letture si tolgono anche da antenne e mappa.'} Non si può annullare.`)) return; dropSession(d.k); },
             osm: searchOsm, ocid: () => searchCell('ocid'), beacon: () => searchCell('beacon'),
             'exp-json': () => exportAs('json'), 'exp-kml': () => exportAs('kml'), 'exp-geo': () => exportAs('geo'), 'exp-csv': () => exportAs('csv'), import: () => $('cFile').click(),
             wipe: async () => { if (recording()) { say('Ferma prima il rilevamento in corso.'); return; } if (!ask('Cancellare antenne, letture, rilevamenti, statistiche, cronologia e prove di velocità di «Reti mobili»? Non si può annullare.')) return; await wipe(); say('Archivio di «Reti mobili» cancellato.', 4000); renderView(); },
@@ -893,6 +927,22 @@
             'log-map': d => { go('mappa'); currentPath().then(() => { if (!map) buildMap(); map.setView([+d.lat, +d.lon], 16); L.popup().setLatLng([+d.lat, +d.lon]).setContent('Qui').openOn(map); $('cMapBox').scrollIntoView({ block: 'start' }); }); },
             phone: () => plugin.requestPhone().then(r => { st.phoneBlocked = !r.granted && r.blocked; loadPhone(); }),
         };
+        async function dropSession(id) {
+            await store.removeSession(id);
+            st.askDel = null; if (st.sess === id) st.sess = null; st.pathKey = ''; st.sessPath = null; if (st.sel && !store.site(st.sel)) st.sel = null;
+            pump(); if (st.visible) renderView();
+            if (o.track) o.track().renderArchive();
+        }
+        // ------------------------------------------------------------ registrazioni insieme a GPS Tracking (t: ora di avvio del percorso)
+        const sessionOf = t => store.S.sessions.find(s => !s.live && s.settings && s.settings.track === t) || null;
+        /** Antenne lette in quel rilevamento, con la posizione: prima si finiscono i calcoli in sospeso */
+        async function sitesOf(t) {
+            const s = sessionOf(t), p = s && await store.path(s.id);
+            if (!p) return [];
+            while (store.pendingEstimates()) { store.estimate(25); await new Promise(r => setTimeout(r, 0)); }
+            const keys = new Set(p.keys.map(k => (keyInfo(k) || {}).site));
+            return siteRows().filter(x => keys.has(x.k));
+        }
         async function wipe() { await store.wipe(); if (plugin) await plugin.wipe().catch(() => {}); Object.assign(st, { sel: null, sess: null, sessPath: null, pathKey: '', best: null, online: {}, masts: null, test: null, hist: [] }); }
 
         /** Prima di «Cancella tutti i dati»: nessuna lettura o scrittura resta in sospeso */
@@ -902,13 +952,13 @@
             const b = e.target.closest('[data-act]');
             if (!b || !el.contains(b) || b.disabled) return;
             const a = b.dataset.act;
-            if (a.startsWith('rec-')) { const k = a.slice(4); cfg.rec[k] = !cfg.rec[k]; keep(); pushSettings(); renderSettings(); renderRec(); return; }
+            if (a.startsWith('rec-')) { const k = a.slice(4); edit({ [k]: !cfg.rec[k] }); return; }
             if (ACTS[a]) Promise.resolve(ACTS[a](b.dataset)).catch(x => say(x.message || String(x)));
         });
         el.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][data-act]')) { e.preventDefault(); e.target.click(); } });
         el.addEventListener('change', e => {
             const t = e.target;
-            if (t.dataset.rec) { cfg.rec = clampRec(Object.assign({}, cfg.rec, { [t.dataset.rec]: t.value === '' ? NaN : t.value })); t.value = cfg.rec[t.dataset.rec]; keep(); pushSettings(); renderRec(); }
+            if (t.dataset.rec) { edit({ [t.dataset.rec]: t.value === '' ? NaN : t.value }); t.value = cfg.rec[t.dataset.rec]; }
             else if (t.id === 'cOcid') { cfg.ocid = t.value.trim().slice(0, 80); keep(); }
             else if (t.id === 'cFile' && t.files[0]) { const f = t.files[0]; t.value = ''; importFile(f); }
         });
@@ -917,7 +967,18 @@
         root.addEventListener('online', () => { if (st.visible && cfg.view === 'vel') linkInfo(); });
         if (root.navigator.connection && root.navigator.connection.addEventListener) root.navigator.connection.addEventListener('change', () => { if (st.visible && cfg.view === 'vel') linkInfo(); });
 
-        return { setOpen, onVisibility: () => setOpen(st.open), refresh, wipe, retire, go, get recording() { return recording(); }, state: st, cfg, get map() { return map; } };
+        // i campi mostrati nel pannello di avvio stanno fuori da questo riquadro: stessi comandi
+        let launchBox = null;
+        const onBox = e => {
+            const t = e.target, b = e.type === 'click' && t.closest('[data-act^="rec-"]');
+            if (b) { const k = b.dataset.act.slice(4); edit({ [k]: !cfg.rec[k] }); }
+            else if (e.type === 'change' && t.dataset.rec) { edit({ [t.dataset.rec]: t.value === '' ? NaN : t.value }); t.value = cfg.rec[t.dataset.rec]; }
+        };
+        return { launch: { profile, mount(box, fn) { launchBox = box; fieldBoxes.set(box, fn); renderFields(box, false); box.addEventListener('click', onBox); box.addEventListener('change', onBox); }, unmount() { fieldBoxes.delete(launchBox); launchBox = null; } },
+                 profile, settings: () => Object.assign({}, cfg.rec, { profileName: profile.label() }), start: startRec, started: () => refresh().then(() => { st.sess = null; st.sel = null; st.pathKey = ''; if (st.visible) { renderView(); startLive(); } }),
+                 setBg(on) { if (recording()) return; cfg.bg = !!on; keep(); renderRec(); }, setLink(on) { cfg.link = !!on; keep(); pushSettings(); renderSettings(); },
+                 ready: () => store.load(), sessionOf, sitesOf, removeOf: async t => { const s = sessionOf(t); if (s) await dropSession(s.id); },
+                 setOpen, onVisibility: () => setOpen(st.open), refresh, wipe, retire, go, get recording() { return recording(); }, state: st, cfg, get map() { return map; } };
     }
     return { createPanel, KEY, clampRec, DEFAULTS, plot };
 });

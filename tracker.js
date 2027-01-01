@@ -24,7 +24,7 @@
     const DEFAULTS = {
         profile: 'walk', intervalS: 1, minDistanceM: 0, maxHAcc: 25, maxSpeedAccKmh: 5, minSpeedKmh: 1.5, maxSpeedKmh: 40,
         warmupAcc: 15, autoPause: true, autoPauseKmh: 1.0, autoPauseS: 20, elevation: 'combined',
-        extras: { acc: true, sats: true, speed: true, course: true, pressure: true, signal: true }, fullGnss: false, keepAwake: true, signal: true,
+        extras: { acc: true, sats: true, speed: true, course: true, pressure: true, signal: true, sites: true }, fullGnss: false, keepAwake: true, signal: true,
     };
     const PROFILES = {
         walk: { label: 'Camminata / escursione', intervalS: 2, minDistanceM: 2, maxHAcc: 20, maxSpeedAccKmh: 3, minSpeedKmh: 1.2, maxSpeedKmh: 25, warmupAcc: 15, autoPause: true, autoPauseKmh: 1.0, autoPauseS: 30, elevation: 'full', fullGnss: false },
@@ -38,8 +38,17 @@
     };
     function settingsFor(profile, base) {
         const p = PROFILES[profile];
-        return Object.assign({}, DEFAULTS, base || {}, p ? Object.fromEntries(Object.entries(p).filter(([k]) => k !== 'label')) : {}, { profile: p ? profile : 'custom' });
+        return Object.assign({}, DEFAULTS, base || {}, p ? Object.fromEntries(Object.entries(p).filter(([k]) => k !== 'label')) : {}, { profile: p ? profile : 'custom', flight: !!(p && p.flight) });
     }
+    /** Solo i valori che fanno parte di un profilo (non le unità né ciò che riguarda la singola registrazione) */
+    function pickProfile(s) {
+        const n = normalizeSettings(s), o = {};
+        ['intervalS', 'minDistanceM', 'maxHAcc', 'warmupAcc', 'maxSpeedAccKmh', 'minSpeedKmh', 'maxSpeedKmh', 'autoPause', 'autoPauseKmh', 'autoPauseS', 'elevation', 'speedSrc', 'fullGnss', 'keepAwake', 'signal', 'flight', 'extras'].forEach(k => { o[k] = n[k]; });
+        if (n.flight) o.vs = { src: n.vs.src, win: n.vs.win };
+        return o;
+    }
+    const profileSummary = s => `Un punto ogni ${s.intervalS} s${s.minDistanceM ? `, almeno ${s.minDistanceM} m` : ''} · errore fino a ${s.maxHAcc} m · ${s.autoPause ? 'pausa automatica' : 'senza pausa automatica'}`;
+    const profileLabel = s => (!s ? '' : s.profileName || (PROFILES[s.profile] || { label: 'Personalizzato' }).label);
     function normalizeSettings(s) {
         const o = Object.assign({}, DEFAULTS, s || {});
         o.extras = Object.assign({}, DEFAULTS.extras, (s && s.extras) || {});
@@ -532,25 +541,38 @@
             if (Number.isFinite(p.gl)) sg.push(`<sg:gload>${p.gl.toFixed(3)}</sg:gload>`);                    // fattore di carico (g)
             if (Number.isFinite(p.dyn)) sg.push(`<sg:dynacc>${p.dyn.toFixed(2)}</sg:dynacc>`);                // accelerazione dinamica (m/s²)
             if (p.flight) sg.push('<sg:flight>1</sg:flight>');
-            const sig = X.signal && opts.signalAt ? opts.signalAt(p.t) : null;                                // rete mobile (letta ogni 10 s)
+            const sig = X.signal && opts.signalAt ? opts.signalAt(p.t) : null;                                // rete mobile: la lettura più vicina nel tempo
             if (sig) {
                 const c = sig.c;
-                sg.push(`<sg:net>${esc(sig.label)}</sg:net>`);
+                sg.push(`<sg:coverage>${sig.cov}</sg:coverage>`, `<sg:net>${esc(sig.label)}</sg:net>`);
+                if (sig.op) sg.push(`<sg:operator>${esc(sig.op)}</sg:operator>`);
                 if (c && Number.isFinite(c.dbm)) sg.push(`<sg:dbm>${c.dbm}</sg:dbm>`);
+                if (c && Number.isFinite(c.lvl)) sg.push(`<sg:level>${c.lvl + 1}</sg:level>`);                          // da 1 (pessimo) a 5 (ottimo)
                 if (c && Number.isFinite(c.q)) sg.push(`<sg:quality>${c.q}</sg:quality>`);
                 if (c && Number.isFinite(c.snr)) sg.push(`<sg:snr>${c.snr}</sg:snr>`);
+                if (c && c.band) sg.push(`<sg:band>${esc(c.band)}</sg:band>`);
                 if (sig.cell) sg.push(`<sg:cell>${esc(sig.cell)}</sg:cell>`);
             }
             const ext = tpx.length || sg.length ? `<extensions>${tpx.length ? `<gpxtpx:TrackPointExtension>${tpx.join('')}</gpxtpx:TrackPointExtension>` : ''}${sg.join('')}</extensions>` : '';
             return `      <trkpt lat="${p.lat.toFixed(7)}" lon="${p.lon.toFixed(7)}">${Number.isFinite(p.ele) ? `<ele>${p.ele.toFixed(1)}</ele>` : ''}<time>${new Date(p.t).toISOString()}</time>${X.sats && Number.isFinite(p.sats) ? `<sat>${p.sats}</sat>` : ''}${ext}</trkpt>`;
         };
-        const first = proc.points[0];
+        const first = proc.points[0], cov = X.signal && opts.signalAt ? coverageOf(proc.points, opts.signalAt) : null;
+        // in testa al file: come leggere la copertura e quanto tempo c'è stato con ogni rete
+        const meta = cov && cov.list.length ? `
+    <extensions>
+      <sg:coveragelegend>${root.SkyCells.COVERAGE.join(' ')}</sg:coveragelegend>
+      <sg:coverageinterval>${S.signalEveryS || 10}</sg:coverageinterval>
+${cov.list.map(([k, v]) => `      <sg:coveragesummary type="${k}" percent="${(v * 100).toFixed(1)}"/>`).join('\n')}
+    </extensions>` : '';
+        const wpts = (X.sites && opts.sites || []).filter(s => Number.isFinite(s.lat) && Number.isFinite(s.lon)).map(s => `  <wpt lat="${s.lat.toFixed(6)}" lon="${s.lon.toFixed(6)}"><name>${esc(s.title)}</name><desc>${esc(s.text)}</desc><sym>Short Tower</sym><type>antenna</type>`
+            + `<extensions><sg:site>${esc(s.props.codice)}</sg:site><sg:operator>${esc(s.props.operatore)}</sg:operator><sg:generation>${esc(s.props.generazione)}G</sg:generation><sg:error>${Math.round(s.r || 0)}</sg:error><sg:confirmed>${s.props.confermata ? 1 : 0}</sg:confirmed></extensions></wpt>\n`).join('');
         return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="SkyGuardian${opts.version ? ' ' + esc(opts.version) : ''}" xmlns="http://www.topografix.com/GPX/1/1"
      xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v2" xmlns:sg="https://skyguardian.app/gpx/1">
-  <metadata><name>${esc(opts.name || 'Percorso')}</name><time>${new Date(first ? first.t : Date.now()).toISOString()}</time>
-    <desc>${esc(`Profilo ${S.profile}; intervallo ${S.intervalS} s; distanza minima ${S.minDistanceM} m; precisione massima ${S.maxHAcc} m; quota ${proc.elevationSource}; velocità verticale (sg:vspeed, m/s) da ${S.vs.src} su ${S.vs.win / 1000} s`)}</desc></metadata>
-  <trk><name>${esc(opts.name || 'Percorso')}</name>
+  <metadata><name>${esc(opts.name || 'Percorso')}</name>
+    <desc>${esc(`Profilo ${profileLabel(S)}; intervallo ${S.intervalS} s; distanza minima ${S.minDistanceM} m; precisione massima ${S.maxHAcc} m; quota ${proc.elevationSource}; velocità verticale (sg:vspeed, m/s) da ${S.vs.src} su ${S.vs.win / 1000} s`)}</desc>
+    <time>${new Date(first ? first.t : Date.now()).toISOString()}</time>${meta}</metadata>
+${wpts}  <trk><name>${esc(opts.name || 'Percorso')}</name>
 ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n')}
   </trk>
 </gpx>
@@ -575,15 +597,37 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         return { startedAt, background, settings, points, pauses, beats, signals, finished: finishedAt > 0, finishedAt };
     }
 
-    /** Righe del segnale → funzione ora → { c (cella), label, cell } o null se non c'è una lettura entro 15 s */
-    function signalLookup(rows) {
+    /**
+     * Righe del segnale → funzione ora → { c (cella), label, cov (copertura), op, cell } o null se non c'è una lettura vicina:
+     * entro 15 s o, con letture più rade (registrazione insieme alle antenne), entro un intervallo
+     */
+    function signalLookup(rows, everyS) {
         const C = root.SkyCells;
         if (!C || !rows || !rows.length) return null;
         const list = rows.map(C.trackSignal).filter(Boolean).sort((a, b) => a.t - b.t);
         if (!list.length) return null;
-        return t => { const s = C.signalAt(list, t, 15000); return s ? { c: s.c, label: s.c ? C.netLabel(s.net, s.c) : 'nessuna', cell: s.c ? C.cellKey(s.c) : '' } : null; };
+        const age = Math.max(15, +everyS || 0) * 1000;
+        return t => { const s = C.signalAt(list, t, age); return s ? { c: s.c, label: s.c ? C.netLabel(s.net, s.c) : 'nessuna', cov: C.coverage(s.net, s.c), op: s.c && s.c.mcc ? C.operator(s.c.mcc, s.c.mnc) : '', cell: s.c ? C.cellKey(s.c) : '' } : null; };
+    }
+    /** Quota di tempo con ogni tipo di rete lungo il percorso: { list: [[tipo, 0…1]], known (quota dei punti con una lettura) } */
+    function coverageOf(points, at) {
+        const ms = {}; let tot = 0, known = 0;
+        points.forEach((p, i) => {
+            const dt = i && !p.newSeg ? p.t - points[i - 1].t : 0, s = at(p.t);
+            tot += dt;
+            if (s) { ms[s.cov] = (ms[s.cov] || 0) + Math.max(dt, 1); known += Math.max(dt, 1); }
+        });
+        return { list: root.SkyCells.COVERAGE.filter(k => ms[k]).map(k => [k, ms[k] / known]), known: tot ? Math.min(1, known / tot) : 0 };
     }
 
+    const pct = v => (v > 0 && v < 0.01 ? '<1%' : `${Math.round(v * 100)}%`);
+    const covName = k => (k === 'NESSUNA' ? 'Nessun segnale' : k);
+    /** Striscia con la quota di tempo per tipo di rete: colore e nome insieme */
+    function coverageBar(list) {
+        const C = root.SkyCells;
+        if (!C || !list || !list.length) return '';
+        return `<div class="mt-1.5"><div class="flex h-2 gap-0.5" aria-hidden="true">${list.map(([k, v]) => `<i class="rounded-sm" style="flex:${Math.max(v, 0.015)};background:${C.COVERAGE_COLORS[k]}"></i>`).join('')}</div><div class="flex flex-wrap gap-x-3 text-xs text-slate-300 mt-1">${list.map(([k, v]) => `<span class="inline-flex items-center gap-1 whitespace-nowrap"><i class="inline-block w-2 h-2 rounded-full" style="background:${C.COVERAGE_COLORS[k]}"></i>${covName(k)} ${pct(v)}</span>`).join('')}</div></div>`;
+    }
     const fmtDuration = ms => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
     const fmtPace = mps => { if (!(mps > 0.3)) return '—'; const sPerKm = 1000 / mps; return `${Math.floor(sPerKm / 60)}:${String(Math.round(sPerKm % 60)).padStart(2, '0')} min/km`; };
     const speedOf = kmh_ => (root.SkyUnits ? root.SkyUnits.speed(kmh_) : kmh_);
@@ -624,7 +668,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
 
     const SAVER_LABELS = ['spento', 'Standard', 'Massimo'];
     const calc = { posSpeed, accelSeries, accelStats, VS_WINDOWS, M_TO_FT, FT_MIN_PER_MS, flightFlags, qnhAt, demAt, fullAltitudes, vsSeries, vsStats, GAP_MS, BEAT_MS, SAVER_LABELS, SYSTEM_CAUSES, CAUSE_LABELS, causeIntervals, causeOf, fromBeat, subtractIntervals, intersectIntervals, suspendedIntervals, conditionsOf, DEFAULTS, PROFILES, terrariumElevation, contourInterval, contourSegments, settingsFor, normalizeSettings, distanceM, fromArray, toArray, speedSigma, gpsAltitude,
-                   process, stats, speedSeries, toGpx, parseRecovered, signalLookup, fmtDuration, fmtPace, kmh };
+                   process, stats, speedSeries, toGpx, parseRecovered, signalLookup, coverageOf, pickProfile, profileSummary, profileLabel, fmtDuration, fmtPace, kmh };
 
     // =====================================================================
     // ARCHIVIO (IndexedDB)
@@ -843,6 +887,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             const chips = [];
             chips.push(plugin ? chip('📱 App Android: GPS nativo con velocità Doppler', 'emerald') : chip('🌍 Browser: GPS del dispositivo', 'slate'));
             if (version) chips.push(chip(`v${esc(version)}`, 'slate'));
+            if (state.tracking && (state.trackSettings || {}).linked) chips.push(chip('🔗 Insieme alle antenne', 'emerald'));
             if (state.tracking) chips.push(state.paused ? chip('⏸ In pausa · GPS spento', 'slate') : state.background ? chip('🔔 Registra anche ad app chiusa', 'emerald') : chip(plugin ? '⚠️ Si ferma se chiudi l\'app' : '⚠️ Si ferma se lasci la pagina', 'amber'));
             el.caps.innerHTML = chips.join('');
             el.bgSwitch.disabled = !plugin || state.tracking;
@@ -865,67 +910,67 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             ['autoPauseKmh', 'Pausa automatica: sotto', 'km/h', 'Velocità sotto la quale scatta la pausa automatica.', 0, 50, 0.1],
             ['autoPauseS', 'Pausa automatica: dopo', 's', 'Secondi di fila sotto la soglia prima della pausa automatica.', 3, 3600, 1],
         ];
-        function renderSettings() {
+        // ---------- profili: predefiniti e personali (sg-profiles.js) ----------
+        const profile = root.SkyProfiles.adapter({
+            kind: 'track', presets: PROFILES, get: () => state.settings, pick: pickProfile, summary: profileSummary, locked: () => state.tracking,
+            set: s => { state.settings = normalizeSettings(s); saveSettings(); renderSettings(); recompute(); },
+            preset: k => { const s = settingsFor(k, state.settings); if (root.SkyUnits && root.SkyUnits.cfg().length === 'ft') s.vs = Object.assign({}, s.vs, { unit: 'ftmin', altUnit: 'ft' }); return s; },
+        });
+        const fieldBoxes = new Map([[el.settings, null]]);   // dove sono mostrati i campi → cosa fare dopo una modifica
+        let profileBar = null;
+        function renderSettings() { fieldBoxes.forEach((fn, box) => renderFields(box)); if (profileBar) profileBar.render(); }
+        const edited = s => { state.settings = normalizeSettings(Object.assign(s, { profile: profile.edited() })); saveSettings(); renderSettings(); recompute(); fieldBoxes.forEach(fn => { if (fn) fn(); }); };
+        function renderFields(box) {
             const S = state.settings, dis = state.tracking ? 'disabled' : '';
-            el.profile.innerHTML = Object.entries(PROFILES).map(([k, p]) => `<option value="${k}" ${S.profile === k ? 'selected' : ''}>${p.label}</option>`).join('')
-                + `<option value="custom" ${S.profile === 'custom' ? 'selected' : ''}>Personalizzato</option>`;
-            el.profile.disabled = state.tracking;
             const input = ([k, label, unit, help, min, max, step]) => `<label class="block bg-slate-900/50 border border-slate-700 rounded-lg p-2">
                 <div class="flex items-center justify-between gap-2"><span class="text-[12px] text-slate-200">${label}</span>
                 <span class="flex items-center gap-1"><input data-k="${k}" type="number" min="${min}" max="${max}" step="${step}" value="${S[k]}" ${dis} class="w-20 px-1.5 py-0.5 text-right text-sm bg-slate-700 border border-slate-600 rounded text-white disabled:opacity-50"><span class="text-[11px] text-slate-400 w-9">${unit}</span></span></div>
-                <div class="text-[10px] text-slate-500 mt-0.5">${help}</div></label>`;
+                <div class="text-xs text-slate-400 mt-0.5">${help}</div></label>`;
             const check = (k, label, help, extra) => `<label class="flex items-start gap-2 bg-slate-900/50 border border-slate-700 rounded-lg p-2">
-                <input data-c="${k}" type="checkbox" ${(extra ? S.extras[k] : S[k]) ? 'checked' : ''} ${dis} ${extra ? 'data-extra="1"' : ''} class="mt-0.5 w-4 h-4 accent-blue-500"><span><span class="text-[12px] text-slate-200">${label}</span><br><span class="text-[10px] text-slate-500">${help}</span></span></label>`;
-            el.settings.innerHTML = `
+                <input data-c="${k}" type="checkbox" ${(extra ? S.extras[k] : S[k]) ? 'checked' : ''} ${dis} ${extra ? 'data-extra="1"' : ''} class="mt-0.5 w-4 h-4 accent-blue-500"><span><span class="text-[12px] text-slate-200">${label}</span><br><span class="text-xs text-slate-400">${help}</span></span></label>`;
+            box.innerHTML = `
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${FIELDS.map(input).join('')}</div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
                     ${check('autoPause', 'Pausa automatica', 'Si ferma da sola quando sei fermo e riparte quando ti muovi (nuovo segmento GPX).')}
                     ${check('fullGnss', 'Tracciamento GNSS completo', 'Il chip GNSS non fa pause per risparmiare: più preciso, consuma di più (Android 12+, solo app). La frequenza L1/L5 la sceglie il telefono.')}
                     ${check('keepAwake', 'Processore sempre sveglio in background', 'Evita che il GPS si addormenti a schermo spento (solo app, solo durante la registrazione).')}
-                    ${check('signal', 'Segnale della rete mobile', 'Ogni 10 s salva anche rete, potenza e cella in uso: la mappa si può colorare per segnale e i valori vanno nel GPX (solo app).')}
+                    ${check('signal', 'Segnale della rete mobile', 'Salva anche rete, potenza e cella in uso, ogni 10 s o, insieme alle antenne, con il ritmo del loro profilo: colora la mappa e va nel GPX (solo app).')}
                     <label class="block bg-slate-900/50 border border-slate-700 rounded-lg p-2"><span class="text-[12px] text-slate-200">Fonte della quota</span>
                         <select data-k="elevation" ${dis} class="mt-1 w-full px-1.5 py-1 text-sm bg-slate-700 border border-slate-600 rounded text-white disabled:opacity-50">
                             <option value="full" ${S.elevation === 'full' ? 'selected' : ''}>Complessiva: barometro su QNH storico + GPS + terreno (a fine percorso, serve la rete)</option>
                             <option value="combined" ${S.elevation === 'combined' ? 'selected' : ''}>Combinata: barometro tarato sul GPS di tutto il percorso</option>
                             <option value="baro" ${S.elevation === 'baro' ? 'selected' : ''}>Barometro tarato sul GPS del primo minuto</option>
                             <option value="gps" ${S.elevation === 'gps' ? 'selected' : ''}>Solo GPS</option>
-                        </select><span class="text-[10px] text-slate-500">Il barometro (solo app) misura salite e discese molto meglio del GPS.</span></label>
+                        </select><span class="text-xs text-slate-400">Il barometro (solo app) misura salite e discese molto meglio del GPS.</span></label>
                     <label class="block bg-slate-900/50 border border-slate-700 rounded-lg p-2"><span class="text-[12px] text-slate-200">Fonte della velocità</span>
                         <select data-k="speedSrc" class="mt-1 w-full px-1.5 py-1 text-sm bg-slate-700 border border-slate-600 rounded text-white disabled:opacity-50">
                             <option value="auto" ${S.speedSrc === 'auto' ? 'selected' : ''}>Automatica: Doppler, dalla posizione solo se manca</option>
                             <option value="doppler" ${S.speedSrc === 'doppler' ? 'selected' : ''}>Doppler: istantanea e precisa (vuota se il GPS non la dà)</option>
                             <option value="position" ${S.speedSrc === 'position' ? 'selected' : ''}>Posizione: distanza / tempo, media su 5 s</option>
-                        </select><span class="text-[10px] text-slate-500">Riquadro, widget, grafico, velocità massima e GPX. Distanza e pause usano sempre la posizione.</span></label>
+                        </select><span class="text-xs text-slate-400">Riquadro, widget, grafico, velocità massima e GPX. Distanza e pause usano sempre la posizione.</span></label>
                 </div>
                 <div class="mt-2 bg-slate-900/50 border border-slate-700 rounded-lg p-2">
                     <div class="text-[12px] text-slate-200 mb-1">Dati extra nel GPX</div>
                     <div class="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-slate-300">
-                        ${[['acc', 'precisione'], ['sats', 'satelliti'], ['speed', 'velocità'], ['course', 'direzione'], ['pressure', 'pressione'], ['signal', 'rete mobile']].map(([k, l]) => `<label class="flex items-center gap-1"><input data-c="${k}" data-extra="1" type="checkbox" ${S.extras[k] ? 'checked' : ''} ${dis} class="w-4 h-4 accent-blue-500">${l}</label>`).join('')}
+                        ${[['acc', 'precisione'], ['sats', 'satelliti'], ['speed', 'velocità'], ['course', 'direzione'], ['pressure', 'pressione'], ['signal', 'copertura cellulare'], ['sites', 'antenne trovate']].map(([k, l]) => `<label class="flex items-center gap-1"><input data-c="${k}" data-extra="1" type="checkbox" ${S.extras[k] ? 'checked' : ''} ${dis} class="w-4 h-4 accent-blue-500">${l}</label>`).join('')}
                     </div>
-                    <div class="text-[10px] text-slate-500 mt-1">Velocità e direzione nel formato Garmin (letto da Strava, OsmAnd, Garmin); satelliti nel campo standard GPX.</div>
+                    <div class="text-xs text-slate-400 mt-1">Velocità e direzione nel formato Garmin (letto da Strava, OsmAnd, Garmin); satelliti nel campo standard GPX. Copertura: rete (5G, LTE, 3G, EDGE…), potenza, banda e cella in ogni punto. Antenne: come punti, se registri insieme a Reti mobili.</div>
                 </div>`;
-            el.settings.querySelectorAll('[data-k]').forEach(i => i.addEventListener('change', () => {
-                state.settings = normalizeSettings(Object.assign({}, state.settings, { [i.dataset.k]: i.tagName === 'SELECT' ? i.value : +i.value, profile: 'custom' }));
+            box.querySelectorAll('[data-k]').forEach(i => i.addEventListener('change', () => {
                 // la fonte della velocità vale anche per il percorso in corso o aperto dall'archivio (ricalcolato dai dati grezzi)
                 if (i.dataset.k === 'speedSrc' && state.trackSettings && (state.tracking || state.viewing)) {
                     state.trackSettings = normalizeSettings(Object.assign({}, state.trackSettings, { speedSrc: i.value }));
                     if (!state.tracking && state.viewing) archive.get(state.viewing).then(rec => { if (rec) { rec.settings = Object.assign({}, rec.settings, { speedSrc: i.value }); return archive.put(rec); } }).catch(() => {});
                 }
-                saveSettings(); renderSettings(); recompute();
+                edited(Object.assign({}, state.settings, { [i.dataset.k]: i.tagName === 'SELECT' ? i.value : +i.value }));
             }));
-            el.settings.querySelectorAll('[data-c]').forEach(i => i.addEventListener('change', () => {
-                const S2 = Object.assign({}, state.settings, { profile: 'custom' });
+            box.querySelectorAll('[data-c]').forEach(i => i.addEventListener('change', () => {
+                const S2 = Object.assign({}, state.settings);
                 if (i.dataset.extra) S2.extras = Object.assign({}, S2.extras, { [i.dataset.c]: i.checked }); else S2[i.dataset.c] = i.checked;
-                state.settings = normalizeSettings(S2); saveSettings(); renderSettings(); recompute();
+                edited(S2);
             }));
         }
-        el.profile.addEventListener('change', () => {
-            if (el.profile.value === 'custom') { state.settings.profile = 'custom'; saveSettings(); return; }
-            state.settings = normalizeSettings(settingsFor(el.profile.value, state.settings));
-            if (root.SkyUnits && root.SkyUnits.cfg().length === 'ft') state.settings.vs = Object.assign({}, state.settings.vs, { unit: 'ftmin', altUnit: 'ft' });
-            saveSettings(); renderSettings(); recompute();
-            say(`Profilo «${PROFILES[el.profile.value].label}» applicato: puoi ritoccare i valori.`, 3000);
-        });
+        profileBar = root.SkyProfiles.bar(el.profileBar, profile, { id: 'trkProfile' });
 
         // ---------- velocità istantanea (anche senza percorso, solo a pannello aperto) ----------
         async function startPreview() {
@@ -979,22 +1024,26 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         }
 
         // ---------- percorso: Avvia / Pausa / Riprendi / Ferma ----------
-        async function startTrack() {
+        /** together: { settings } = insieme alle antenne con quel profilo, false = solo il percorso, niente = come l'ultima volta (solo app) */
+        async function startTrack(together) {
             const background = bgOn();
             stopPreview();
             state.raw = []; state.pauses = []; state.beats = []; state.signals = []; state.viewing = null; state.paused = false; state.background = background; state.endedAt = 0;
-            state.trackSettings = normalizeSettings(state.settings);
+            state.trackSettings = normalizeSettings(Object.assign({}, state.settings, { profileName: profile.label() }));
+            state.startError = ''; state.cellsError = ''; state.sites = null;
             const lc = opts.liveConfig ? opts.liveConfig() : null;
-            if (lc && state.settings.profile !== 'plane') state.trackSettings.vs = { src: lc.src, win: lc.win, unit: lc.unit, altUnit: lc.altUnit };
+            if (lc && !state.settings.flight) state.trackSettings.vs = { src: lc.src, win: lc.win, unit: lc.unit, altUnit: lc.altUnit };
             if (lc && lc.flight === 'on') state.trackSettings.flight = true;
             state.altData = null;
             if (plugin) {
                 try {
                     await attachTrackListeners();
-                    const r = await plugin.start({ background, settings: state.trackSettings });
+                    const r = await plugin.start(Object.assign({ background, settings: state.trackSettings }, together === undefined ? {} : { withCells: !!together }, together ? { cells: together.settings } : {}));
+                    if (r.settings) try { state.trackSettings = normalizeSettings(JSON.parse(r.settings)); } catch (e) { /* app precedente */ }   // con il collegamento alle antenne
+                    state.cellsError = r.cellsError || '';
                     state.startedAt = r.startedAt || Date.now();
                     if (background) { state.power = r; renderPower(); if (r.notifications === false) say('Notifiche negate: la registrazione continua ma la notifica non è visibile.', 6000); }
-                } catch (e) { removeHandle(); say('📍 ' + (e.message || e)); startPreview(); return; }
+                } catch (e) { removeHandle(); state.startError = e.message || String(e); say('📍 ' + state.startError); startPreview(); return; }
             } else {
                 if (!navigator.geolocation) { say('Geolocalizzazione non disponibile su questo browser.'); return; }
                 state.startedAt = Date.now();
@@ -1056,10 +1105,12 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             if (state.paused) closePause(Date.now());
             state.paused = false;
             state.endedAt = Date.now();
+            const linked = !!(state.trackSettings || {}).linked;
             const saved = await saveToArchive({ startedAt: state.startedAt, endedAt: state.endedAt, background: state.background, settings: state.trackSettings, raw: state.raw, pauses: state.pauses, beats: state.beats, signals: state.signals });
             if (saved) ensureAltData(saved);
             if (plugin && plugin.markArchived) await plugin.markArchived().catch(() => {});   // il file nativo non va più recuperato
             renderAll();
+            if (linked) await linkReady(saved && saved.id);
             if (state.open && document.visibilityState !== 'hidden') startPreview();
         }
         async function syncPoints() {
@@ -1079,14 +1130,15 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         function pullSignals() {
             if (!plugin || state.paused || !state.open || !(state.trackSettings || {}).signal || Date.now() - signalSync < 20000) return;
             signalSync = Date.now();
-            syncPoints().then(() => { if (state.sigOn) state.drawnCount = -1; }).catch(() => {});
+            syncPoints().then(() => { if (state.sigMode) state.drawnCount = -1; }).catch(() => {});
         }
 
         // ---------- archivio ----------
         function summaryOf(rec) {
             const proc = process(rec.raw, { settings: rec.settings, pauses: rec.pauses, geoidN: state.geoidN });
             const st = stats(proc, { startedAt: rec.startedAt, now: rec.endedAt, beats: rec.beats });
-            return { v: 3, distance: st.distance, elapsed: st.elapsed, avg: st.avg, points: proc.points.length, classified: st.classified, legacy: st.legacy,
+            const at = signalLookup(rec.signals, rec.settings && rec.settings.signalEveryS);
+            return { v: 4, coverage: at ? coverageOf(proc.points, at).list : null, distance: st.distance, elapsed: st.elapsed, avg: st.avg, points: proc.points.length, classified: st.classified, legacy: st.legacy,
                      suspendedTime: st.suspendedTime, noSignalTime: st.noSignalTime, gapTime: st.gapTime, causeTime: st.causeTime, conditions: st.conditions };
         }
         // ---------- quota complessiva: QNH storico lungo il percorso e quota del terreno, scaricati una volta e salvati
@@ -1152,7 +1204,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                           startedAt: t.startedAt, endedAt: t.endedAt, background: !!t.background, settings: normalizeSettings(t.settings), pauses: t.pauses,
                           points: t.raw.map(toArray), beats: t.beats || [], version };
             if (t.signals && t.signals.length) rec.signals = t.signals;   // rete mobile lungo il percorso (righe di SkyCells.parseTrackLine)
-            rec.summary = summaryOf({ raw: t.raw, settings: rec.settings, pauses: rec.pauses, startedAt: rec.startedAt, endedAt: rec.endedAt, beats: rec.beats });
+            rec.summary = summaryOf({ raw: t.raw, settings: rec.settings, pauses: rec.pauses, startedAt: rec.startedAt, endedAt: rec.endedAt, beats: rec.beats, signals: rec.signals });
             const c = rec.summary.conditions;
             rec.labels = c ? { battery: c.unrestricted ? 'unrestricted' : 'optimized', saver: c.saver } : null;   // correggibili dall'archivio
             try { await archive.put(rec); state.viewing = rec.id; await refreshArchive(); say(`💾 Salvato nell'archivio: ${rec.name}`, 4000); }
@@ -1162,24 +1214,51 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         async function refreshArchive() {
             try { state.archive = await archive.list(); } catch (e) { state.archive = []; }
             // riepiloghi calcolati con una versione precedente: si ricalcolano dai dati grezzi
-            const old = state.archive.filter(r => !r.summary || r.summary.v !== 3);
+            const old = state.archive.filter(r => !r.summary || r.summary.v !== 4);
             for (const r of old) {
                 try {
                     const rec = await archive.get(r.id);
                     if (!rec || !rec.points) continue;
-                    rec.summary = summaryOf({ raw: rec.points.map(fromArray), settings: rec.settings, pauses: rec.pauses || [], startedAt: rec.startedAt, endedAt: rec.endedAt, beats: rec.beats });
+                    rec.summary = summaryOf({ raw: rec.points.map(fromArray), settings: rec.settings, pauses: rec.pauses || [], startedAt: rec.startedAt, endedAt: rec.endedAt, beats: rec.beats, signals: rec.signals });
                     await archive.put(rec);
                 } catch (e) { /* ignora */ }
             }
             if (old.length) { try { state.archive = await archive.list(); } catch (e) { /* ignora */ } }
             renderArchive();
+            if (state.open) checkLinked();
+        }
+        /** Registrazioni fatte insieme alle antenne: si carica il loro archivio (una volta per registrazione) */
+        const askedLinks = new Set();
+        function checkLinked() {
+            if (!opts.cells) return;
+            const l = state.archive.filter(r => r.settings && r.settings.linked && !askedLinks.has(r.id));
+            if (!l.length) return;
+            l.forEach(r => askedLinks.add(r.id));
+            linkReady(state.viewing);
+        }
+        const ab = (a, id, t, attr, cls) => `<button type="button" data-a="${a}" data-id="${id}" ${attr || ''} class="min-h-[42px] px-1.5 text-sm rounded-lg border ${cls || 'border-slate-600 text-slate-100 hover:bg-slate-700'}">${t}</button>`;
+        /** Registrazione fatta insieme alle antenne: cosa togliere */
+        const deleteBox = id => `<div class="w-full rounded-lg border border-red-800 bg-red-950/30 p-2.5 space-y-2"><div class="text-sm text-slate-100">Cosa vuoi eliminare? Non si può annullare.</div><div class="grid grid-cols-2 gap-2">${ab('del-track', id, '🥾 Solo il percorso')}${ab('del-cells', id, '📡 Solo le antenne')}${ab('del-all', id, '🗑 Tutto', '', 'border-red-600 bg-red-600 text-white')}${ab('del-no', id, 'Annulla')}</div></div>`;
+        /** Rilevamento delle antenne fatto insieme a questo percorso (se il pannello Reti mobili è già caricato) */
+        const linkedSession = r => (r && r.settings && r.settings.linked && opts.cells ? opts.cells.session(r.startedAt) : null);
+        /** Dopo una registrazione insieme: le antenne entrano nel loro archivio, poi si aggiorna l'elenco */
+        async function linkReady(openId) {
+            if (!opts.cells) return;
+            try { await opts.cells.ready(); } catch (e) { return; }
+            renderArchive();
+            if (openId && state.viewing === openId && !state.tracking) { state.sigMode = state.sigMode || 'net'; await loadSites(openId); }
+        }
+        async function loadSites(id) {
+            const r = state.archive.find(x => x.id === id);
+            if (!linkedSession(r)) return;
+            try { const l = await opts.cells.sites(r.startedAt); if (state.viewing === id) { state.sites = l; recompute(); } } catch (e) { /* senza antenne */ }
         }
         function renderArchive() {
             if (!state.archive.length) { el.archive.innerHTML = '<p class="text-[12px] text-slate-500 italic">Nessun percorso salvato.</p>'; return; }
             el.archive.innerHTML = state.archive.map(r => {
                 const s = r.summary || {};
                 const on = state.viewing === r.id && !state.tracking;
-                const lb = r.labels;
+                const lb = r.labels, ses = linkedSession(r), linked = !!ses;
                 const cond = lb ? `<div class="flex flex-wrap items-center gap-1 mt-1 text-[11px]">
                         <select data-lab="battery" data-id="${r.id}" class="px-1 py-0.5 bg-slate-800 border border-slate-600 rounded text-slate-200">
                             <option value="unrestricted" ${lb.battery === 'unrestricted' ? 'selected' : ''}>🔋 Senza restrizioni</option>
@@ -1189,11 +1268,9 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                         ${s.classified ? `<span class="${s.suspendedTime > 0 ? 'text-yellow-300' : 'text-emerald-300'}">fermato dal sistema ${fmtDuration(s.suspendedTime)}</span> · <span class="${s.noSignalTime > 0 ? 'text-red-300' : 'text-slate-400'}">senza segnale ${fmtDuration(s.noSignalTime)}</span>${s.legacy ? ' · <span class="text-slate-500">dati 2.2: classificazione incompleta</span>' : ''}` : ''}
                     </div>` : (s.gapTime ? `<div class="text-[11px] text-slate-500 mt-1">registrato prima della 2.2: buchi (${fmtDuration(s.gapTime)}) non classificabili</div>` : '');
                 return `<div class="flex flex-wrap items-center gap-2 p-2 rounded-lg border ${on ? 'border-blue-500 bg-blue-950/30' : 'border-slate-700 bg-slate-900/40'}">
-                    <div class="flex-1 min-w-[10rem]"><div class="text-sm text-white">${esc(r.name)}</div>
-                    <div class="text-[11px] text-slate-400">${((s.distance || 0) / 1000).toLocaleString('it-IT', { maximumFractionDigits: 2 })} km · ${fmtDuration(s.elapsed || 0)} · media ${kmh(s.avg || 0)} ${speedU()}${r.background ? ' · background' : ''}${r.settings ? ' · ' + esc((PROFILES[r.settings.profile] || { label: 'personalizzato' }).label.toLowerCase()) : ''}</div>${cond}</div>
-                    <button type="button" data-a="open" data-id="${r.id}" class="text-[11px] px-2 py-1 rounded border border-slate-600 text-slate-100 hover:bg-slate-700">👁 Apri</button>
-                    <button type="button" data-a="gpx" data-id="${r.id}" class="text-[11px] px-2 py-1 rounded border border-slate-600 text-slate-100 hover:bg-slate-700">⬇️ GPX</button>
-                    <button type="button" data-a="del" data-id="${r.id}" class="text-[11px] px-2 py-1 rounded border border-red-800 text-red-200 hover:bg-red-950">🗑 Elimina</button>
+                    <div class="w-full min-w-0"><div class="text-[15px] font-semibold text-white break-words">${linked ? '🔗 ' : ''}${esc(r.name)}</div>
+                    <div class="text-xs text-slate-400">${((s.distance || 0) / 1000).toLocaleString('it-IT', { maximumFractionDigits: 2 })} km · ${fmtDuration(s.elapsed || 0)} · media ${kmh(s.avg || 0)} ${speedU()}${r.background ? ' · background' : ''}${r.settings ? ' · ' + esc(profileLabel(r.settings)) : ''}${ses ? ` · ${ses.summary.sites} ${ses.summary.sites === 1 ? 'antenna' : 'antenne'}` : ''}</div>${coverageBar(s.coverage)}${cond}</div>
+                    ${state.askDel === r.id ? deleteBox(r.id) : `<div class="w-full grid grid-cols-[1.4fr_1.4fr_1fr_1fr] gap-1.5">${ab('open', r.id, '👁 Apri')}${ab('gpx', r.id, '⬇️ GPX')}${ab('name', r.id, '✏️', 'aria-label="Rinomina"')}${ab('del', r.id, '🗑', 'aria-label="Elimina"', 'border-red-800 text-red-200 hover:bg-red-950')}</div>`}
                 </div>`;
             }).join('');
             el.archive.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => archiveAction(b.dataset.a, b.dataset.id)));
@@ -1234,23 +1311,43 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                     <div>«Fermato dal sistema» (giallo) = app congelata, GPS fermato o posizioni trattenute da Android con l'app attiva, posizione disattivata. «Senza segnale» (rosso) = GPS acceso e attivo ma senza satelliti sufficienti o con fix troppo imprecisi.</div>
                     <div>Le prove della 2.2 non registravano lo stato del GPS: lì un GPS fermato dal sistema appariva come «senza segnale». Ripetile per un esito affidabile.</div></div>`;
         }
+        async function removeTrack(id) {
+            await archive.remove(id);
+            if (state.viewing === id) { state.viewing = null; state.sites = null; if (!state.tracking) { state.raw = []; state.pauses = []; state.signals = []; } }
+            await refreshArchive(); render();
+        }
+        async function renameTrack(id, name) {
+            const rec = await archive.get(id).catch(() => null), n = String(name).trim().slice(0, 80);
+            if (!rec || !n) return;
+            rec.name = n; await archive.put(rec); await refreshArchive();
+        }
         async function archiveAction(a, id) {
             const rec = await archive.get(id).catch(() => null);
             if (!rec) return;
             if (a === 'del') {
+                if (linkedSession(rec)) { state.askDel = id; renderArchive(); return; }
                 if (!confirm(`Eliminare «${rec.name}»? L'operazione non si può annullare.`)) return;
-                await archive.remove(id);
-                if (state.viewing === id) { state.viewing = null; if (!state.tracking) { state.raw = []; state.pauses = []; } }
-                await refreshArchive(); render(); return;
+                await removeTrack(id); return;
             }
+            if (a.startsWith('del-')) {
+                state.askDel = null;
+                if (a === 'del-no') { renderArchive(); return; }
+                if (a !== 'del-track') await opts.cells.remove(rec.startedAt);
+                if (a !== 'del-cells') { await removeTrack(id); return; }
+                if (state.viewing === id) state.sites = null;
+                renderArchive(); recompute(); return;
+            }
+            if (a === 'name') { const n = root.prompt('Nome del percorso', rec.name); if (n !== null) await renameTrack(id, n); return; }
             if (a === 'gpx') { exportGpx(rec); return; }
             if (a === 'open' && !state.tracking) {
                 state.viewing = id; state.raw = rec.points.map(fromArray); state.pauses = rec.pauses || []; state.beats = rec.beats || []; state.signals = rec.signals || []; state.startedAt = rec.startedAt; state.endedAt = rec.endedAt;
                 state.background = rec.background; state.trackSettings = normalizeSettings(rec.settings);
                 state.altData = rec.altData || null; state.vsView = null;
-                state.drawnCount = -1;
+                state.drawnCount = -1; state.sites = null;
+                if (linkedSession(rec)) { state.sigMode = state.sigMode || 'net'; loadSites(id); }
                 if (!rec.altData) ensureAltData(rec);
                 renderArchive(); render();
+                if (el.mapBox.scrollIntoView) el.mapBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }
         }
         async function exportGpx(rec) {
@@ -1265,7 +1362,9 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             const vs = vsSeries(proc.points, V.src, V.win, gN);
             proc.points.forEach((p, i) => { p.vs = vs[i]; });
             if (proc.settings.flight) { const acc = accelSeries(proc.points); proc.points.forEach((p, i) => { p.acc = acc[i]; }); }
-            const gpx = toGpx(proc, { name: rec.name, version, signalAt: signalLookup(rec.signals) });
+            let sites = null;
+            if (proc.settings.extras.sites && rec.settings && rec.settings.linked && opts.cells) { try { await opts.cells.ready(); sites = await opts.cells.sites(rec.startedAt); } catch (e) { /* senza antenne */ } }
+            const gpx = toGpx(proc, { name: rec.name, version, signalAt: signalLookup(rec.signals, proc.settings.signalEveryS), sites });
             if (plugin) { try { await plugin.exportGpx({ name, gpx }); } catch (e) { say('GPX: ' + (e.message || e)); } return; }
             const url = URL.createObjectURL(new Blob([gpx], { type: 'application/gpx+xml' }));
             const link = document.createElement('a');
@@ -1312,7 +1411,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             el.pauseBtn.textContent = state.paused ? '▶ Riprendi' : '⏸ Pausa';
         }
         function renderAll() { renderButtons(); renderCaps(); renderSettings(); renderArchive(); render(); }
-        el.startBtn.addEventListener('click', startTrack);
+        el.startBtn.addEventListener('click', () => { if (plugin && opts.onStart) opts.onStart(); else startTrack(); });
         el.pauseBtn.addEventListener('click', () => state.paused ? resumeTrack() : pauseTrack());
         el.stopBtn.addEventListener('click', () => finishTrack(false));
 
@@ -1642,18 +1741,6 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                 };
                 state.map.on('zoomend overlayadd overlayremove', updLegend);
                 state.updLegend = updLegend;
-                // percorso colorato secondo il segnale della rete mobile (se registrato)
-                const sig = L.control({ position: 'bottomleft' });
-                sig.onAdd = () => {
-                    const b = L.DomUtil.create('button', 'leaflet-bar');
-                    b.type = 'button';
-                    b.style.cssText = 'display:none;margin-bottom:24px;min-height:38px;padding:4px 10px;background:#fff;color:#111;font:600 13px Inter,system-ui;cursor:pointer';
-                    L.DomEvent.disableClickPropagation(b);
-                    b.addEventListener('click', () => { state.sigOn = !state.sigOn; state.drawnCount = -1; recompute(); });
-                    state.sigBtn = b;
-                    return b;
-                };
-                sig.addTo(state.map);
                 state.layers = L.layerGroup().addTo(state.map);
                 state.fitted = 0;
             }
@@ -1672,41 +1759,63 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             });
             segs.filter(s => s.length > 1).forEach(s => L.polyline(s, { color: '#38bdf8', weight: 4 }).addTo(state.layers));
             drawSignal(L, pts);
+            drawSites(L);
             const first = pts[0], last = pts[pts.length - 1];
             L.circleMarker([first.lat, first.lon], { radius: 6, color: '#22c55e', fillOpacity: 1 }).addTo(state.layers);
             L.circleMarker([last.lat, last.lon], { radius: 6, color: state.tracking ? '#f8fafc' : '#ef4444', fillOpacity: 1 }).addTo(state.layers);
             state.map.invalidateSize();
             if (state.updLegend) setTimeout(state.updLegend, 0);
             const all = pts.map(p => [p.lat, p.lon]);
+            if (!state.tracking && state.sites && !state.hideSites) state.sites.forEach(s => all.push([s.lat, s.lon]));
             if (!state.tracking || !state.fitted || pts.length - state.fitted > 30) {
                 if (all.length > 1) state.map.fitBounds(all, { padding: [20, 20], maxZoom: 17 }); else state.map.setView(all[0], 16);
                 state.fitted = pts.length;
             }
         }
 
+        /** Barra sopra la mappa: colore del percorso (semplice, tipo di rete, potenza) e antenne trovate */
+        function renderMapBar(at, pts) {
+            if (!el.mapBar) return;
+            const n = (state.sites || []).length, C = root.SkyCells;
+            if (!at && !n) { el.mapBar.innerHTML = ''; return; }
+            const b = (v, t) => `<button type="button" data-sig="${v}" aria-pressed="${(state.sigMode || '') === v}" class="flex-1 min-h-[42px] px-2 rounded-lg text-sm font-semibold border ${(state.sigMode || '') === v ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-700 text-slate-300 bg-slate-900/60'}">${t}</button>`;
+            const cov = at ? coverageOf(pts, at) : null, mode = at ? state.sigMode || '' : '';
+            const sw = (c, t) => `<span class="inline-flex items-center gap-1.5 whitespace-nowrap"><i class="inline-block w-4 h-2.5 rounded-sm" style="background:${c}"></i>${t}</span>`;
+            const legend = mode === 'net' ? cov.list.map(([k, v]) => sw(C.COVERAGE_COLORS[k], `${covName(k)} <b class="text-slate-100">${pct(v)}</b>`)).join('') : mode === 'dbm' ? themeLevels().map((c, i) => sw(c, C.LEVEL_NAMES[i])).join('') + sw('#475569', 'nessun segnale') : '';
+            el.mapBar.innerHTML = `${at ? `<div class="flex gap-1.5" role="group" aria-label="Colore del percorso">${b('', 'Percorso')}${b('net', '📶 Copertura')}${b('dbm', 'Potenza')}</div>` : ''}${legend ? `<div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-sm text-slate-300">${legend}</div>` : ''}${n ? `<button type="button" data-sites aria-pressed="${!state.hideSites}" class="w-full mt-1.5 min-h-[42px] px-3 rounded-lg text-sm font-semibold border ${state.hideSites ? 'border-slate-700 text-slate-300 bg-slate-900/60' : 'border-blue-500 text-slate-100 bg-blue-950/30'}">📡 ${state.hideSites ? 'Mostra' : 'Nascondi'} ${n === 1 ? 'l’antenna trovata' : `le ${n} antenne trovate`}</button>` : ''}`;
+            el.mapBar.querySelectorAll('[data-sig]').forEach(x => x.addEventListener('click', () => { state.sigMode = x.dataset.sig; recompute(); }));
+            const s = el.mapBar.querySelector('[data-sites]'); if (s) s.addEventListener('click', () => { state.hideSites = !state.hideSites; recompute(); });
+        }
+        const themeLevels = () => root.SkyCells.levelColors(n => (getComputedStyle(document.documentElement).getPropertyValue('--sg-' + n).trim() || '128 128 128').split(/\s+/).map(Number));
         function drawSignal(L, pts) {
-            const at = signalLookup(state.signals), b = state.sigBtn, C = root.SkyCells;
-            if (b) b.style.display = at ? '' : 'none';
-            if (!at) return;
-            const colors = C.levelColors(n => (getComputedStyle(document.documentElement).getPropertyValue('--sg-' + n).trim() || '128 128 128').split(/\s+/).map(Number));
-            if (b) {
-                b.setAttribute('aria-pressed', String(!!state.sigOn));
-                b.innerHTML = state.sigOn ? `📶 debole ${colors.map(c => `<i style="display:inline-block;width:13px;height:10px;border-radius:2px;background:${c}"></i>`).join(' ')} forte ✕` : '📶 Colora per segnale';
-            }
-            if (!state.sigOn) return;
-            // tratti consecutivi con lo stesso livello: una linea sola
+            const at = signalLookup(state.signals, (state.trackSettings || {}).signalEveryS), C = root.SkyCells;
+            renderMapBar(at, pts);
+            if (!at || !state.sigMode) return;
+            const colors = themeLevels(), net = state.sigMode === 'net', none = net ? 'NESSUNA' : -1;
+            const color = lv => (net ? C.COVERAGE_COLORS[lv] : lv < 0 ? '#475569' : colors[lv]);
+            // tratti consecutivi uguali: una linea sola
             let run = null;
-            const close = () => { if (run && run.p.length > 1) { const r = run; L.polyline(r.p, { color: r.lv < 0 ? '#475569' : colors[r.lv], weight: 6, dashArray: r.lv < 0 ? '2 8' : null }).bindPopup(r.lv < 0 ? '<b>Nessun segnale</b>' : `<b>${C.LEVEL_NAMES[r.lv]}</b> · ${r.s.label}<br>da ${r.min} a ${r.max} dBm`).addTo(state.layers); } };
+            const range = r => (r.max > -999 ? `${r.min === r.max ? r.min : `${r.min}…${r.max}`} dBm` : '');
+            const close = () => { if (run && run.p.length > 1) { const r = run; L.polyline(r.p, { color: color(r.lv), weight: 6, dashArray: r.lv === none ? '2 8' : null }).bindPopup(r.lv === none ? '<b>Nessun segnale</b>' : `<b>${net ? r.labels.size > 1 ? [...r.labels].map(esc).join(', ') : esc(r.s.label) : C.LEVEL_NAMES[r.lv]}</b>${net ? '' : ` · ${esc(r.s.label)}`}${r.s.op ? ` · ${esc(r.s.op)}` : ''}<br>${range(r)}`).addTo(state.layers); } run = null; };
             pts.forEach((p, i) => {
-                const s = at(p.t), lv = !s ? null : s.c && Number.isFinite(s.c.lvl) ? s.c.lvl : s.c ? null : -1;
+                const s = at(p.t), lv = !s ? null : net ? s.cov : s.c && Number.isFinite(s.c.lvl) ? s.c.lvl : s.c ? null : -1;
                 if (p.newSeg || lv === null || !run || run.lv !== lv) {
                     const join = run && !p.newSeg && lv !== null ? run.p[run.p.length - 1] : null;
                     close();
-                    run = lv === null ? null : { lv, s, p: join && i ? [join] : [], min: 999, max: -999 };
+                    run = lv === null ? null : { lv, s, p: join && i ? [join] : [], min: 999, max: -999, labels: new Set() };
                 }
-                if (run) { run.p.push([p.lat, p.lon]); if (s.c) { run.min = Math.min(run.min, s.c.dbm); run.max = Math.max(run.max, s.c.dbm); } }
+                if (run) { run.p.push([p.lat, p.lon]); run.labels.add(s.label); if (s.c && Number.isFinite(s.c.dbm)) { run.min = Math.min(run.min, s.c.dbm); run.max = Math.max(run.max, s.c.dbm); } }
             });
             close();
+        }
+        /** Antenne trovate registrando insieme a Reti mobili: posizione e margine di errore */
+        function drawSites(L) {
+            if (state.tracking || state.hideSites) return;
+            (state.sites || []).forEach(s => {
+                if (s.r) L.circle([s.lat, s.lon], { radius: s.r, color: '#334155', weight: 1.5, fillOpacity: 0.08, interactive: false }).addTo(state.layers);
+                L.marker([s.lat, s.lon], { keyboard: false, icon: L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17], html: `<div style="width:34px;height:34px;border-radius:50%;background:#fff;border:2px solid #334155;display:flex;align-items:center;justify-content:center;font-size:17px">${s.props.confermata ? '🗼' : '📡'}</div>` }) })
+                    .bindPopup(`<b>${esc(s.title)}</b><br>${esc(s.text)}${s.r ? `<br>errore stimato ±${Math.round(s.r / 10) * 10} m` : ''}`).addTo(state.layers);
+            });
         }
 
         // ---------- ciclo di vita ----------
@@ -1743,6 +1852,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         function setOpen(open) {
             state.open = open;
             if (opts.onLiveActive) opts.onLiveActive(open && document.visibilityState !== 'hidden');
+            if (open) checkLinked();
             if (open && document.visibilityState !== 'hidden') { startPreview(); refreshPower(); render(); setTimeout(() => { if (state.map) state.map.invalidateSize(); recompute(); }, 150); }
             else stopPreview();
         }
@@ -1768,7 +1878,21 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         init();
         /** Nuova frequenza dell'anteprima GPS (1/2/3 Hz) */
         function restartPreview() { if (state.previewOn) { stopPreview(); startPreview(); } }
-        return { setOpen, onVisibility, restartPreview, get tracking() { return state.tracking; }, get points() { return state.raw; },
+        /** Percorso come lettura delle antenne: stesso disegno, con tutti i punti del GPS (per la mappa di Reti mobili) */
+        async function coverageScans(id) {
+            const rec = await archive.get(id).catch(() => null), at = rec && signalLookup(rec.signals, rec.settings && rec.settings.signalEveryS);
+            if (!at) return null;
+            return rec.points.map(fromArray).map(p => { const s = at(p.t); return s ? { t: p.t, lat: p.lat, lon: p.lon, acc: p.hAcc, serving: s.c } : null; }).filter(Boolean);
+        }
+        return { setOpen, onVisibility, restartPreview, renderArchive, coverageScans, profile, coverageBar,
+                 /** Avvio dal pannello unico: '' se è partito, altrimenti il motivo; cellsError se sono mancate solo le antenne */
+                 async start(o) { if (state.tracking) return 'Un percorso è già in corso.'; if (plugin) setBg(!!o.bg); await startTrack(o.cells ? { settings: o.cells } : false); return state.tracking ? '' : state.startError || 'Percorso non avviato.'; },
+                 get cellsError() { return state.cellsError; }, get background() { return bgOn(); }, get paused() { return state.paused; }, get linked() { return !!(state.tracking && (state.trackSettings || {}).linked); },
+                 pause: pauseTrack, resume: resumeTrack, stop: () => finishTrack(false),
+                 find: startedAt => state.archive.find(r => r.startedAt === startedAt) || null, exportGpx: async id => { const r = await archive.get(id); if (r) await exportGpx(r); }, rename: renameTrack, remove: removeTrack,
+                 /** Campi del profilo anche nel pannello di avvio */
+                 launch: { profile, mount(box, changed) { fieldBoxes.set(box, changed); renderFields(box); this.box = box; }, unmount() { fieldBoxes.delete(this.box); } },
+                 get tracking() { return state.tracking; }, get points() { return state.raw; },
                  setLiveConfig(cfg) { state.liveCfg = cfg; },
                  /** Profilo «Volo in aereo» (scelto o in registrazione): il riquadro considera sempre il volo */
                  get flightProfile() { return !!(state.tracking && state.trackSettings && state.trackSettings.flight); } };   // flightProfile: solo durante un percorso registrato in volo
