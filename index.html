@@ -69,6 +69,7 @@
     <script src="livealt.js"></script>
     <script src="sg-nav.js"></script>
     <script src="sg-autotheme.js"></script>
+    <script src="sg-astro.js"></script>
     <script src="sg-clouds.js"></script>
     <script src="sg-tonight.js"></script>
     <script src="sg-night.js"></script>
@@ -3371,10 +3372,20 @@ function renderPassesTable(passes) {
         let cloudView = null;
         function updateClouds(lat, lon, dateStr, snap) {
             if (!cloudView) cloudView = SkyClouds.mount({
-                box: document.getElementById('sgCloudsBox'), SunCalc,
+                box: document.getElementById('sgCloudsBox'), SunCalc, loadSkyData,
+                places: () => SkyPlaces.store().list(),
+                bortle: () => { try { return JSON.parse(localStorage.getItem(SkyStarMap.CFG_KEY)).bortle; } catch (e) { return null; } },
+                openMap: openStarMapAt,
                 fetchJson: async u => { const r = await fetchWithTimeout(u, 15000); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); },
             });
             cloudView.update(lat, lon, dateStr, snap);
+        }
+
+        // «Nuvole & stasera» → Mappa Stellare alla stessa ora, con le nuvole previste
+        async function openStarMapAt(t) {
+            SkyUI.show('sectionStarMap');
+            const view = await ensureStarMapView();
+            setTimeout(() => { view.setTime(t); view.setLayer('clouds', true); if (smPanel) smPanel.render(); }, 500);
         }
 
         const fetchJsonLive = async u => { const r = await fetchWithTimeout(u, 15000); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };

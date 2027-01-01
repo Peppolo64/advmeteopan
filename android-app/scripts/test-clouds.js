@@ -38,4 +38,42 @@ ok('lettura della risposta, anche senza livelli e modelli', () => {
     assert.strictEqual(p.hours[0].low, null);
     assert.ok(C.url(1, 2).includes('cloud_cover_850hPa') && !C.url(1, 2, false).includes('hPa'));
 });
+ok('ragioni del voto e giorno della notte', () => {
+    const why = C.scoreParts(hour({ low: 20, rh: 90 }), -30, { alt: 30, illum: 0.5 });
+    assert.deepStrictEqual(why.parts.map(p => p[0]), ['Nubi basse', 'Luna', 'Umidità oltre 85%']);
+    assert.ok(Math.abs(why.value - (10 - why.parts.reduce((s, p) => s + p[1], 0))) < 1e-9);
+    assert.strictEqual(C.nightDate(Date.parse('2027-01-02T01:00:00Z'), 3600000), '2027-01-01');
+    assert.strictEqual(C.nightDate(Date.parse('2027-01-02T12:00:00Z'), 3600000), '2027-01-02');
+});
+const A = require('../www/sg-astro.js');
+const air = (ws, o) => Object.assign({ wind: 5, gust: 8, pressure: 900, aod: 0.08,
+    levels: A.PRESSURE.map(p => { const h = Math.round(44330 * (1 - Math.pow(p / 1013, 0.19))); return { p, h, temp: 15 - 0.0065 * h, rh: 50, ws: ws(h), wd: 270 }; }) }, o);
+ok('seeing: peggiora col vento in quota, al suolo e con gli strati turbolenti', () => {
+    const calm = A.seeing(air(() => 15), 500), jet = A.seeing(air(h => (h > 8000 ? 200 : 15)), 500), gusty = A.seeing(air(() => 15, { wind: 40, gust: 70 }), 500);
+    assert.ok(calm > 0.5 && calm < 2, 'calmo ' + calm);
+    assert.ok(jet > calm && gusty > calm && jet < 5 && gusty < 5, `${calm} ${jet} ${gusty}`);
+    assert.strictEqual(A.turbulence(air(() => 15).levels, 500).length, 0);
+    assert.ok(A.turbulence(air(h => (h > 8000 ? 200 : 15)).levels, 500).length >= 1);
+    assert.strictEqual(A.jet(air(h => h / 100).levels).p, 200);
+    assert.strictEqual(A.seeing({ levels: [] }, 0), null);
+});
+ok('acqua precipitabile, trasparenza, magnitudine limite e rugiada', () => {
+    const o = air(() => 10), w = A.pwv(o.levels, 0);
+    assert.ok(w > 8 && w < 35, 'pwv ' + w);
+    assert.ok(A.extinction(Object.assign({}, o, { aod: 0.5 }), 0) > A.extinction(o, 0) + 0.4);
+    const base = { sky: 6.8, ext: 0.22, moon: { alt: -5, illum: 1 }, sunAlt: -30, total: 0, low: 0, mid: 0, high: 0 };
+    assert.strictEqual(A.limitingMag(base), 6.8);
+    assert.ok(A.limitingMag(Object.assign({}, base, { moon: { alt: 50, illum: 1 } })) < 5);
+    assert.strictEqual(A.limitingMag(Object.assign({}, base, { total: 100 })), null);
+    assert.ok(A.starCount(6) > 2000 && A.starCount(6) < 3500);
+    assert.deepStrictEqual([A.dew(10, 9).level, A.dew(10, 7).level, A.dew(10, 2).level, A.dew(null, 2)], ['alto', 'medio', 'basso', null]);
+    assert.ok(A.colorSky({ total: 40, high: 50, mid: 0, low: 0 }) > 80 && A.colorSky({ total: 100, high: 0, mid: 0, low: 100 }) === 0);
+});
+ok('lettura dei dati in quota e degli aerosol, anche se mancano', () => {
+    const m = A.parse({ hourly: { time: [3600], wind_speed_200hPa: [120], geopotential_height_200hPa: [11800], wind_speed_10m: [4] } }, { hourly: { time: [3600], aerosol_optical_depth: [0.2] } });
+    const h = m.get(3600000);
+    assert.deepStrictEqual([h.levels.length, h.levels[0].ws, h.wind, h.aod], [1, 120, 4, 0.2]);
+    assert.strictEqual(A.parse(null, null).size, 0);
+    assert.ok(A.url(1, 2).includes('relative_humidity_500hPa') && A.airUrl(1, 2).startsWith('https://air-quality-api.'));
+});
 console.log(`\n${n} test superati`);

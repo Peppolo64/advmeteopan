@@ -89,21 +89,30 @@
     }
 
     /**
-     * Voto 0–10 di un'ora notturna. moon = { alt (gradi), illum (0–1) }. null se c'è ancora luce.
+     * Cosa toglie punti al voto di un'ora: [[motivo, punti], …], 10 meno la somma = voto.
      * Le velature alte pesano meno delle nubi basse e medie; l'inquinamento luminoso non è considerato.
      */
+    function scoreParts(hour, sunAlt, moon) {
+        const c = v => (v || 0) / 100, out = [];
+        let s = 10;
+        const take = (name, points) => { if (points > 0.04) out.push([name, points]); s -= points; };
+        take('Nubi basse', s * c(hour.low));
+        take('Nubi medie', s * c(hour.mid));
+        take('Velature alte', s * 0.6 * c(hour.high));
+        if (moon && moon.alt > 0) take('Luna', 3.5 * moon.illum * Math.min(1, moon.alt / 30));
+        if ((hour.rh || 0) > 85) take('Umidità oltre 85%', 1);
+        if (hour.vis !== null && hour.vis < 10000) take('Visibilità sotto 10 km', 1.5);
+        if ((hour.rain || 0) > 0.1) take('Pioggia', Math.max(0, s));
+        if (sunAlt > -18) take('Crepuscolo', 0.5);
+        return { value: s, parts: out };
+    }
+    /** Voto 0–10 di un'ora notturna. moon = { alt (gradi), illum (0–1) }. null se c'è ancora luce. */
     function score(hour, sunAlt, moon) {
         if (sunAlt > -12 || hour.total === null) return null;
-        const c = v => (v || 0) / 100;
-        const free = (1 - c(hour.low)) * (1 - c(hour.mid)) * (1 - 0.6 * c(hour.high));
-        let s = 10 * free;
-        if (moon && moon.alt > 0) s -= 3.5 * moon.illum * Math.min(1, moon.alt / 30);
-        if ((hour.rh || 0) > 85) s -= 1;
-        if (hour.vis !== null && hour.vis < 10000) s -= 1.5;
-        if ((hour.rain || 0) > 0.1) s = 0;
-        if (sunAlt > -18) s -= 0.5;
-        return Math.max(0, Math.min(10, Math.round(s)));
+        return Math.max(0, Math.min(10, Math.round(scoreParts(hour, sunAlt, moon).value)));
     }
+    /** Giorno (AAAA-MM-GG) in cui comincia la notte che contiene l'istante: prima di mezzogiorno è quella di ieri */
+    const nightDate = (t, offset) => new Date(t + offset - 12 * HOUR).toISOString().slice(0, 10);
     /** La notte che comincia il giorno scelto: dalle 12 locali alle 12 del giorno dopo */
     function nightHours(hours, dateStr, offset) {
         const start = Date.parse(dateStr + 'T12:00:00Z') - offset;
@@ -185,7 +194,7 @@
     }
 
     /** Fasce orarie: una colonna per ora, righe alte/medie/basse, voto in basso */
-    function bandsSvg(rated, selected, offset) {
+    function bandsSvg(rated, selected, offset, marks) {
         const n = rated.length, left = 40, cw = (W - left) / n;
         const rows = [['Alte', 'high'], ['Medie', 'mid'], ['Basse', 'low']];
         let out = `<svg viewBox="0 0 ${W} 112" width="100%">`;
@@ -202,33 +211,116 @@
             if (hour % 3 === 0) out += `<text x="${(x + cw / 2).toFixed(1)}" y="107" font-size="9" text-anchor="middle" fill="currentColor" class="text-slate-400">${String(hour).padStart(2, '0')}</text>`;
             out += `<rect data-cl-hour="${i}" x="${x.toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="112" fill="transparent" ${i === selected ? 'stroke="#22d3ee" stroke-width="2"' : ''}/>`;
         });
+        // segni: linea dell'ora attuale, tramonto/alba e buio pieno
+        (marks || []).forEach(m => {
+            const x = left + (m.t - rated[0].t) / HOUR * cw;
+            if (x < left || x > left + n * cw) return;
+            out += `<path d="M${x.toFixed(1)},0V94" stroke="${m.color}" stroke-width="${m.now ? 2 : 1}" ${m.now ? 'data-cl-now-line' : 'stroke-dasharray="3 3"'} pointer-events="none"/>`
+                + (m.icon ? `<text x="${x.toFixed(1)}" y="98" font-size="8" text-anchor="middle" pointer-events="none">${m.icon}</text>` : '');
+        });
         return out + '</svg>';
     }
 
     // =====================================================================
     // INTERFACCIA
     // =====================================================================
-    // opts: { box, SunCalc, fetchJson(url) → Promise, altitude() → m s.l.m. o null }
+    // opts: { box, SunCalc, fetchJson(url), altitude(), places(), bortle(), loadSkyData(), openMap(t), now() }
     function mount(opts) {
         const box = opts.box, doc = document, SunCalc = opts.SunCalc;
-        let state = null, selected = 0, request = 0;
+        const now = () => (opts.now ? opts.now() : Date.now());
+        const open = new Set();   // riquadri richiudibili aperti
+        let state = null, selected = 0, request = 0, sky = null;
 
         const U = () => root.SkyUnits;
+        const Astro = () => root.SkyAstro;
         const alt = m => (U() ? `${Math.round(U().alt(m) / 10) * 10} ${U().altU()}` : `${Math.round(m / 10) * 10} m`);
+        const temp = c => (c === null || c === undefined ? '—' : `${(U() ? U().temp(c) : c).toFixed(1).replace('.', ',')} ${U() ? U().tempU() : '°C'}`);
+        const wind = k => (k === null || k === undefined ? '—' : `${Math.round(U() ? U().speed(k) : k)}`);
+        const windU = () => (U() ? U().speedU() : 'km/h');
+        const dirName = d => (d === null || d === undefined ? '' : ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(d / 45) % 8]);
+        const dec = (v, n) => (v === null || v === undefined ? '—' : v.toFixed(n).replace('.', ','));
+        const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const hhmm = t => { const d = new Date(t + state.parsed.offset); return `${String(d.getUTCHours()).padStart(2, '0')}:00`; };
-        const sunAltOf = t => SunCalc.getPosition(new Date(t), state.lat, state.lon).altitude * 180 / Math.PI;
-        const moonOf = t => ({ alt: SunCalc.getMoonPosition(new Date(t), state.lat, state.lon).altitude * 180 / Math.PI, illum: SunCalc.getMoonIllumination(new Date(t)).fraction });
+        const clock = t => (t && isFinite(t) ? new Date(t + state.parsed.offset).toISOString().slice(11, 16) : '—');
+        const dayName = d => new Date(d + 'T12:00:00Z').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
+        const sunAltOf = (t, lat, lon) => SunCalc.getPosition(new Date(t), lat === undefined ? state.lat : lat, lon === undefined ? state.lon : lon).altitude * 180 / Math.PI;
+        const moonOf = (t, lat, lon) => ({ alt: SunCalc.getMoonPosition(new Date(t), lat === undefined ? state.lat : lat, lon === undefined ? state.lon : lon).altitude * 180 / Math.PI, illum: SunCalc.getMoonIllumination(new Date(t)).fraction });
         const message = text => { box.innerHTML = `<p class="text-sm text-slate-400">${text}</p>`; };
-        const card = body => `<div class="bg-slate-900 rounded-2xl border border-slate-700 p-4 space-y-2">${body}</div>`;
+        const card = (body, id) => `<div ${id ? `id="${id}" ` : ''}class="bg-slate-900 rounded-2xl border border-slate-700 p-4 space-y-2">${body}</div>`;
         const title = t => `<div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">${t}</div>`;
+        const fold = (key, t, body) => `<details data-cl-fold="${key}" ${open.has(key) ? 'open' : ''} class="bg-slate-900 rounded-2xl border border-slate-700 p-4"><summary class="cursor-pointer text-[11px] font-semibold uppercase tracking-wider text-slate-400">${t}</summary><div class="pt-2 space-y-2">${body}</div></details>`;
+        const small = t => `<p class="text-[11px] text-slate-500">${t}</p>`;
+        const rows = list => '<div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[12px] text-slate-300">' + list.filter(Boolean).map(([k, v]) => `<span class="text-slate-400">${k}</span><span class="text-right text-slate-100">${v}</span>`).join('') + '</div>';
+        const button = (attr, text) => `<button type="button" ${attr} class="shrink-0 whitespace-nowrap px-3 py-2 rounded-xl border border-slate-600 text-[12px] text-slate-100 hover:bg-slate-700">${text}</button>`;
 
-        function rated() {
-            const hours = nightHours(state.parsed.hours, state.date, state.parsed.offset);
-            return hours.map(h => ({ ...h, score: score(h, sunAltOf(h.t + HOUR / 2), moonOf(h.t + HOUR / 2)) }));
+        const rate = (hours, lat, lon) => hours.map(h => ({ ...h, score: score(h, sunAltOf(h.t + HOUR / 2, lat, lon), moonOf(h.t + HOUR / 2, lat, lon)) }));
+        const rated = () => rate(nightHours(state.parsed.hours, state.date, state.parsed.offset));
+
+        /** Tutto quello che serve per un'ora: posizione di Sole e Luna, dati in quota, seeing, trasparenza */
+        function info(h) {
+            const ground = state.parsed.elevation, mid = h.t + HOUR / 2, sunAlt = sunAltOf(mid), moon = moonOf(mid);
+            const o = state.astro && state.astro.get(h.t), A = Astro();
+            if (!o || !A) return { ground, mid, sunAlt, moon, o: null };
+            const see = A.seeing(o, ground), ext = A.extinction(o, ground);
+            const lm = A.limitingMag({ sky: BORTLE_LM[state.bortle] || 6.3, ext, moon, sunAlt, total: h.total, low: h.low, mid: h.mid, high: h.high });
+            return { ground, mid, sunAlt, moon, o, see, ext, lm, pwv: A.pwv(o.levels, ground), jet: A.jet(o.levels), turb: A.turbulence(o.levels, ground + 500), scores: A.astroScores(h, lm, see) };
         }
-        function hourDetail(h) {
-            const ground = state.parsed.elevation, altitude = state.altitude, mid = h.t + HOUR / 2;
-            const sunAlt = sunAltOf(mid), list = layers(h, ground, sunAlt > 0), p = position(list, altitude), base = cumulusBase(h, ground);
+
+        /** Orari di Sole e Luna della notte scelta (dalle 12 alle 12) */
+        function events() {
+            const start = Date.parse(state.date + 'T12:00:00Z') - state.parsed.offset;
+            const a = SunCalc.getTimes(new Date(start), state.lat, state.lon), b = SunCalc.getTimes(new Date(start + 24 * HOUR), state.lat, state.lon);
+            const ms = d => (d && isFinite(d.getTime()) ? d.getTime() : null);
+            const out = { sunset: ms(a.sunset), dark: ms(a.night), dawn: ms(b.nightEnd), sunrise: ms(b.sunrise), moon: [] };
+            let up = moonOf(start).alt > 0;
+            for (let t = start + HOUR / 12; t <= start + 24 * HOUR; t += HOUR / 12) {
+                const u = moonOf(t).alt > 0;
+                if (u !== up) out.moon.push({ t, rise: u });
+                up = u;
+            }
+            out.illum = SunCalc.getMoonIllumination(new Date(start + 12 * HOUR)).fraction;
+            out.phase = SunCalc.getMoonIllumination(new Date(start + 12 * HOUR)).phase;
+            return out;
+        }
+        function marks() {
+            const e = events();
+            return [{ t: e.sunset, color: '#f97316', icon: '🌇' }, { t: e.dark, color: '#818cf8', icon: '✨' }, { t: e.dawn, color: '#818cf8', icon: '✨' }, { t: e.sunrise, color: '#f97316', icon: '🌅' },
+                { t: now(), color: '#f43f5e', now: true }].filter(m => m.t);
+        }
+
+        // ---------- Riquadri ----------
+        function headCard(hours) {
+            const b = best(hours);
+            return b ? card(title(state.date === nightDate(now(), state.parsed.offset) ? 'Stasera si vede?' : `La notte di ${dayName(state.date)}`)
+                + `<div class="flex items-baseline gap-3"><span class="text-4xl font-bold text-white">${b.top}<span class="text-lg text-slate-400">/10</span></span><span class="text-lg font-bold ${verdict(b.top)[1]}">${verdict(b.top)[0]}</span></div>`
+                + `<p class="text-sm text-slate-300">${b.from && b.top >= 2 ? `Ore migliori: <b class="text-white">${hhmm(b.from)} – ${hhmm(b.to)}</b>` : 'Nessuna finestra utile questa notte.'}</p>`
+                + small('Da nuvole, Luna, umidità e visibilità; l\'inquinamento luminoso non è considerato.'))
+                : card('<p class="text-sm text-slate-300">In questa data e località non fa buio abbastanza.</p>');
+        }
+        function weekCard() {
+            const dates = [...new Set(state.parsed.hours.map(h => nightDate(h.t, state.parsed.offset)))];
+            const items = dates.map(d => {
+                const hours = nightHours(state.parsed.hours, d, state.parsed.offset);
+                if (hours.length < 20 || d < nightDate(now(), state.parsed.offset)) return null;
+                const b = best(rate(hours)), top = b ? b.top : null, illum = SunCalc.getMoonIllumination(new Date(hours[12].t)).fraction;
+                return { d, top, illum };
+            }).filter(Boolean).slice(0, 7);
+            if (items.length < 2) return '';
+            const high = Math.max(...items.map(x => (x.top === null ? -1 : x.top))), differ = items.some(x => x.top !== high);
+            return card(title(`Le prossime ${items.length} notti`) + '<div class="flex gap-1 overflow-x-auto">' + items.map(x => `<button type="button" data-cl-date="${x.d}" aria-pressed="${x.d === state.date}" class="flex-1 min-w-[38px] rounded-xl border px-0.5 py-2 text-center ${x.d === state.date ? 'border-cyan-400 bg-cyan-500/10' : 'border-slate-700'}">`
+                + `<span class="block text-[10px] text-slate-400">${dayName(x.d)}</span><span class="block text-lg font-bold ${x.top === null ? 'text-slate-500' : verdict(x.top)[1]}">${x.top === null ? '—' : x.top}</span>`
+                + `<span class="block text-[10px] text-slate-400">🌙 ${Math.round(x.illum * 100)}%</span><span class="block text-[10px] ${x.top !== null && x.top === high && high >= 4 && differ ? 'text-emerald-300' : 'text-transparent'}">★</span></button>`).join('') + '</div>'
+                + small('Voto della notte e parte illuminata della Luna. ★ = la migliore. Tocca per aprirla. Oltre 3-4 giorni la previsione è meno affidabile.'));
+        }
+        function sunMoonCard() {
+            const e = events();
+            const phase = e.phase < 0.03 || e.phase > 0.97 ? 'Luna nuova' : e.phase < 0.22 ? 'Falce crescente' : e.phase < 0.28 ? 'Primo quarto' : e.phase < 0.47 ? 'Gibbosa crescente' : e.phase < 0.53 ? 'Luna piena' : e.phase < 0.72 ? 'Gibbosa calante' : e.phase < 0.78 ? 'Ultimo quarto' : 'Falce calante';
+            return card(title('Sole e Luna della notte') + rows([['🌇 Tramonto', clock(e.sunset)], ['✨ Buio pieno', e.dark ? `${clock(e.dark)} – ${clock(e.dawn)}` : 'mai'], ['🌅 Alba', clock(e.sunrise)],
+                ['🌙 Fase', `${phase} · ${Math.round(e.illum * 100)}%`]].concat(e.moon.map(m => [m.rise ? '🌙 Sorge la Luna' : '🌙 Tramonta la Luna', clock(m.t)]))));
+        }
+        function skyText(h) {
+            const ground = state.parsed.elevation, altitude = state.altitude, x = info(h);
+            const list = layers(h, ground, x.sunAlt > 0), p = position(list, altitude), base = cumulusBase(h, ground);
             const where = {
                 inside: `☁️ Sei <b>dentro</b> le nuvole (${p.layer && p.layer.name.toLowerCase()}): per uscirne sali sopra ${p.escape ? alt(p.escape) : ''}.`,
                 sea: `🌅 Sei <b>sopra</b> le nuvole: possibile mare di nuvole, sommità a circa ${p.layer ? alt(p.layer.top) : ''}.`,
@@ -236,80 +328,253 @@
                 under: `Sei <b>sotto</b> le nuvole: lo strato più esteso e vicino (oltre il 50%) parte da circa ${p.layer ? alt(p.layer.base) : ''}.`,
                 clear: '✨ Nessuno strato che copra più di metà cielo.',
             }[p.key];
+            return {
+                svg: sectionSvg(list, { ground, altitude, sunAlt: x.sunAlt, moon: x.moon }),
+                text: `<p class="text-sm text-slate-200">${where}</p>`
+                    + (list.length ? '<ul class="text-[12px] text-slate-300 space-y-0.5">' + list.slice().reverse().map(l => `<li>• <b>${l.name}</b> · ${Math.round(l.cover)}% · circa ${alt(l.base)} – ${alt(l.top)}</li>`).join('') + '</ul>' : '<p class="text-[12px] text-slate-400">Cielo sereno.</p>')
+                    + small(`Quota considerata: ${alt(altitude)}${base === null ? '' : ` · base stimata dei cumuli ${alt(base)}`}. Tipo, base e spessore delle nuvole sono stime dai dati del modello.`),
+            };
+        }
+        function weatherCard(h, x) {
+            const o = x.o || {}, d = Astro() && Astro().dew(h.temp, h.dew);
+            return card(title(`Meteo sul posto alle ${hhmm(h.t)}`) + rows([
+                ['Temperatura', temp(h.temp)], x.o && ['Percepita', temp(o.feels)], ['Umidità', h.rh === null ? '—' : `${Math.round(h.rh)}%`], ['Punto di rugiada', temp(h.dew)],
+                x.o && ['Vento', `${wind(o.wind)} ${windU()} ${dirName(o.windDir)}`], x.o && ['Raffiche', `${wind(o.gust)} ${windU()}`], x.o && ['Pressione', o.pressure === null ? '—' : `${Math.round(o.pressure)} hPa`],
+                ['Pioggia', `${dec(h.rain, 1)} mm${x.o && o.pop !== null ? ` · ${Math.round(o.pop)}%` : ''}`], ['Visibilità', h.vis === null ? '—' : `${dec(h.vis / 1000, h.vis < 10000 ? 1 : 0)} km`],
+                ['Zero termico', h.freezing === null ? '—' : alt(h.freezing)], d && ['Rischio condensa', `${d.level} (ΔT ${dec(d.spread, 1)}°)`],
+            ]));
+        }
+        function whyCard(h, x) {
+            if (h.score === null) return card(title('Perché quel voto') + '<p class="text-[12px] text-slate-400">A quest\'ora c\'è ancora luce: il voto parte quando il Sole è 12° sotto l\'orizzonte.</p>');
+            const why = scoreParts(h, x.sunAlt, x.moon);
+            return card(title(`Perché ${h.score}/10 alle ${hhmm(h.t)}`) + rows([['Partenza', '10']].concat(why.parts.map(([k, v]) => [k, `−${dec(v, 1)}`]))));
+        }
+        function astroCard(h, x) {
+            const A = Astro();
+            if (!x.o || !x.o.levels.length) return card(title('Astrofotografia') + `<p class="text-[12px] text-slate-400">${state.snapshot ? 'Dati in quota non salvati in questo snapshot.' : 'Dati in quota non disponibili ora.'}</p>`);
+            const sc = A.seeingScore(x.see), tr = A.transparencyScore(x.ext), ground = x.ground;
+            const tile = (k, v, sub) => `<div class="rounded-xl bg-slate-800 p-2"><div class="text-[10px] uppercase tracking-wider text-slate-400">${k}</div><div class="text-lg font-bold text-white">${v}</div><div class="text-[11px] text-slate-400">${sub}</div></div>`;
+            const levels = x.o.levels.filter(l => l.h > ground).slice().reverse();
+            const cover = l => { const m = h.levels.find(c => Math.abs(c.h - l.h) < 1); return m ? `${Math.round(m.cover)}%` : '—'; };
+            return card(title(`Astrofotografia alle ${hhmm(h.t)}`)
+                + '<div class="grid grid-cols-2 gap-2">'
+                + tile('Seeing', x.see === null ? '—' : `${dec(x.see, 1)}″`, A.label(sc))
+                + tile('Trasparenza', A.label(tr), `${dec(x.ext, 2)} mag persi allo zenit`)
+                + tile('Magnitudine limite', x.lm === null ? 'coperto' : dec(x.lm, 1), x.lm === null ? 'niente stelle' : `circa ${A.starCount(x.lm)} stelle visibili`)
+                + tile('Via Lattea', x.lm !== null && x.lm >= 5.5 && x.sunAlt < -18 ? 'visibile' : 'no', `cielo Bortle ${state.bortle}`)
+                + tile('Profondo cielo', `${x.scores.deep}/10`, 'galassie, nebulose')
+                + tile('Pianeti e Luna', x.scores.planets === null ? '—' : `${x.scores.planets}/10`, 'alti ingrandimenti')
+                + '</div>'
+                + rows([
+                    ['Corrente a getto', x.jet ? `${wind(x.jet.ws)} ${windU()} a ${alt(x.jet.h)}` : '—'],
+                    ['Strati turbolenti', x.turb.length ? x.turb.slice(0, 3).map(l => `${alt(l.base)}–${alt(l.top)}`).join('<br>') : 'nessuno'],
+                    ['Acqua precipitabile', x.pwv === null ? '—' : `${dec(x.pwv, 1)} mm`],
+                    ['Aerosol (AOD)', x.o.aod === null || x.o.aod === undefined ? 'non disponibile' : dec(x.o.aod, 2)],
+                    ['Polvere · PM2.5', `${x.o.dust === null || x.o.dust === undefined ? '—' : Math.round(x.o.dust)} · ${x.o.pm25 === null || x.o.pm25 === undefined ? '—' : Math.round(x.o.pm25)} µg/m³`],
+                ]))
+                + fold('profile', `Profilo in quota alle ${hhmm(h.t)}`, `<div class="overflow-x-auto"><table class="w-full text-[11px] text-slate-300 text-right"><thead class="text-slate-400"><tr><th class="text-left">Quota</th><th>Vento ${windU()}</th><th>Da</th><th>Temp.</th><th>UR</th><th>Nubi</th></tr></thead><tbody>`
+                    + levels.map(l => `<tr><td class="text-left">${alt(l.h)}</td><td>${wind(l.ws)}</td><td>${dirName(l.wd)}</td><td>${temp(l.temp)}</td><td>${l.rh === null ? '—' : Math.round(l.rh) + '%'}</td><td>${cover(l)}</td></tr>`).join('')
+                    + '</tbody></table></div>' + small('Le raffiche sono previste solo al suolo: in quota contano vento e variazioni tra un livello e l\'altro.'));
+        }
+        /** Tabella della notte, un'ora per colonna (come i grafici per astrofotografi) */
+        function nightTable(hours) {
+            const A = Astro();
+            if (!A || !state.astro || !state.astro.size) return '';
+            const list = hours.map((h, i) => ({ h, i, x: info(h) })).filter(c => c.x.sunAlt < -6);
+            if (!list.length) return '';
+            const tone = s => (s === null || s === undefined ? '' : s >= 4 ? 'background:#064e3b' : s === 3 ? 'background:#3f3f10' : 'background:#5f1d1d');
+            const cover = v => (v === null ? '' : v <= 20 ? 'background:#064e3b' : v <= 60 ? 'background:#3f3f10' : 'background:#5f1d1d');
+            const line = (name, f) => `<tr><th class="text-left font-normal text-slate-400 pr-2 sticky left-0 bg-slate-900 whitespace-nowrap">${name}</th>` + list.map(c => { const [v, style] = f(c.h, c.x); return `<td data-cl-hour="${c.i}" class="px-1 text-center cursor-pointer ${c.i === selected ? 'outline outline-1 outline-cyan-400' : ''}" style="${style ? style + ';color:#f8fafc' : ''}">${v}</td>`; }).join('') + '</tr>';
+            const pct = k => h => [h[k] === null ? '—' : Math.round(h[k]), cover(h[k])];
+            return fold('table', 'Tabella per astrofotografi', '<div class="overflow-x-auto"><table class="text-[11px] text-slate-100 border-separate" style="border-spacing:1px">'
+                + line('Ora', h => [hhmm(h.t).slice(0, 2)]) + line('Nubi alte %', pct('high')) + line('Nubi medie %', pct('mid')) + line('Nubi basse %', pct('low'))
+                + line('Seeing ″', (h, x) => (x.o ? [dec(x.see, 1), tone(A.seeingScore(x.see))] : ['—'])) + line('Trasparenza', (h, x) => (x.o ? [A.transparencyScore(x.ext), tone(A.transparencyScore(x.ext))] : ['—']))
+                + line('Mag. limite', (h, x) => [x.o && x.lm !== null ? dec(x.lm, 1) : '—'])
+                + line(`Getto ${windU()}`, (h, x) => [x.jet ? wind(x.jet.ws) : '—']) + line(`Vento ${windU()}`, (h, x) => [x.o ? wind(x.o.wind) : '—']) + line(`Raffiche ${windU()}`, (h, x) => [x.o ? wind(x.o.gust) : '—'])
+                + line('Temp.', h => [h.temp === null ? '—' : Math.round(U() ? U().temp(h.temp) : h.temp)]) + line('Umidità %', h => [h.rh === null ? '—' : Math.round(h.rh), h.rh > 85 ? 'background:#5f1d1d' : ''])
+                + line('ΔT rugiada', h => { const d = A.dew(h.temp, h.dew); return d ? [dec(d.spread, 0), d.level === 'alto' ? 'background:#5f1d1d' : d.level === 'medio' ? 'background:#3f3f10' : ''] : ['—']; })
+                + '</table></div>' + small('Verde = favorevole. Trasparenza da 1 (pessima) a 5 (ottima). Seeing, trasparenza e magnitudine limite sono stime calcolate dai dati del modello, non misure.'));
+        }
+        function gearCard(hours) {
+            const night = hours.filter(h => h.score !== null);
+            if (!night.length) return '';
+            const values = f => night.map(f).filter(v => v !== null && v !== undefined);
+            const feels = values(h => { const o = state.astro && state.astro.get(h.t); return o && o.feels !== null ? o.feels : h.temp; });
+            const gust = Math.max(0, ...values(h => { const o = state.astro && state.astro.get(h.t); return o ? o.gust : null; }));
+            const spread = Math.min(99, ...values(h => (h.temp === null || h.dew === null ? null : h.temp - h.dew)));
+            const rain = values(h => h.rain).some(v => v > 0.1), cold = feels.length ? Math.min(...feels) : null;
+            const tips = [];
+            if (cold !== null) tips.push(cold < 0 ? '🥶 Sotto zero: piumino, berretto, guanti e batterie di scorta al caldo.' : cold < 8 ? '🧥 Freddo: strati caldi, berretto e guanti; stando fermi si sente di più.' : cold < 15 ? '🧥 Fresco: pile e antivento.' : '👕 Mite: basta una felpa per le ore tarde.');
+            if (spread < 2) tips.push('💧 Condensa molto probabile sulle lenti: fascia anticondensa o paraluce, panno in microfibra.');
+            else if (spread < 4) tips.push('💧 Possibile condensa: tieni coperte le lenti quando non le usi.');
+            if (gust >= 35) tips.push('💨 Raffiche forti: cavalletto zavorrato; con un telescopio meglio un posto riparato.');
+            else if (gust >= 20) tips.push('💨 Un po\' di vento: pose brevi e cavalletto basso.');
+            if (rain) tips.push('🌧️ Pioggia possibile nella notte: porta di che coprire l\'attrezzatura.');
+            tips.push('🔦 Torcia a luce rossa e acqua.');
+            return card(title('Comfort e attrezzatura') + (cold === null ? '' : `<p class="text-sm text-slate-200">Percepita minima <b>${temp(cold)}</b>${gust ? ` · raffiche fino a ${wind(gust)} ${windU()}` : ''}</p>`)
+                + `<ul class="text-[12px] text-slate-300 space-y-1">${tips.map(t => `<li>${t}</li>`).join('')}</ul>`);
+        }
+        function visibleCard(h, x) {
+            const T = root.SkyTonight;
+            if (!sky || !T || !T.visibleAt) return '';
+            const head = title(`Cosa vedere alle ${hhmm(h.t)}`);
+            if (x.sunAlt > -6) return card(head + '<p class="text-[12px] text-slate-400">C\'è ancora troppa luce: scegli un\'ora più tarda.</p>');
+            if (h.total !== null && h.total >= 85) return card(head + '<p class="text-[12px] text-slate-400">Cielo quasi tutto coperto: poco da vedere.</p>');
+            const list = T.visibleAt(x.mid, state.lat, state.lon, sky, SunCalc, x.o && x.lm !== null ? x.lm : 6);
+            return card(head + (list.length ? list.map(o => `<div class="flex items-center gap-2"><span>${o.icon}</span><div class="flex-1 min-w-0"><div class="text-sm text-slate-100">${esc(o.name)}</div><div class="text-[11px] text-slate-400">${o.dir} · ${Math.round(o.alt)}° di altezza · ${o.how}</div></div></div>`).join('') : '<p class="text-[12px] text-slate-400">Niente di luminoso abbastanza alto.</p>')
+                + (h.total !== null && h.total > 40 ? small(`Nuvole al ${Math.round(h.total)}%: guarda negli squarci.`) : ''));
+        }
+        function colorCard() {
+            const A = Astro();
+            if (!A) return '';
+            const e = events(), hourAt = t => (t ? state.parsed.hours.find(h => t >= h.t && t < h.t + HOUR) : null);
+            const word = v => (v === null ? '—' : `${v >= 65 ? 'alta' : v >= 35 ? 'media' : 'bassa'} (${v}%)`);
+            const dawn = hourAt(e.sunrise);
+            let sea = '—';
+            if (dawn) {
+                // si guarda anche un po' sotto il terreno del modello: le nuvole in valle
+                const p = position(layers(dawn, Math.max(0, state.parsed.elevation - 800), false), state.altitude);
+                sea = p.key === 'sea' ? `probabile, sommità circa ${alt(p.layer.top)}` : p.key === 'inside' ? 'sei nella nebbia: sali più in alto' : 'poco probabile';
+            }
+            return card(title('Tramonto, alba e mare di nuvole') + rows([[`🌇 Tramonto colorato · ${clock(e.sunset)}`, word(A.colorSky(hourAt(e.sunset)))], [`🌅 Alba colorata · ${clock(e.sunrise)}`, word(A.colorSky(dawn))], [`☁️ Mare di nuvole all'alba`, sea]])
+                + small('Stima: i colori nascono da nubi alte o medie con l\'orizzonte libero in basso. Il mare di nuvole dipende dalla quota considerata.'));
+        }
+        function compareCard() {
+            if (!opts.places) return '';
+            const res = state.compare;
+            const body = state.snapshot ? '<p class="text-[12px] text-slate-400">Non disponibile durante la consultazione di uno snapshot (serve la rete).</p>'
+                : res === 'busy' ? '<p class="text-[12px] text-slate-400">Scarico le previsioni delle località…</p>'
+                    : (res ? res.map((r, i) => `<div class="flex items-center gap-2 text-[12px]"><span class="w-4 text-slate-500">${i + 1}</span><span class="flex-1 min-w-0 truncate text-slate-100">${esc(r.name)}</span><span class="text-slate-400">${r.top === null ? '' : r.from ? `${hhmm(r.from)}–${hhmm(r.to)}` : ''}</span><b class="w-12 text-right ${r.top === null ? 'text-slate-500' : verdict(r.top)[1]}">${r.top === null ? 'n.d.' : r.top + '/10'}</b></div>`).join('') : '')
+                        + button('data-cl-compare', res ? '🔄 Ricalcola' : '📍 Confronta le località salvate')
+                        + small('Voto della notte scelta per le tue «Località predefinite», dalla migliore.');
+            return fold('compare', 'Confronto tra località', body);
+        }
+        function agreeCard(h) {
             const agree = agreement(h.models);
-            return card(title(`Il cielo alle ${hhmm(h.t)}`)
-                + `<div class="rounded-xl overflow-hidden">${sectionSvg(list, { ground, altitude, sunAlt, moon: moonOf(mid) })}</div>`
-                + `<input type="range" id="sgClSlider" min="0" max="${state.count - 1}" value="${selected}" class="w-full" aria-label="Scorri le ore">`
-                + `<p class="text-sm text-slate-200">${where}</p>`
-                + (list.length ? '<ul class="text-[12px] text-slate-300 space-y-0.5">' + list.slice().reverse().map(l => `<li>• <b>${l.name}</b> · ${Math.round(l.cover)}% · circa ${alt(l.base)} – ${alt(l.top)}</li>`).join('') + '</ul>' : '<p class="text-[12px] text-slate-400">Cielo sereno.</p>')
-                + `<p class="text-[11px] text-slate-400">Quota considerata: ${alt(altitude)}${base === null ? '' : ` · base stimata dei cumuli ${alt(base)}`}. Tipo, base e spessore delle nuvole sono stime dai dati del modello.</p>`)
-                + (agree ? card(title('Accordo tra i modelli') + `<p class="text-sm text-slate-200">Affidabilità <b>${agree.label}</b> (differenza ${Math.round(agree.spread)} punti)</p>`
-                    + h.models.map(m => `<div class="flex items-center gap-2 text-[12px] text-slate-300"><span class="w-14">${m.name}</span><span class="flex-1 h-2 rounded bg-slate-700 overflow-hidden"><span class="block h-2 bg-slate-200" style="width:${m.total}%"></span></span><span class="w-10 text-right">${Math.round(m.total)}%</span></div>`).join('')) : '');
+            return agree ? card(title('Accordo tra i modelli') + `<p class="text-sm text-slate-200">Affidabilità <b>${agree.label}</b> (differenza ${Math.round(agree.spread)} punti)</p>`
+                + h.models.map(m => `<div class="flex items-center gap-2 text-[12px] text-slate-300"><span class="w-14">${m.name}</span><span class="flex-1 h-2 rounded bg-slate-700 overflow-hidden"><span class="block h-2 bg-slate-200" style="width:${m.total}%"></span></span><span class="w-10 text-right">${Math.round(m.total)}%</span></div>`).join('')) : '';
+        }
+
+        const moreHtml = hours => { const h = hours[selected], x = info(h); return weatherCard(h, x) + whyCard(h, x) + astroCard(h, x) + nightTable(hours) + visibleCard(h, x) + gearCard(hours) + agreeCard(h); };
+
+        /** Aggiorna tutto quello che dipende dall'ora scelta, senza ricreare il cursore */
+        function refresh() {
+            const hours = rated(), h = hours[selected], s = skyText(h);
+            doc.getElementById('sgClBands').innerHTML = bandsSvg(hours, selected, state.parsed.offset, marks());
+            doc.getElementById('sgClTitle').textContent = `Il cielo alle ${hhmm(h.t)}`;
+            doc.getElementById('sgClSvg').innerHTML = s.svg;
+            doc.getElementById('sgClText').innerHTML = s.text;
+            const slider = doc.getElementById('sgClSlider');
+            if (+slider.value !== selected) slider.value = selected;
+            const more = doc.getElementById('sgClMore'), scroll = more.querySelector('[data-cl-fold="table"] .overflow-x-auto'), left = scroll ? scroll.scrollLeft : 0;
+            more.innerHTML = moreHtml(hours);
+            const again = more.querySelector('[data-cl-fold="table"] .overflow-x-auto');
+            if (again) again.scrollLeft = left;
         }
         function render() {
             const hours = rated();
             if (!hours.length) { message('Nessuna previsione per la data scelta (disponibili da ieri a 6 giorni avanti).'); return; }
             state.count = hours.length;
             selected = Math.max(0, Math.min(selected, hours.length - 1));
-            const b = best(hours);
-            const head = b ? card(title('Stasera si vede?')
-                + `<div class="flex items-baseline gap-3"><span class="text-4xl font-bold text-white">${b.top}<span class="text-lg text-slate-400">/10</span></span><span class="text-lg font-bold ${verdict(b.top)[1]}">${verdict(b.top)[0]}</span></div>`
-                + `<p class="text-sm text-slate-300">${b.from && b.top >= 2 ? `Ore migliori: <b class="text-white">${hhmm(b.from)} – ${hhmm(b.to)}</b>` : 'Nessuna finestra utile questa notte.'}</p>`
-                + `<p class="text-[11px] text-slate-500">Da nuvole, Luna, umidità e visibilità; l'inquinamento luminoso non è considerato.</p>`)
-                : card('<p class="text-sm text-slate-300">In questa data e località non fa buio abbastanza.</p>');
-            box.innerHTML = `<div class="space-y-3">${head}`
-                + card(title('Nuvole ora per ora · dalle 12 alle 12') + `<div id="sgClBands">${bandsSvg(hours, selected, state.parsed.offset)}</div><p class="text-[11px] text-slate-500">Più chiaro = più coperto. Giallo: c'è ancora luce. Tocca un'ora.</p>`)
-                + `<div id="sgClDetail" class="space-y-3">${hourDetail(hours[selected])}</div>`
-                + `<p class="text-[11px] text-slate-500">${state.stale ? '⚠️ Dati salvati il ' : 'Aggiornato il '}${new Date(state.at).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · Open-Meteo</p></div>`;
+            const h = hours[selected], s = skyText(h);
+            const nowBtn = button('data-cl-now', '🕘 Adesso');
+            box.innerHTML = `<div class="space-y-3">${headCard(hours)}${weekCard()}${sunMoonCard()}`
+                + card(`<div class="flex items-center justify-between gap-2">${title('Nuvole ora per ora · dalle 12 alle 12')}${nowBtn}</div><div id="sgClBands">${bandsSvg(hours, selected, state.parsed.offset, marks())}</div>`
+                    + small('Più chiaro = più coperto. Giallo: c\'è ancora luce. Linea rossa: adesso. Tocca un\'ora.'))
+                + card(`<div class="flex items-center justify-between gap-2"><div id="sgClTitle" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Il cielo alle ${hhmm(h.t)}</div>${nowBtn}</div>`
+                    + `<div id="sgClSvg" class="rounded-xl overflow-hidden">${s.svg}</div>`
+                    + `<input type="range" id="sgClSlider" min="0" max="${hours.length - 1}" value="${selected}" class="w-full" aria-label="Scorri le ore">`
+                    + `<p id="sgClNote" class="text-[12px] text-amber-300"></p>`
+                    + `<div id="sgClText" class="space-y-2">${s.text}</div>`
+                    + (opts.openMap ? button('data-cl-map', '✨ Apri nella mappa stellare a quest\'ora') : ''))
+                + `<div id="sgClMore" class="space-y-3">${moreHtml(hours)}</div>`
+                + colorCard() + `<div id="sgClCompare">${compareCard()}</div>`
+                + small(`${state.stale ? '⚠️ Dati salvati il ' : 'Aggiornato il '}${new Date(state.at).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · Open-Meteo`) + '</div>';
         }
-        function select(i) {
-            selected = i;
-            const hours = rated();
-            doc.getElementById('sgClBands').innerHTML = bandsSvg(hours, i, state.parsed.offset);
-            const slider = doc.getElementById('sgClSlider'), focused = doc.activeElement === slider;
-            doc.getElementById('sgClDetail').innerHTML = hourDetail(hours[i]);
-            if (focused) doc.getElementById('sgClSlider').focus();
+        function goNow() {
+            const t = now(), date = nightDate(t, state.parsed.offset);
+            const i = nightHours(state.parsed.hours, date, state.parsed.offset).findIndex(h => t >= h.t && t < h.t + HOUR);
+            if (i < 0) { doc.getElementById('sgClNote').textContent = 'L\'ora attuale non è in questi dati: aggiorna le previsioni.'; return; }
+            const same = date === state.date;
+            state.date = date; selected = i;
+            if (same) { doc.getElementById('sgClNote').textContent = ''; refresh(); } else render();
         }
-        box.addEventListener('click', e => { const r = e.target.closest('[data-cl-hour]'); if (r) select(+r.dataset.clHour); });
+        async function compare() {
+            const mine = state, date = state.date;
+            mine.compare = 'busy';
+            doc.getElementById('sgClCompare').innerHTML = compareCard();
+            const list = await Promise.all(opts.places().map(async p => {
+                try {
+                    const parsed = parse(await opts.fetchJson(url(p.lat, p.lon, false)));
+                    const b = best(rate(nightHours(parsed.hours, date, parsed.offset), p.lat, p.lon));
+                    return { name: p.name, top: b ? b.top : null, from: b && b.top >= 2 ? b.from : null, to: b ? b.to : null };
+                } catch (e) { return { name: p.name, top: null }; }
+            }));
+            if (state !== mine) return;
+            mine.compare = list.sort((a, b) => (b.top === null ? -1 : b.top) - (a.top === null ? -1 : a.top));
+            doc.getElementById('sgClCompare').innerHTML = compareCard();
+        }
+        box.addEventListener('click', e => {
+            if (!state) return;
+            if (e.target.closest('[data-cl-now]')) { goNow(); return; }
+            if (e.target.closest('[data-cl-map]')) { opts.openMap(nightHours(state.parsed.hours, state.date, state.parsed.offset)[selected].t); return; }
+            if (e.target.closest('[data-cl-compare]')) { compare(); return; }
+            const d = e.target.closest('[data-cl-date]');
+            if (d) {
+                state.date = d.dataset.clDate; state.compare = null;
+                const i = nightHours(state.parsed.hours, state.date, state.parsed.offset).findIndex(h => new Date(h.t + state.parsed.offset).getUTCHours() === 22);
+                selected = Math.max(0, i);
+                render();
+                return;
+            }
+            const r = e.target.closest('[data-cl-hour]');
+            if (r) { selected = +r.dataset.clHour; refresh(); }
+        });
         // «input» aggiorna il disegno senza ricreare il cursore mentre lo si trascina
         box.addEventListener('input', e => {
             if (e.target.id !== 'sgClSlider') return;
-            const slider = e.target;
-            selected = +slider.value;
-            const hours = rated(), tmp = doc.createElement('div');
-            tmp.innerHTML = hourDetail(hours[selected]);
-            const detail = doc.getElementById('sgClDetail');
-            const fresh = tmp.querySelector('#sgClSlider').parentElement, old = slider.parentElement;
-            Array.from(old.children).forEach((el, i) => { if (el !== slider) el.replaceWith(fresh.children[i].cloneNode(true)); });
-            while (detail.children.length > 1) detail.lastElementChild.remove();
-            if (tmp.children[1]) detail.appendChild(tmp.children[1]);
-            doc.getElementById('sgClBands').innerHTML = bandsSvg(hours, selected, state.parsed.offset);
+            selected = +e.target.value;
+            doc.getElementById('sgClNote').textContent = '';
+            refresh();
         });
+        box.addEventListener('toggle', e => {
+            const key = e.target.dataset && e.target.dataset.clFold;
+            if (key) { if (e.target.open) open.add(key); else open.delete(key); }
+        }, true);
 
         const readCache = (lat, lon) => {
             try { const c = JSON.parse(localStorage.getItem(CACHE) || 'null'); return c && Math.abs(c.lat - lat) < 0.05 && Math.abs(c.lon - lon) < 0.05 ? c : null; } catch (e) { return null; }
         };
-        function show(saved, stale, date) {
-            state = { lat: saved.lat, lon: saved.lon, date, at: saved.at, stale, saved, parsed: parse(saved.data, saved.models) };
+        function show(saved, stale, date, snapshot) {
+            state = { lat: saved.lat, lon: saved.lon, date, at: saved.at, stale, snapshot, saved, parsed: parse(saved.data, saved.models), compare: null,
+                astro: root.SkyAstro ? root.SkyAstro.parse(saved.astro, saved.air) : null, bortle: (opts.bortle && opts.bortle()) || 4 };
             const mine = opts.altitude ? opts.altitude() : null;
             state.altitude = typeof mine === 'number' && isFinite(mine) ? mine : state.parsed.elevation;
+            // nelle ore piccole «oggi» è la notte ancora in corso, non quella della prossima sera
+            const t = now();
+            if (date === new Date(t + state.parsed.offset).toISOString().slice(0, 10) && nightDate(t, state.parsed.offset) !== date && sunAltOf(t) < -6) date = state.date = nightDate(t, state.parsed.offset);
             // ora iniziale: quella attuale se è nella notte scelta, altrimenti le 22
-            const hours = nightHours(state.parsed.hours, date, state.parsed.offset), now = Date.now();
-            let i = hours.findIndex(h => now >= h.t && now < h.t + HOUR);
+            const hours = nightHours(state.parsed.hours, date, state.parsed.offset);
+            let i = hours.findIndex(h => t >= h.t && t < h.t + HOUR);
             if (i < 0) i = hours.findIndex(h => new Date(h.t + state.parsed.offset).getUTCHours() === 22);
             selected = Math.max(0, i);
             render();
+            // il catalogo del cielo (per «Cosa vedere») si carica dopo, senza far aspettare le nuvole
+            if (!sky && opts.loadSkyData) opts.loadSkyData().then(data => { sky = data; if (state && doc.getElementById('sgClMore')) refresh(); }).catch(() => {});
         }
         /** snap: dati salvati nello snapshot (nessun download) */
         async function update(lat, lon, date, snap) {
             const mine = ++request;
-            if (snap) { if (snap.data) show(snap, true, date); else message('Le nuvole non erano state caricate quando è stato creato lo snapshot.'); return; }
+            if (snap) { if (snap.data) show(snap, true, date, true); else message('Le nuvole non erano state caricate quando è stato creato lo snapshot.'); return; }
             message('Scarico le previsioni delle nuvole…');
             try {
-                const models = opts.fetchJson(modelsUrl(lat, lon)).catch(() => null);
+                const soft = u => opts.fetchJson(u).catch(() => null);
+                const models = soft(modelsUrl(lat, lon));
+                // dati in quota e aerosol per l'astrofotografia: se mancano, le nuvole si vedono lo stesso
+                const astro = root.SkyAstro ? soft(root.SkyAstro.url(lat, lon)) : null, air = root.SkyAstro ? soft(root.SkyAstro.airUrl(lat, lon)) : null;
                 // se i livelli di quota non sono disponibili restano le tre fasce
                 const data = await opts.fetchJson(url(lat, lon)).catch(() => opts.fetchJson(url(lat, lon, false)));
-                const saved = { lat, lon, at: Date.now(), data, models: await models };
+                const saved = { lat, lon, at: Date.now(), data, models: await models, astro: await astro, air: await air };
                 if (mine !== request) return;
                 show(saved, false, date);
                 try { localStorage.setItem(CACHE, JSON.stringify(saved)); } catch (e) { /* memoria piena: resta solo a schermo */ }
@@ -322,6 +587,8 @@
         }
         return { update, getState: () => (state ? state.saved : null), render: () => { if (state) render(); } };
     }
+    // magnitudine limite senza Luna per classe di Bortle (come nella Mappa Stellare)
+    const BORTLE_LM = [null, 7.8, 7.3, 6.8, 6.3, 5.8, 5.3, 4.8, 4.3, 3.8];
 
-    return { CACHE, LEVELS, url, modelsUrl, parse, layers, cumulusBase, position, score, nightHours, best, agreement, verdict, sectionSvg, bandsSvg, mount };
+    return { CACHE, LEVELS, url, modelsUrl, parse, layers, cumulusBase, position, score, scoreParts, nightDate, nightHours, best, agreement, verdict, sectionSvg, bandsSvg, mount };
 });

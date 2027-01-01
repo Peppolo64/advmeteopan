@@ -141,7 +141,7 @@ Tutto è calcolato sul telefono, quindi funziona anche offline.
 | **🔭 Effemeridi 3D** | Sfera celeste con i percorsi di Sole e Luna, crepuscoli e Via Lattea. Si ruota a mano oppure si sovrappone alla **fotocamera** |
 | **✨ Mappa stellare** | Il planetario: ha un [capitolo tutto suo](#-mappa-stellare) |
 | **💡 Inquinamento luminoso** | Mappa VIIRS/Bortle centrata sulla località |
-| **☁️ Nuvole & stasera** | Voto del cielo, nuvole **ora per ora** alte, medie e basse, sezione del cielo con gli strati alle loro quote, accordo tra ECMWF, GFS e ICON |
+| **☁️ Nuvole & stasera** | Voto della notte, nuvole ora per ora, dettagli per astrofotografia: [qui sotto](#%EF%B8%8F-nuvole--stasera) |
 | **🌠 Cosa guardare** | Pianeti, Via Lattea, oggetti e costellazioni della notte; sciami, eclissi, congiunzioni e ISS; seeing e trasparenza |
 
 <p align="center">
@@ -155,6 +155,39 @@ Tutto è calcolato sul telefono, quindi funziona anche offline.
 
 > [!TIP]
 > Accanto a ogni oggetto c'è **🧭 Punta**: una bussola che ti dice dove girare il telefono. La **🔴 Modalità notte** colora tutto di rosso, per non perdere l'adattamento al buio. Nell'app abbassa anche la luminosità e tiene lo schermo acceso.
+
+### ☁️ Nuvole & stasera
+
+Risponde alla domanda «stanotte si vede?» e dice a che ora.
+
+<p align="center">
+  <img src="docs/img/nuvole-cielo.webp" width="240" alt="Il cielo in sezione">
+  <img src="docs/img/nuvole-astro.webp" width="240" alt="Per astrofotografia">
+  <img src="docs/img/nuvole-tabella.webp" width="240" alt="La tabella della notte">
+</p>
+<p align="center"><sub>Il cielo in sezione &nbsp;·&nbsp; Per astrofotografia &nbsp;·&nbsp; La tabella della notte</sub></p>
+
+| Riquadro | Cosa trovi |
+|---|---|
+| **Voto della notte** | Da 0 a 10, con le ore migliori |
+| **Prossime 7 notti** | Voto e Luna di ogni notte; tocca la migliore per aprirla |
+| **Sole e Luna** | Tramonto, buio pieno, alba, fase, sorgere e tramontare della Luna |
+| **Nuvole ora per ora** | Alte, medie, basse e voto. Linea rossa = adesso |
+| **Il cielo alle…** | Gli strati alle loro quote, se sei sopra, dentro o sotto le nuvole; cursore per scorrere le ore, **🕘 Adesso** per tornare al presente e **✨ Apri nella mappa stellare** a quell'ora |
+| **Meteo sul posto** | Temperatura, percepita, umidità, rugiada, vento, raffiche, pressione, pioggia, visibilità, zero termico, rischio condensa |
+| **Perché quel voto** | Quanti punti tolgono nuvole, Luna, umidità, visibilità, pioggia |
+| **Astrofotografia** | Seeing, trasparenza, magnitudine limite, Via Lattea, voto per profondo cielo e per pianeti, corrente a getto, strati turbolenti, acqua precipitabile, aerosol, polveri, profilo di vento e umidità per quota |
+| **Tabella per astrofotografi** | Gli stessi parametri ora per ora, colorati da verde (bene) a rosso |
+| **Cosa vedere** | Luna, pianeti e oggetti alti a quell'ora, secondo nuvole e luminosità del cielo |
+| **Comfort e attrezzatura** | Cosa portare: freddo, condensa sulle lenti, vento, pioggia |
+| **Tramonto, alba, mare di nuvole** | Quanto è probabile un cielo colorato o trovarsi sopra le nuvole all'alba |
+| **Confronto tra località** | Il voto della stessa notte nelle tue località predefinite, dalla migliore |
+| **Accordo tra i modelli** | Quanto ECMWF, GFS e ICON prevedono la stessa cosa |
+
+> [!NOTE]
+> Seeing, trasparenza, magnitudine limite, strati turbolenti e mare di nuvole sono **stime** calcolate dall'app con i dati in quota di Open-Meteo: non sono misure e non coincidono per forza con quelle di siti come meteoblue, che usano modelli propri. Le raffiche sono previste solo al suolo.
+
+La magnitudine limite usa la classe di Bortle scelta nella Mappa stellare. Lo snapshot salva anche i dati in quota, quindi tutto questo funziona senza rete (tranne il confronto tra località).
 
 ---
 
@@ -584,6 +617,7 @@ flowchart LR
 | `ui.js`, `sg-nav.js` | Schede, voci, barra del contesto e loro personalizzazione |
 | `sg-theme.js`, `sg-themes-ui.js`, `sg-autotheme.js` | Colori, editor dei temi, tema automatico |
 | `sg-places.js`, `sg-logos.js`, `sg-display.js`, `sg-units.js` | Località, logo, testi, unità |
+| `sg-astro.js` | Stime di seeing, trasparenza, magnitudine limite dai dati in quota |
 | `sg-clouds.js`, `sg-tonight.js`, `sg-night.js`, `sg-skyinfo.js` | Nuvole e voto, cosa guardare, modalità notte e puntamento, testi sugli oggetti |
 | `skycore.js` | Calcoli della mappa: proiezioni, rifrazione, orbite, orizzonte, eventi, pianificatore |
 | `starmap.js`, `starmap-data.js`, `starmap-panel.js` | Disegno della mappa, dati scaricati, pannello ⚙️ |
@@ -680,7 +714,7 @@ cd android && ./gradlew :app:assembleDebug
 
 ## 🔢 Versioni
 
-Formato **`MAGGIORE.MINORE.CORREZIONE.BUILD`**, per esempio `3.19.0.52`.
+Formato **`MAGGIORE.MINORE.CORREZIONE.BUILD`**, per esempio `3.20.0.53`.
 
 | Numero | Quando avanza |
 |---|---|
@@ -699,7 +733,8 @@ I primi tre stanno in un solo posto, `version.js`. La versione in uso è scritta
 |---|---|---|
 | Previsioni, nuvole, QNH dei modelli, quote | [Open-Meteo](https://open-meteo.com) | CC BY 4.0 |
 | METAR | Aviation Weather Center (NOAA) | pubblico dominio |
-| Seeing e trasparenza | [7Timer!](https://www.7timer.info) | |
+| Seeing e trasparenza (scheda *Cosa guardare*) | [7Timer!](https://www.7timer.info) | |
+| Vento e temperatura in quota, aerosol | [Open-Meteo](https://open-meteo.com) (anche Air Quality, dati CAMS) | CC BY 4.0 |
 | Mappe | © OpenStreetMap, Esri | ODbL per OSM |
 | Profilo delle montagne | Terrain Tiles, AWS Open Data (Mapzen) | |
 | Stelle | HYG v4.1, D. Nash (astronexus) | CC BY-SA 4.0 |

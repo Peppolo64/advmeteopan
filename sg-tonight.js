@@ -59,6 +59,22 @@
         return out;
     }
 
+    /** Cosa c'è di bello in quel momento: Luna, pianeti e oggetti profondi alti, fino alla magnitudine limite */
+    function visibleAt(t, lat, lon, data, SunCalc, limit) {
+        const E = root.SkyEphemeris.astro, A = root.SkyStarMap.astro, out = [];
+        const add = (icon, name, pos, how, min) => { if (pos.alt >= (min || 20)) out.push({ icon, name, alt: pos.alt, dir: E.cardinal(pos.az), how }); };
+        const moon = E.moonAltAz(SunCalc, t, lat, lon);
+        add('🌙', 'Luna', moon, `illuminata al ${Math.round(SunCalc.getMoonIllumination(new Date(t)).fraction * 100)}%`, 5);
+        data.planets.filter(p => p.id !== 'ter' && p.id !== 'nep').forEach(p => {
+            const g = A.planetGeo(data.planets, p.id, t);
+            if (g.mag <= limit + 1.5) add('🪐', PLANET_NAMES[p.id], E.equToHor(g.ra, g.dec, t, lat, lon), g.mag <= limit ? 'a occhio nudo' : 'con il binocolo', 10);
+        });
+        data.messier.filter(m => m.mag <= limit + 1.5).sort((a, b) => a.mag - b.mag)
+            .map(m => ({ m, pos: E.equToHor(m.ra, m.dec, t, lat, lon) })).filter(x => x.pos.alt >= 25).slice(0, 5)
+            .forEach(x => add('🔭', x.m.it ? `${x.m.id} · ${x.m.it}` : x.m.id, x.pos, x.m.mag <= limit - 1.5 ? 'si intravede a occhio nudo' : 'con il binocolo', 25));
+        return out;
+    }
+
     // opts: { box, SunCalc, loadSkyData(), loadTle(), fetchJson(url) }
     function mount(opts) {
         const box = opts.box, SunCalc = opts.SunCalc;
@@ -231,5 +247,5 @@
         return { update, getState: () => (state ? state.saved : null) };
     }
 
-    return { CACHE, SHOWERS, ECLIPSES, separation, sunlit, sunVector, showers, eclipses, nightTimes, bestMoment, mount };
+    return { CACHE, SHOWERS, ECLIPSES, separation, sunlit, sunVector, showers, eclipses, nightTimes, bestMoment, visibleAt, mount };
 });

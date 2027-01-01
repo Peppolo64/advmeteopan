@@ -17,6 +17,8 @@ function weather(url) {
     const LEV = { 1000: 110, 975: 330, 950: 560, 925: 790, 900: 1020, 850: 1500, 800: 2010, 700: 3110, 600: 4350, 500: 5790, 400: 7450, 300: 9500, 250: 10740, 200: 12200 };
     const val = (v, i) => {
         const h = i % 24, d = Math.floor(i / 24), wet = d === 3 && h > 12 && h < 19, m = v.match(/^(cloud_cover|geopotential_height)_(\d+)hPa/);
+        const up = v.match(/^(temperature|relative_humidity|wind_speed|wind_direction)_(\d+)hPa/);
+        if (up) { const z = LEV[up[2]]; return { temperature: +(20 - 0.0065 * z).toFixed(1), relative_humidity: Math.max(15, Math.round(65 - z / 250)), wind_speed: Math.round(12 + z / 150 + wave(h, 0, 6, 3)), wind_direction: 290 }[up[1]]; }
         if (m) return m[1] === 'geopotential_height' ? LEV[m[2]] : ({ 850: h < 9 ? 55 : 20, 800: h < 9 ? 35 : 10, 300: 30, 250: 20 }[m[2]] || 0);
         if (/^cloud_cover_low/.test(v)) return h > 11 && h < 18 ? 35 : 6; if (/^cloud_cover_mid/.test(v)) return wet ? 80 : 4; if (/^cloud_cover_high/.test(v)) return h > 20 ? 14 : 25;
         if (/^cloud_cover/.test(v)) return (h > 11 && h < 18 ? 42 : 12) + (/gfs/.test(v) ? 6 : /icon/.test(v) ? -4 : 0);
@@ -65,6 +67,9 @@ shot('sole', async p => { await show(p, 'sectionSoleLuna'); });
 shot('lunario', async p => { await show(p, 'lunarCalendarPanel'); });
 shot('effemeridi', async p => { await show(p, 'sectionEffemeridi', 3500); });
 shot('nuvole', async p => { await show(p, 'sectionCloudSky', 2500); });
+shot('nuvole-cielo', async p => { await show(p, 'sectionCloudSky', 2500); await top(p, '#sgClTitle', 130); });
+shot('nuvole-astro', async p => { await show(p, 'sectionCloudSky', 3500); await top(p, '#sgClMore > div:nth-child(3)', 118); });
+shot('nuvole-tabella', async p => { await show(p, 'sectionCloudSky', 3500); await p.click('[data-cl-fold="table"] summary'); await top(p, '[data-cl-fold="table"]', 118); });
 shot('stasera', async p => { await show(p, 'sectionTonight', 5000); });
 shot('mappa', async p => { await map(p); await look(p, NIGHT, 180, 32, 75, { bortle: 3 }); });
 shot('mappa-estate', async p => { await map(p, true); await look(p, NIGHT, 175, 34, 80, { bortle: 2 }); });
@@ -125,6 +130,7 @@ shot('desktop-mappa', async p => { await map(p, true); await look(p, NIGHT, 180,
             if (o.app) await p.addInitScript(() => { window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {}, registerPlugin: () => ({}) }; });
             await p.route(u => /^https?:/.test(u.href) && !u.href.startsWith(base), async r => {
                 const u = r.request().url(), json = d => r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify(d) });
+                if (/air-quality-api/.test(u)) { const time = Array.from({ length: 24 * 7 }, (_, i) => (Math.floor(START / 86400000) * 86400000 - 86400000 + i * HOUR - 2 * HOUR) / 1000); return json({ utc_offset_seconds: 7200, hourly: { time, aerosol_optical_depth: time.map(() => 0.11), dust: time.map(() => 6), pm2_5: time.map(() => 8) } }); }
                 if (/open-meteo\.com.*forecast/.test(u)) return json(weather(u));
                 if (/open-meteo\.com.*elevation/.test(u)) return json({ elevation: Array((new URL(u).searchParams.get('latitude') || '').split(',').length).fill(1604) });
                 if (/7timer/.test(u)) return json(seeing());
