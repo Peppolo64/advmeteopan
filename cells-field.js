@@ -302,8 +302,13 @@
     const MIN_CONF = 0.25;
     /** Fasce di livello come poligoni senza buchi né sovrapposizioni: [{ gen, lvl, polygons: [[anello, buchi…]] }] (coordinate lon, lat) */
     function bands(f, minConf) {
-        const { w, h } = f, cut = minConf === undefined ? MIN_CONF : minConf, S = new Float64Array(w * h), edges = new Map(), at = new Map();
+        const { w, h } = f, cut = minConf === undefined ? MIN_CONF : minConf, S = new Float64Array(w * h);
         for (let c = 0; c < w * h; c++) { let s = f.conf[c] >= cut ? score(f.gen[c], f.dbm[c]) : NaN; if (ok(s)) for (let l = 1; l < 5; l++) if (Math.abs(s - l) < 1e-6) s = l + 1e-6; S[c] = s; }
+        return trace(f, S, (a, d) => f.gen[a] || f.gen[d]);
+    }
+    /** Poligoni tra un intero e il successivo dei valori S (NaN = fuori); only: soltanto quella fascia */
+    function trace(f, S, genAt, only) {
+        const { w, h } = f, edges = new Map(), at = new Map();
         const P = c => ({ k: 'v' + c, x: c % w, y: (c / w) | 0 });
         // punto in cui il lato a–b attraversa il livello l: stesso nome e stessa posizione da qualunque triangolo lo si guardi
         const X = (a, b, l) => { const [p, q] = a < b ? [a, b] : [b, a], t = (l - S[p]) / (S[q] - S[p]), A = P(p), B2 = P(q); return { k: `${p}_${q}_${l}`, x: A.x + t * (B2.x - A.x), y: A.y + t * (B2.y - A.y) }; };
@@ -311,6 +316,7 @@
         const tri = (a, b, c, gen) => {
             const v = [a, b, c], lo = Math.max(0, Math.floor(Math.min(S[a], S[b], S[c]))), hi = Math.min(4, Math.floor(Math.max(S[a], S[b], S[c])));
             for (let l = lo; l <= hi; l++) {
+                if (only !== undefined && l !== only) continue;
                 const poly = [];
                 for (let i = 0; i < 3; i++) {
                     const p = v[i], q = v[(i + 1) % 3], sp = S[p], sq = S[q], inside = (sp >= l || l === 0) && (sp < l + 1 || l === 4);
@@ -322,7 +328,7 @@
             }
         };
         for (let j = 0; j + 1 < h; j++) for (let i = 0; i + 1 < w; i++) {
-            const a = j * w + i, b = a + 1, c = a + w, d = c + 1, g = f.gen[a] || f.gen[d];
+            const a = j * w + i, b = a + 1, c = a + w, d = c + 1, g = genAt(a, d);
             if (ok(S[a]) && ok(S[b]) && ok(S[c])) tri(a, c, b, g); if (ok(S[b]) && ok(S[c]) && ok(S[d])) tri(b, c, d, g);
         }
         const LL = p => [+(f.west + (p.x + 0.5) * f.dLon).toFixed(6), +(f.south + (f.h - p.y - 0.5) * f.dLat).toFixed(6)];
@@ -355,6 +361,93 @@
         });
         return out;
     }
+    // ---------------------------------------------------------------- portata di un'antenna
+    /** Letture per cella { cell, lat, lon }: quelle della cella in uso oppure (heard) anche quelle sentite come vicina */
+    function servedBy(agg, heard) {
+        const out = [], ix = heard ? C.radioIndex(agg) : null;
+        const add = (r, l) => l.forEach(b => out.push({ cell: r.k, gen: r.gen, lat: b.lat, lon: b.lon, dbm: b.dbm }));
+        agg.cells.forEach(r => add(r, heard ? C.binsOf(r).concat(C.neighbourBins(r, agg, ix)) : C.binsOf(r).filter(b => b.used > 0)));
+        agg.radios.forEach(r => { if (r.gen === 5 && r.anchor) add(r, C.binsOf(r)); });
+        return out;
+    }
+    const pathServed = p => p.path.filter(x => x[1] !== null && p.keys[x[7]]).map(x => ({ cell: p.keys[x[7]], gen: x[3], lat: x[1], lon: x[2], dbm: x[4] }));
+    /** Celle dell'antenna raggruppate per direzione (meno di 30° di differenza): un settore può avere più bande */
+    function sectorsOf(cells) {
+        const out = [];
+        cells.forEach((c, i) => { const g = out.find(q => (c.az === undefined ? q.az === undefined : q.az !== undefined && Math.abs(((c.az - q.az + 540) % 360) - 180) < 30)); if (g) g.ids.push(i); else out.push({ az: c.az, ids: [i] }); });
+        return out.sort((a, b) => (a.az === undefined ? 999 : a.az) - (b.az === undefined ? 999 : b.az));
+    }
+    /** Area attorno a un'antenna in cui cercarne la portata */
+    function reachBounds(site, seen) {
+        const k = mLon(site.lat), far = seen.reduce((a, p) => Math.max(a, Math.hypot((p.lon - site.lon) * k, (p.lat - site.lat) * M_LAT)), 0), R = Math.max(2000, Math.min(12000, far + 2000));
+        return { s: site.lat - R / M_LAT, n: site.lat + R / M_LAT, w: site.lon - R / k, e: site.lon + R / k };
+    }
+    /**
+     * Portata delle antenne o.targets (codici). mode 'use': dove quell'antenna è la più forte tra quelle trovate; 'hear': dove supera
+     * il livello minimo, anche se il telefono ne userebbe un'altra. Generatore; il valore finale è
+     * { areas: [{ k, gen, sector, az, est, seen, km2, far }], terrain }: est = zona stimata, seen = zona tra le letture vere.
+     * o: { agg, sites, targets, plmn, gen, mode, split, bounds, readings, seen, dem, maxCells }
+     */
+    function* reach(o) {
+        const b = o.bounds, org = { lat: (b.s + b.n) / 2, lon: (b.w + b.e) / 2 }; org.kx = mLon(org.lat);
+        const W = (b.e - b.w) * org.kx, H = (b.n - b.s) * M_LAT, cell = Math.max(20, Math.sqrt(W * H / (o.maxCells || 14000))), w = Math.max(3, Math.ceil(W / cell)), h = Math.max(3, Math.ceil(H / cell)), N = w * h;
+        const grid = { w, h, south: b.s, west: b.w, dLat: cell / M_LAT, dLon: cell / org.kx }, half = Math.hypot(W, H) / 2;
+        const X = new Float64Array(w).map((_, i) => (i + 0.5) * cell - W / 2), Y = new Float64Array(h).map((_, j) => (h - j - 0.5) * cell - H / 2);   // riga 0 = nord
+        const dem = o.dem ? (x, y) => o.dem(org.lat + y / M_LAT, org.lon + x / org.kx) : null, centre = s => Math.hypot((s.lon - org.lon) * org.kx, (s.lat - org.lat) * M_LAT);
+        const near = o.sites.filter(s => ok(s.lat) && (!o.plmn || plmnOf(s) === o.plmn) && (centre(s) < half + 20000 || o.targets.includes(s.k))).sort((p, q) => o.targets.includes(q.k) - o.targets.includes(p.k) || centre(p) - centre(q)).slice(0, F.maxSites);
+        const M = yield* cellModels({ agg: o.agg, sites: near, origin: org, dem }), shade = fitShade(M, dem), out = [];
+        yield;
+        const XY = (l, pad) => { const m = new Map(); l.forEach(p => { const x = (p.lon - org.lon) * org.kx, y = (p.lat - org.lat) * M_LAT; if (Math.abs(x) < W / 2 + pad && Math.abs(y) < H / 2 + pad) m.set(Math.round(x / 40) + '|' + Math.round(y / 40), [x, y]); }); return [...m.values()]; };
+        // distanza dalla lettura più vicina: oltre F.reach non si stima nulla
+        const all = XY(o.readings, F.reach), D = new Float32Array(N).fill(1e9), thin = Math.max(1, Math.ceil(all.length / 1500));
+        for (let j = 0; j < h; j++) { for (let i = 0; i < w; i++) { let m = 1e18; for (let q = 0; q < all.length; q += thin) { const dx = all[q][0] - X[i], dy = all[q][1] - Y[j], d = dx * dx + dy * dy; if (d < m) m = d; } D[j * w + i] = Math.sqrt(m); } if (j % 4 === 3) yield; }
+        const T = o.targets.map(k => M.findIndex(s => s.k === k)).filter(i => i >= 0).map(i => {
+            const s = M[i], g = o.gen || +String(s.k).split('.')[0], cells = s.cells.filter(c => c.gen === g); if (!cells.length) return null;
+            const sec = o.split ? sectorsOf(cells) : [{ az: undefined, ids: cells.map((_, q) => q) }];
+            return { i, s, g, cells, sec, V: sec.map(() => new Float32Array(N).fill(-99)) };
+        }).filter(Boolean);
+        for (const g of [...new Set(T.map(t => t.g))]) {
+            const S = M.map((s, i) => ({ i, s, cells: s.cells.filter(c => c.gen === g) })).filter(s => s.cells.length), mine = T.filter(t => t.g === g), want = new Set(mine.map(t => t.i)), thr = C.LIMITS[g][0];
+            const P = new Float64Array(M.length), loss = new Float64Array(M.length);
+            for (let j = 0; j < h; j++) {
+                for (let i = 0; i < w; i++) {
+                    const c = j * w + i, x = X[i], y = Y[j]; if (D[c] > F.reach) continue;
+                    const l = [];
+                    for (const q of S) { const dx = x - q.s.x, dy = y - q.s.y, d = 10 * Math.log10(Math.hypot(dx, dy, q.s.soft) / 1000), a = Math.atan2(dx, dy) / RAD; let top = -Infinity, mhz = 1800; for (const k of q.cells) { const p = k.p0 - k.n * d - (k.az === undefined ? 0 : pattern(a - k.az)); if (p > top) { top = p; mhz = k.mhz; } } P[q.i] = top; loss[q.i] = 0; l.push([top, q, mhz]); }
+                    l.sort((p, q) => q[0] - p[0]);
+                    let v1 = -Infinity, v2 = -Infinity, first = -1;
+                    for (const [raw, q, mhz] of l) {
+                        if (raw <= v2 && !(o.mode === 'hear' && want.has(q.i) && raw > thr)) { if (o.mode === 'hear') continue; break; }
+                        if (dem && shade) { loss[q.i] = shade * terrainLoss(dem, q.s.x, q.s.y, x, y, mhz); P[q.i] = raw - loss[q.i]; }
+                        const p = P[q.i]; if (p > v1) { v2 = v1; v1 = p; first = q.i; } else if (p > v2) v2 = p;
+                    }
+                    for (const t of mine) {
+                        const p = P[t.i]; let v = Math.min(p - thr, (F.reach - D[c]) / 100); if (o.mode !== 'hear') v = Math.min(v, p - (t.i === first ? v2 : v1));
+                        if (t.sec.length === 1) { t.V[0][c] = v; continue; }
+                        const dx = x - t.s.x, dy = y - t.s.y, d = 10 * Math.log10(Math.hypot(dx, dy, t.s.soft) / 1000), a = Math.atan2(dx, dy) / RAD, ps = t.sec.map(z => Math.max(...z.ids.map(q => { const k = t.cells[q]; return k.p0 - k.n * d - (k.az === undefined ? 0 : pattern(a - k.az)) - loss[t.i]; })));
+                        ps.forEach((q, z) => { t.V[z][c] = Math.min(v, o.mode === 'hear' ? q - thr : q - Math.max(...ps.filter((_, u) => u !== z))); });
+                    }
+                }
+                yield (j + 1) / h;
+            }
+        }
+        const shape = (S, min) => { const t = trace(grid, S, () => 1, 1)[0]; if (!t) return []; const size = p => Math.abs(p[0].reduce((a, q, i) => { const r = p[0][(i + 1) % p[0].length]; return a + q[0] * r[1] - r[0] * q[1]; }, 0)), top = Math.max(...t.polygons.map(size)); return t.polygons.filter(p => size(p) > top * min); };   // le briciole lontane non si disegnano
+        for (const t of T) for (let z = 0; z < t.sec.length; z++) {
+            const ids = new Set(t.sec[z].ids.map(q => t.cells[q].k)), V = t.V[z], S = new Float64Array(N); let n = 0, far = 0;
+            for (let c = 0; c < N; c++) { const v = Math.max(-0.99, Math.min(0.99, V[c] / 6)); S[c] = 1 + (Math.abs(v) < 1e-5 ? 1e-5 : v); if (v > 0) { n++; far = Math.max(far, Math.hypot(X[c % w] - t.s.x, Y[(c / w) | 0] - t.s.y)); } }
+            yield;
+            // zona letta: le letture vere, unite se distano meno di circa 600 m
+            const pts = XY(o.seen.filter(p => ids.has(p.cell)), 0), fat = Math.max(60, cell), join2 = 300, A = new Uint8Array(N), R = Math.ceil((join2 + fat) / cell);
+            pts.forEach(([x, y]) => { const i0 = Math.floor((x + W / 2) / cell), j0 = h - 1 - Math.floor((y + H / 2) / cell); far = Math.max(far, Math.hypot(x - t.s.x, y - t.s.y)); for (let j = Math.max(0, j0 - R); j <= Math.min(h - 1, j0 + R); j++) for (let i = Math.max(0, i0 - R); i <= Math.min(w - 1, i0 + R); i++) if (Math.hypot(X[i] - x, Y[j] - y) <= join2 + fat) A[j * w + i] = 1; });
+            const E = new Float64Array(N).fill(0.01), Q = Math.ceil((join2 + fat * 2) / cell);
+            for (let j = 0; j < h; j++) { for (let i = 0; i < w; i++) { if (!A[j * w + i]) continue; let m = 1e9; for (let v = -Q; v <= Q; v++) for (let u = -Q; u <= Q; u++) { const a = i + u, e = j + v; if (a >= 0 && e >= 0 && a < w && e < h && A[e * w + a]) continue; const d = u * u + v * v; if (d < m) m = d; } E[j * w + i] = Math.max(0.01, Math.min(1.99, 1 + (Math.sqrt(m) * cell - join2 - 0.01) / (2 * cell))); } if (j % 16 === 15) yield; }
+            const est = n ? shape(S, 0.03) : [], seen = pts.length ? shape(E, 0) : [];
+            if (est.length || seen.length) out.push({ k: t.s.k, gen: t.g, sector: z, az: t.sec[z].az, cells: [...ids], est, seen, km2: n * cell * cell / 1e6, far });
+        }
+        return { areas: out, terrain: !!dem, cell };
+    }
+    function runReach(o) { const g = reach(o); let r; do r = g.next(); while (!r.done); return r.value; }
+
     const NET = { 2: '2G', 3: '3G', 4: 'LTE', 5: '5G' }, hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
     /** Fasce (e antenne, se indicate) in un solo GeoJSON; i colori seguono la convenzione «simplestyle» */
     function toGeoJson(f, o) {
@@ -362,6 +455,20 @@
             properties: { tipo: 'copertura', rete: NET[b.gen], livello: b.lvl + 1, nome: C.LEVEL_NAMES[b.lvl], dbm_min: b.lvl ? l[b.lvl - 1] : null, dbm_max: b.lvl < 4 ? l[b.lvl] : null, operatore: o.operator || null, stimata: true, fill: hex(o.colors[b.lvl]), 'fill-opacity': 0.55, stroke: hex(o.colors[b.lvl]), 'stroke-width': 0.5 } }; });
         const sites = o.sites ? JSON.parse(C.sitesToGeoJson(o.sites)).features.map(x => { x.properties = Object.assign({ tipo: 'antenna' }, x.properties); return x; }) : [];
         return JSON.stringify({ type: 'FeatureCollection', name: 'SkyGuardian copertura', descrizione: o.note || '', features: feats.concat(sites) });
+    }
+
+    /** Aree della portata aggiunte a un GeoJSON (o da sole, con testo vuoto) */
+    function withReach(text, areas) {
+        if (!areas.length) return text;
+        const j = text ? JSON.parse(text) : { type: 'FeatureCollection', name: 'SkyGuardian portata', features: [] };
+        j.features.forEach(f => { if (!f.properties.tipo) f.properties = Object.assign({ tipo: 'antenna' }, f.properties); });
+        areas.forEach(a => [['stimata', a.est], ['letta', a.seen]].forEach(([zone, pg]) => { if (pg.length) j.features.push({ type: 'Feature', geometry: { type: 'MultiPolygon', coordinates: pg }, properties: Object.assign({ tipo: 'portata', zona: zone, criterio: a.mode === 'hear' ? 'si sente' : 'in uso', nome: a.title, antenna: a.k, operatore: a.operator, rete: NET[a.gen], direzione: ok(a.az) ? Math.round(a.az) : null, distanza_max_m: Math.round(a.far) }, zone === 'stimata' ? { area_km2: +a.km2.toFixed(2) } : {}, { fill: a.color, 'fill-opacity': zone === 'letta' ? 0.25 : 0.1, stroke: a.color, 'stroke-width': 2 }) }); }));
+        return JSON.stringify(j);
+    }
+    function reachKml(text, areas) {
+        const ring = r => `<LinearRing><coordinates>${r.map(q => `${q[0]},${q[1]},0`).join(' ')}</coordinates></LinearRing>`, abgr = (c, a) => a + c.slice(5, 7) + c.slice(3, 5) + c.slice(1, 3);
+        const box = areas.flatMap(a => [['stimata', a.est, '1a'], ['letta', a.seen, '40']].filter(z => z[1].length).map(([zone, pg, al]) => `<Placemark><name>${xml(a.title)}: portata ${zone}${ok(a.az) ? ` verso ${Math.round(a.az)}°` : ''}</name><Style><LineStyle><color>${abgr(a.color, 'ff')}</color><width>2</width></LineStyle><PolyStyle><color>${abgr(a.color, al)}</color></PolyStyle></Style><MultiGeometry>${pg.map(p => `<Polygon><outerBoundaryIs>${ring(p[0])}</outerBoundaryIs>${p.slice(1).map(h => `<innerBoundaryIs>${ring(h)}</innerBoundaryIs>`).join('')}</Polygon>`).join('')}</MultiGeometry></Placemark>`)).join('\n');
+        return box ? text.replace('</Document>', () => box + '</Document>') : text;
     }
 
     // ---------------------------------------------------------------- file binari
@@ -402,15 +509,15 @@
     function kmz(f, png, legend, o) {
         const b = boundsOf(f), box = `<GroundOverlay><name>${xml(o.title)}</name><description>${xml(o.note || '')}</description><Icon><href>copertura.png</href></Icon><LatLonBox><north>${b.n.toFixed(7)}</north><south>${b.s.toFixed(7)}</south><east>${b.e.toFixed(7)}</east><west>${b.w.toFixed(7)}</west></LatLonBox></GroundOverlay>`
             + (legend ? '<ScreenOverlay><name>Legenda</name><Icon><href>legenda.png</href></Icon><overlayXY x="0" y="0" xunits="fraction" yunits="fraction"/><screenXY x="12" y="36" xunits="pixels" yunits="pixels"/><size x="0" y="0" xunits="pixels" yunits="pixels"/></ScreenOverlay>' : '');
-        return zip([['doc.kml', C.sitesToKml(o.sites || [], o.title).replace('</Document>', () => box + '</Document>')], ['copertura.png', png]].concat(legend ? [['legenda.png', legend]] : []));
+        return zip([['doc.kml', reachKml(C.sitesToKml(o.sites || [], o.title).replace('</Document>', () => box + '</Document>'), o.areas || [])], ['copertura.png', png]].concat(legend ? [['legenda.png', legend]] : []));
     }
     /** PNG trasparente con «world file» (.pgw), proiezione (.prj) e bordi in JSON */
     function pngPack(f, png, legend, o) {
         const b = boundsOf(f), pgw = [f.dLon, 0, 0, -f.dLat, b.w + f.dLon / 2, b.n - f.dLat / 2].map(x => x.toFixed(12)).join('\n') + '\n';
         return zip([['copertura.png', png], ['copertura.pgw', pgw], ['copertura.prj', 'GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]]\n'],
-            ['copertura.json', JSON.stringify({ immagine: 'copertura.png', sistema: 'EPSG:4326', nord: b.n, sud: b.s, ovest: b.w, est: b.e, larghezza: f.w, altezza: f.h, descrizione: o.note || '' }, null, 1)]].concat(legend ? [['legenda.png', legend]] : [], o.sites && o.sites.length ? [['antenne.geojson', C.sitesToGeoJson(o.sites)]] : []));
+            ['copertura.json', JSON.stringify({ immagine: 'copertura.png', sistema: 'EPSG:4326', nord: b.n, sud: b.s, ovest: b.w, est: b.e, larghezza: f.w, altezza: f.h, descrizione: o.note || '' }, null, 1)]].concat(legend ? [['legenda.png', legend]] : [], o.sites && o.sites.length ? [['antenne.geojson', C.sitesToGeoJson(o.sites)]] : [], o.areas && o.areas.length ? [['portata.geojson', withReach('', o.areas)]] : []));
     }
     const base64 = a => { let s = ''; for (let i = 0; i < a.length; i += 24576) s += String.fromCharCode.apply(null, a.subarray(i, i + 24576)); return btoa(s); };
 
-    return { F, NET, MIN_CONF, score, colorAt, readings, pathReadings, lostPoints, operators, plmnOf, terrainLoss, compute, run, valueAt, boundsOf, pixels, bands, toGeoJson, crc32, zip, geoTiff, kmz, pngPack, base64, hex };
+    return { F, NET, MIN_CONF, score, colorAt, readings, pathReadings, lostPoints, operators, plmnOf, terrainLoss, compute, run, valueAt, boundsOf, servedBy, pathServed, sectorsOf, reachBounds, reach, runReach, withReach, reachKml, keyPlmn, pixels, bands, toGeoJson, crc32, zip, geoTiff, kmz, pngPack, base64, hex };
 });

@@ -363,7 +363,7 @@
     }
 
     // ---------------------------------------------------------------- stima della posizione di un'antenna
-    const EST_VERSION = 1;
+    const EST_VERSION = 2;
     const EST = {
         sigma: 8,                   // dispersione della potenza attorno alla legge media (dB); cresce se le letture sono più sparse
         corrM: 90,                  // letture più vicine di così non sono indipendenti (ombre degli edifici)
@@ -373,6 +373,7 @@
         beam: 65, back: 20,         // antenna a settore: apertura a −3 dB (°) e attenuazione massima sul retro (dB)
         near: 80,                   // sotto l'antenna il segnale non cresce più (m)
         maxBins: 160, maxCells: 12, // limiti di calcolo
+        odd: 16, oddFar: 22, oddMax: 0.2,   // potenza anomala: scarto dalle letture vicine, scarto dal modello (dB), quota massima
     };
     const AZ = 24, AZ_STEP = 360 / AZ;
     const TA_BIAS = [[-78, 0.15], [0, 0.45], [78, 0.3], [156, 0.1]];   // scarto fisso del TA (modem, riflessioni): uguale per tutte le letture
@@ -430,7 +431,7 @@
                 }
             }
             const a11 = S0 + ip0, a12 = -S1, a22 = S2 + inn, det = a11 * a22 - a12 * a12;
-            let bestJ = Infinity, bestAz = -1, sum = 0;
+            let bestJ = Infinity, bestAz = -1, bestP = 0, bestN = 0, sum = 0;
             const J = buf.J;
             for (let az = -1; az < AZ; az++) {   // −1: antenna che irradia in tutte le direzioni
                 let T0 = 0, T1 = 0, TT = 0;
@@ -444,7 +445,7 @@
                 const p0 = (b1 * a22 - a12 * b2) / det, n = (a11 * b2 - a12 * b1) / det;
                 const j = TT + c.mu * c.mu * ip0 + EST.n * EST.n * inn - b1 * p0 - b2 * n;
                 J[az + 1] = j;
-                if (j < bestJ) { bestJ = j; bestAz = az; }
+                if (j < bestJ) { bestJ = j; bestAz = az; bestP = p0; bestN = n; }
             }
             for (let k = 0; k <= AZ; k++) sum += Math.exp(-0.5 * (J[k] - bestJ)) * (k ? 0.85 / AZ : 0.15);
             total += -0.5 * bestJ + Math.log(sum); chi += bestJ;
@@ -453,11 +454,34 @@
                 let sx = 0, sy = 0, sw = 0;
                 for (let k = 1; k <= AZ; k++) { const w = Math.exp(-0.5 * (J[k] - bestJ)); sx += w * Math.cos((k - 1) * AZ_STEP * RAD); sy += w * Math.sin((k - 1) * AZ_STEP * RAD); sw += w; }
                 const r = sw ? Math.hypot(sx, sy) / sw : 0, omni = Math.exp(-0.5 * (J[0] - bestJ)) * 0.15, sect = (sw / AZ) * 0.85;
-                dirs.push({ k: c.k, az: bestAz < 0 ? NaN : (Math.atan2(sy, sx) / RAD + 360) % 360, sharp: r * sect / (sect + omni) });
+                const res = new Float64Array(N); for (let i = 0; i < N; i++) { let p = bestP - bestN * L[i]; if (bestAz >= 0) { let k = B[i] - bestAz; if (k < 0) k += AZ; p -= PATTERN[k]; } res[i] = c.P[i] - p; }
+                dirs.push({ k: c.k, res, az: bestAz < 0 ? NaN : (Math.atan2(sy, sx) / RAD + 360) % 360, sharp: r * sect / (sect + omni) });
             }
         }
         if (obs.hasTa) { const m = Math.max(...TAS); let s = 0; TA_BIAS.forEach(([, w], b) => { s += w * Math.exp(TAS[b] - m); }); total += m + Math.log(s); }
         return want ? { total, dirs, chi } : total;
+    }
+
+    /**
+     * Letture con una potenza poco realistica (galleria, telefono coperto): molto diverse da quelle vicine della stessa cella,
+     * o lontanissime dal modello. Non contano nella posizione. Restituisce coppie [cella, lettura], dalla più anomala.
+     */
+    function oddReadings(obs, dirs) {
+        const all = [], total = obs.list.reduce((a, c) => a + c.N, 0);
+        if (total < 10) return [];
+        const abs = dirs.flatMap(d => [...d.res].map(Math.abs)).sort((a, b) => a - b), s = 1.48 * abs[abs.length >> 1], far = Math.max(EST.oddFar, 3.2 * s);
+        // Quando il telefono è coperto calano insieme tutte le celle lette in quel punto: si confronta la loro media con i punti attorno.
+        // Un ostacolo vero vale anche per i punti vicini, e quindi non risulta anomalo.
+        const P = obs.list.flatMap((c, q) => Array.from(c.X, (x, i) => [x, c.Y[i], dirs[q].res[i], q, i]));
+        P.forEach(([x, y, v, q, i]) => {
+            const here = [], ring = [];
+            P.forEach(p => { const d = Math.hypot(p[0] - x, p[1] - y); if (d < 20) here.push(p[2]); else if (d < 130) ring.push(p[2]); });
+            ring.sort((m, n) => m - n);
+            const g = here.reduce((m, n) => m + n, 0) / here.length, d = ring.length >= 4 ? g - ring[ring.length >> 1] : 0;
+            if (Math.abs(v) > far) all.push([q, i, Math.abs(v)]);
+            else if (Math.abs(d) > EST.odd / 2 + EST.odd / 2 / Math.sqrt(here.length) && v * d > 0) all.push([q, i, Math.abs(d)]);
+        });
+        return all.sort((x, y) => y[2] - x[2]).slice(0, Math.floor(total * EST.oddMax));
     }
 
     /**
@@ -480,7 +504,7 @@
         reach = Math.min(reach, 25000);
         // attorno al segnale migliore, non attorno a tutto il percorso: su tratti lunghi l'antenna non è a decine di km
         let ax = Math.max(x0 - reach, -reach - 3000), bx = Math.min(x1 + reach, reach + 3000), ay = Math.max(y0 - reach, -reach - 3000), by = Math.min(y1 + reach, reach + 3000);
-        let grid = null;
+        const start = [ax, bx, ay, by], W0 = obs.list.map(c => Float64Array.from(c.W)); let grid = null, odd = null;
         for (let pass = 0; pass < 6; pass++) {
             const G = pass === 0 ? 37 : 27, sx = (bx - ax) / (G - 1), sy = (by - ay) / (G - 1), V = new Float64Array(G * G);
             let top = -Infinity, ti = 0;
@@ -489,6 +513,10 @@
                 yield;
             }
             grid = { G, ax, ay, sx, sy, V, top, x: ax + (ti % G) * sx, y: ay + Math.floor(ti / G) * sy };
+            if (pass === 1 && !odd) {   // via le letture poco realistiche, poi si ricomincia senza
+                odd = oddReadings(obs, logLike(obs, grid.x, grid.y, buf, true).dirs);
+                if (odd.length) { obs.list.forEach((c, q) => c.W.set(W0[q])); odd.forEach(([q, i]) => { obs.list[q].W[i] = 0; }); [ax, bx, ay, by] = start; pass = -1; continue; }
+            }
             if (pass < 2) {   // letture più sparse del previsto: pesano meno, e il raggio cresce di conseguenza
                 const spread = logLike(obs, grid.x, grid.y, buf, true).chi / Math.max(1, indepOf() - obs.list.length * 1.5);
                 if (spread > 1.05) { const k = 1 / Math.min(3, spread); obs.list.forEach(c => { for (let i = 0; i < c.N; i++) c.W[i] *= k; }); for (let i = 0; i < V.length; i++) V[i] = top + (V[i] - top) * k; }
@@ -536,6 +564,8 @@
         obs.list.forEach(c => { for (let i = 0; i < c.N; i++) { seen.add(Math.floor(((Math.atan2(c.X[i] - ex, c.Y[i] - ey) / RAD) + 360) % 360 / 45)); bins++; if (c.WT[i]) ta++; } });
         e.sides = seen.size; e.indep = Math.round(indep); e.bins = bins; e.ta = ta;
         e.az = {}; at.dirs.forEach(d => { if (ok(d.az) && d.sharp > 0.55) e.az[d.k] = Math.round(d.az); });
+        e.odd = (odd || []).length;
+        if (e.odd) e.oddAt = odd.slice(0, 40).map(([q, i]) => { const c = obs.list[q], p = LL(c.X[i], c.Y[i]); return [p.lat, p.lon, Math.round(c.P[i]), c.k]; });
         e.rel = reliability(e);
         return e;
     }
@@ -619,11 +649,11 @@
     /** Celle dell'archivio → esagoni con la potenza media della cella in uso. o: { size (m), ref (lat), plmn, gen, bounds } */
     function hexes(agg, o) {
         const size = o.size, ref = ok(o.ref) ? o.ref : 42, kx = mLon(ref), dx = size * Math.sqrt(3), dy = size * 1.5, map = new Map(), B = o.bounds;
-        // il 5G aggiunto al 4G (NSA) non ha codice di cella: si conta solo quando si guarda il 5G
-        (o.gen === 5 ? [...agg.cells.values(), ...agg.radios.values()] : [...agg.cells.values()]).forEach(r => {
-            if ((o.plmn && r.mcc + r.mnc !== o.plmn) || (o.gen && r.gen !== o.gen)) return;
-            binsOf(r).forEach(b => {
-                if (r.type === 'r') b.used = b.n;
+        // o.list: letture già scelte { gen, lat, lon, dbm, n } (operatore, rilevamento), altrimenti tutto l'archivio
+        (o.list ? [0] : [...agg.cells.values()]).forEach(r => {
+            if (r && ((o.plmn && r.mcc + r.mnc !== o.plmn) || (o.gen && r.gen !== o.gen))) return;
+            (r ? binsOf(r) : o.list).forEach(b => {
+                const gen = r ? r.gen : b.gen; if (!r) { if (o.gen && gen !== o.gen) return; b = { lat: b.lat, lon: b.lon, dbm: b.dbm, used: b.n }; }
                 if (!b.used || (B && (b.lat < B.s || b.lat > B.n || b.lon < B.w || b.lon > B.e))) return;
                 const x = b.lon * kx, y = b.lat * M_LAT;
                 // esagono più vicino: si confrontano le due righe possibili
@@ -631,12 +661,12 @@
                 for (let j = j0; j <= j0 + 1; j++) { const off = j & 1 ? dx / 2 : 0, i = Math.round((x - off) / dx), d = (i * dx + off - x) ** 2 + (j * dy - y) ** 2; if (d < bd) { bd = d; bi = i; bj = j; } }
                 const k = bi + '|' + bj; let h = map.get(k);
                 if (!h) map.set(k, h = { i: bi, j: bj, g: {} });
-                const g = h.g[r.gen] || (h.g[r.gen] = [0, 0]);
+                const g = h.g[gen] || (h.g[gen] = [0, 0]);
                 g[0] += b.used; g[1] += b.used * b.dbm;
             });
         });
         return [...map.values()].map(h => {
-            const [gen, g] = Object.entries(h.g).sort((a, b) => b[1][0] - a[1][0])[0], cx = h.i * dx + (h.j & 1 ? dx / 2 : 0), cy = h.j * dy, dbm = g[1] / g[0], pts = [];
+            const [gen, g] = Object.entries(h.g).sort((a, b) => b[1][0] * (b[0] === '5' ? 1.5 : 1) - a[1][0] * (a[0] === '5' ? 1.5 : 1))[0], cx = h.i * dx + (h.j & 1 ? dx / 2 : 0), cy = h.j * dy, dbm = g[1] / g[0], pts = [];
             for (let k = 0; k < 6; k++) pts.push([(cy + size * Math.cos(k * Math.PI / 3)) / M_LAT, (cx + size * Math.sin(k * Math.PI / 3)) / kx]);
             return { lat: cy / M_LAT, lon: cx / kx, gen: +gen, dbm, n: g[0], lvl: level(+gen, dbm), pts };
         });
@@ -777,7 +807,7 @@ ${list.map(a => `<Placemark><name>${xml(a.title)}</name><description>${xml(a.tex
         bandLte, bandNr, bandWcdma, bandGsm, bandOf, nrFreq, level, qLevel, snrLevel, asu, powerPw, taRange, operator, netLabel, netGen, netText,
         normCell, normScan, pickServing, cellKey, radioKey, siteKey, siteId, sectorLabel, parseScanLine, parseNative, packScan, unpackScan,
         distanceM, bearing, compassName, destination, binKey, emptyAgg, addScan, usablePosition, binsOf, taTrusted, groupSites, neighbourBins, radioIndex, siteObservations, logLike,
-        estimateSteps, estimateSite, reliability,
+        estimateSteps, estimateSite, oddReadings, reliability,
     };
     return api;
 });

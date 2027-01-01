@@ -337,6 +337,21 @@
         .sg-fs #ephViewer, .sg-fs #smViewer { aspect-ratio: auto !important; max-height: none !important; height: 100%; }
         .sg-fs #ephLayerBar, .sg-fs #smLayerBar { overflow-y: auto; }
         .sg-fs #trkMap, .sg-fs #cMap { height: 100% !important; }
+        /* Reti mobili: tasti dei livelli a schermo intero e legenda, sopra una mappa sempre chiara */
+        .sg-laybar { display: none; }
+        .sg-fs .sg-laybar { display: flex; gap: 6px; position: absolute; left: 8px; right: 8px; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); z-index: 1000; max-width: 480px; margin: 0 auto; }
+        .sg-fs .sg-cellmap .leaflet-bottom.leaflet-left, .sg-cellmap.sg-fs .leaflet-bottom.leaflet-left { bottom: 68px; }
+        .sg-laybar button { flex: 1; min-width: 0; min-height: 56px; padding: 4px 2px; border-radius: 12px; border: 0; background: #fff; color: #1f2937; font: 700 13px/1.2 Inter, system-ui; box-shadow: 0 1px 5px rgba(0,0,0,.5); cursor: pointer; }
+        .sg-laybar button span { display: block; font-size: 20px; line-height: 24px; }
+        .sg-laybar button[aria-pressed="true"] { background: #0e7490; color: #fff; }
+        .sg-maplegend { position: absolute; inset: 8px; z-index: 1100; overflow-y: auto; background: #fff; color: #1f2937; border-radius: 12px; padding: 0 14px 14px; font: 15px/1.4 Inter, system-ui; box-shadow: 0 2px 12px rgba(0,0,0,.5); cursor: auto; }
+        .sg-maplegend .h { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; background: #fff; font-size: 17px; padding-top: 6px; }
+        .sg-maplegend .h button { width: 44px; height: 44px; border: 0; background: none; color: #1f2937; font-size: 20px; cursor: pointer; }
+        .sg-maplegend h4 { margin: 12px 0 4px; font-weight: 700; color: #0e7490; }
+        .sg-maplegend .r { display: flex; gap: 12px; align-items: center; padding: 5px 0; }
+        .sg-maplegend .k { flex: 0 0 32px; display: flex; align-items: center; justify-content: center; }
+        .sg-maplegend .k i { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; font-style: normal; }
+        .sg-odd { display: flex; align-items: center; justify-content: center; font: 800 16px Inter, system-ui; color: #b91c1c; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
         /* Tabella per astrofotografi a schermo intero: tutta l'altezza, senza legenda */
         #sgAstroTable.sg-fs { border: 0; border-radius: 0; background: #0f172a; }
         #sgAstroTable.sg-fs .sg-astro-scroll { max-height: none !important; }

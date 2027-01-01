@@ -68,6 +68,16 @@ ok('ZIP e GeoTIFF: struttura, valori, coordinate', () => {
     const c = f.conf.findIndex(v => v > 0), o = f.conf.findIndex(v => !v); assert.strictEqual(t.readFloatLE(tags[273][1] + c * 12), f.dbm[c]); if (o >= 0) assert.strictEqual(t.readFloatLE(tags[273][1] + o * 12), -9999);
     const b = new Uint8Array(100001).map((v, i) => i * 7); assert.ok(Buffer.from(F.base64(b), 'base64').equals(Buffer.from(b)));
 });
+const inPoly = (P, x, y) => P.some(p => { let on = false; p.forEach(r => { for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; }); return on; });
+ok('portata: dove la usi, fin dove si sente, per settore, con la parte letta davvero', () => {
+    const w = world(17), S = sitesOf(w.agg), run = o => F.runReach(Object.assign({ agg: w.agg, sites: S, targets: S.map(s => s.k), plmn: '22299', gen: 0, mode: 'use', bounds: BOX, readings: F.readings(w.agg, '22299'), seen: F.servedBy(w.agg, o.mode === 'hear') }, o));
+    const use = run({}), hear = run({ mode: 'hear' }); assert.strictEqual(use.areas.length, S.length); assert.ok(use.areas.some(a => a.seen.length) && !use.terrain);
+    use.areas.concat(hear.areas).forEach(a => a.est.concat(a.seen).forEach(p => p.forEach(r => { assert.deepStrictEqual(r[0], r[r.length - 1]); assert.ok(r.length >= 4); })));
+    let two = 0, lost = 0, n = 0; for (let x = -2300; x < 2300; x += 90) for (let y = -2300; y < 2300; y += 90) { const p = at(x, y), u = use.areas.filter(a => inPoly(a.est, p.lon, p.lat)), h = hear.areas.filter(a => inPoly(a.est, p.lon, p.lat)); n++; if (u.length > 1) two++; if (u.some(a => !h.some(b => b.k === a.k))) lost++; }
+    assert.ok(two / n < 0.05, 'una sola antenna in uso per punto: ' + two / n); assert.ok(lost / n < 0.05, 'dove la usi si sente: ' + lost / n);
+    const b = F.reachBounds(S[0], F.servedBy(w.agg).filter(p => p.cell.startsWith(S[0].k))), sp = run({ targets: [S[0].k], split: true, bounds: b }).areas; assert.ok(sp.length >= 2 && sp.every(a => a.k === S[0].k)); assert.strictEqual(new Set(sp.map(a => a.sector)).size, sp.length);
+    const A = Object.assign({ title: 'A & B', operator: 'X', mode: 'use', color: '#0e7490' }, use.areas[0]), g = JSON.parse(F.withReach('', [A])); assert.ok(g.features.length >= 1 && g.features.every(f => f.properties.tipo === 'portata')); assert.match(F.reachKml(C.sitesToKml([], 'T'), [A]), /A &amp; B: portata stimata[\s\S]*<\/Document>/); assert.strictEqual(F.withReach('x', []), 'x');
+});
 ok('si calcola a piccoli passi, in fretta, con molte letture', () => {
     const agg = C.emptyAgg(); for (let i = 0; i < 9000; i++) C.addScan(agg, scan(i, (i % 95) * 55 - 2500, Math.floor(i / 95) * 55 - 2500, [cell(4, 256001 + (i % 3), -95)]));
     const g = F.compute({ readings: F.readings(agg, '22299'), agg, sites: sitesOf(agg), plmn: '22299', gen: 0, bounds: BOX, cell: 40 }); let r, worst = 0, n = 0; const t0 = Date.now(); do { const t = process.hrtime.bigint(); r = g.next(); worst = Math.max(worst, Number(process.hrtime.bigint() - t) / 1e6); n++; } while (!r.done); console.log(`   ${r.value.w}×${r.value.h} punti in ${Date.now() - t0} ms, passo più lungo ${Math.round(worst)} ms`); assert.ok(worst < 250, worst); assert.ok(n > 100);

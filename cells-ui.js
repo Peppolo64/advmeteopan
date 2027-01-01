@@ -11,7 +11,7 @@
     'use strict';
     const KEY = 'sg-cells-v1';
     const ok = Number.isFinite, doc = root.document;
-    const DEFAULTS = { view: 'misura', bg: false, link: false, base: 'osm', cov: '', terrain: true, covOne: false, plmn: '', expSites: true, expCov: true, expFmt: 'kmz', expArea: 'all', path: true, sectors: true, contours: false, hexGen: 0, range: 10, sort: 'dbm', log: 'all', period: 'week', speed: '', ocid: '', siteSort: 'near', series: { rssi: false, nr: true },
+    const DEFAULTS = { view: 'misura', bg: false, link: false, base: 'osm', vSites: true, vMis: true, vEst: false, vReach: false, mDots: true, mHex: false, reachMode: 'use', reachAll: false, reachSplit: false, terrain: true, covOne: false, plmn: '', expSites: true, expCov: true, expReach: false, expFmt: 'kmz', expArea: 'all', contours: false, hexGen: 0, range: 10, sort: 'dbm', log: 'all', period: 'week', speed: '', ocid: '', siteSort: 'near', series: { rssi: false, nr: true },
                        rec: { everyS: 15, minM: 25, minBattery: 15, maxHours: 12, slowStill: true, alert: true, keepAwake: true } };
     const Pr = root.SkyProfiles;
     const LIMITS = { everyS: [10, 180], minM: [0, 1000], minBattery: [0, 90], maxHours: [0, 72] };
@@ -54,6 +54,8 @@
     const btn = (act, t, attr, cls) => `<button type="button" data-act="${act}" ${attr || ''} class="min-h-[40px] text-sm px-3 py-2 rounded-lg border border-slate-500 text-slate-100 hover:bg-slate-700 transition ${cls || ''}">${t}</button>`;
     const big = (act, t, color, attr) => `<button type="button" data-act="${act}" ${attr || ''} class="${color} text-white font-bold py-3 rounded-lg shadow-lg hover:brightness-110 transition w-full">${t}</button>`;
     const seg = (act, items, on) => `<div class="flex gap-1.5" role="group">${items.map(([k, t]) => `<button type="button" data-act="${act}" data-v="${k}" aria-pressed="${String(k) === String(on)}" class="flex-1 min-h-[40px] py-2 px-1 rounded-lg text-sm font-semibold border leading-tight ${String(k) === String(on) ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-700 text-slate-300 bg-slate-900/60'}">${t}</button>`).join('')}</div>`;
+    /** Tasti indipendenti (acceso/spento), anche più d'uno insieme: [valore, testo, acceso] */
+    const chips = (act, items) => `<div class="flex flex-wrap gap-1.5" role="group">${items.map(([k, t, on]) => `<button type="button" data-act="${act}" data-v="${k}" aria-pressed="${!!on}" class="flex-1 min-h-[40px] py-2 px-2 rounded-lg text-sm font-semibold border leading-tight ${on ? 'bg-slate-700 border-blue-500 text-white' : 'border-slate-700 text-slate-300 bg-slate-900/60'}">${t}${on ? ' ✓' : ''}</button>`).join('')}</div>`;
     const toggle = (act, on, label, off) => `<button type="button" role="switch" data-act="${act}" aria-checked="${!!on}" aria-label="${esc(label)}" ${off ? 'disabled' : ''} class="relative shrink-0 w-12 h-7 rounded-full transition-colors ${on ? 'bg-blue-600' : 'bg-slate-600'} ${off ? 'opacity-40' : ''}"><i class="absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : ''}"></i></button>`;
     const row = (t, sub, right) => `<div class="flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-sm font-semibold text-slate-100">${t}</div>${sub ? `<div class="text-xs text-slate-400">${sub}</div>` : ''}</div>${right}</div>`;
     const fold = (id, t, side) => `<details id="${id}Box" class="min-w-0 bg-slate-900/60 border border-slate-700 rounded-xl group/f"><summary class="list-none cursor-pointer px-3 py-3 flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span class="text-sm font-semibold text-slate-100">${t}</span><span class="flex items-center gap-2 text-xs text-slate-400"><span id="${id}Side">${side || ''}</span><span class="group-open/f:rotate-180 transition-transform">▾</span></span></summary><div id="${id}" class="px-3 pb-3 space-y-2"></div></details>`;
@@ -125,9 +127,11 @@
         function load() {
             let c = null;
             try { c = JSON.parse(root.localStorage.getItem(KEY) || 'null'); } catch (e) { /* predefinite */ }
-            c = Object.assign({}, DEFAULTS, c && typeof c === 'object' ? c : {});
-            if (c.hex) c.cov = 'hex';   // fino alla 3.23 gli esagoni erano un livello della mappa
-            delete c.hex; if (!['', 'hex', 'field'].includes(c.cov)) c.cov = '';
+            const raw = c && typeof c === 'object' ? c : null;
+            c = Object.assign({}, DEFAULTS, raw || {});
+            // fino alla 3.24 i livelli erano una scelta unica (spenta, esagoni, gradiente) più il percorso nel menù della mappa
+            if (!('vMis' in (raw || {})) && raw) { const hex = c.hex || c.cov === 'hex', dots = c.path !== false; c.vMis = hex || dots; c.mHex = !!hex; c.mDots = dots || !hex; c.vEst = c.cov === 'field'; }
+            ['hex', 'cov', 'path', 'sectors'].forEach(k => delete c[k]); if (c.reachMode !== 'hear') c.reachMode = 'use'; if (!c.mDots && !c.mHex) c.mDots = true;
             c.rec = clampRec(c.rec); c.series = Object.assign({}, DEFAULTS.series, c.series);
             if (!VIEWS.some(v => v[0] === c.view)) c.view = 'misura';
             if (!plugin && !(root.localStorage.getItem(KEY) || '').includes('"view"')) c.view = 'vel';   // sul sito si parte da ciò che funziona
@@ -405,15 +409,16 @@
             const topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 19, maxNativeZoom: 17, subdomains: 'abc', attribution: '© OpenTopoMap (CC-BY-SA), © OpenStreetMap' });
             (cfg.base === 'topo' ? topo : osm).addTo(map);
             const canvas = L.canvas({ padding: 0.4 });
-            const G = map.sg = { canvas, hex: L.layerGroup().addTo(map), field: L.layerGroup().addTo(map), path: L.layerGroup(), sectors: L.layerGroup(), sites: L.layerGroup().addTo(map), masts: L.layerGroup().addTo(map), me: L.layerGroup().addTo(map) };
-            const over = { 'Percorso colorato': ['path', G.path], 'Settori delle antenne': ['sectors', G.sectors] };
+            map.createPane('sgReach').style.zIndex = 420; map.getPane('sgReach').style.pointerEvents = 'none';
+            const G = map.sg = { canvas, hex: L.layerGroup().addTo(map), field: L.layerGroup().addTo(map), reach: L.layerGroup().addTo(map), path: L.layerGroup().addTo(map), sites: L.layerGroup().addTo(map), masts: L.layerGroup().addTo(map), me: L.layerGroup().addTo(map) };
+            G.svg = L.svg({ pane: 'sgReach', padding: 0.5 }); const over = {};
             if (o.contourLayer) { G.contours = o.contourLayer(L); over['Curve di livello'] = ['contours', G.contours]; }
             Object.values(over).forEach(([k, l]) => { if (cfg[k]) l.addTo(map); });
             L.control.layers({ Stradale: osm, Topografica: topo }, Object.fromEntries(Object.entries(over).map(([n, x]) => [n, x[1]])), { collapsed: true }).addTo(map);
             map.on('baselayerchange', e => { cfg.base = e.name === 'Topografica' ? 'topo' : 'osm'; keep(); });
             map.on('overlayadd overlayremove', e => { const x = Object.values(over).find(v => v[1] === e.layer); if (!x) return; cfg[x[0]] = e.type === 'overlayadd'; keep(); drawMap(true); });
             map.on('moveend zoomend', () => drawMap(true));
-            map.on('click', e => { const v = !st.pick && cfg.cov === 'field' && st.field && field.valueAt(st.field, e.latlng.lat, e.latlng.lng); if (v) L.popup().setLatLng(e.latlng).setContent(`<b>circa ${num(v.dbm)} dBm</b> · ${C.LEVEL_NAMES[C.level(v.gen, v.dbm)]}<br>${field.NET[v.gen]}, stima: ±${num(v.sd)} dB`).openOn(map); });
+            map.on('click', e => { const v = !st.pick && cfg.vEst && st.field && field.valueAt(st.field, e.latlng.lat, e.latlng.lng); if (v) L.popup().setLatLng(e.latlng).setContent(`<b>circa ${num(v.dbm)} dBm</b> · ${C.LEVEL_NAMES[C.level(v.gen, v.dbm)]}<br>${field.NET[v.gen]}, stima: ±${num(v.sd)} dB`).openOn(map); });
             // «Sposta a mano»: il tocco vale ovunque sulla mappa, anche sopra un punto del percorso o un'antenna
             $('cMap').addEventListener('click', e => { if (!st.pick || e.target.closest('.leaflet-control')) return; e.stopPropagation(); e.preventDefault(); onMapClick({ latlng: map.mouseEventToLatLng(e) }); }, true);
             map.on('dragstart', () => { st.dragged = Date.now(); });
@@ -425,6 +430,7 @@
                 one('⛶', 'Schermo intero', () => { if (root.toggleSkyFullscreen) root.toggleSkyFullscreen('cMapBox'); }, true);
                 one('◎', 'Centra sulla mia posizione', () => { const p = position(); if (p) map.setView([p.lat, p.lon], Math.max(15, map.getZoom())); else say(plugin ? 'Posizione non ancora disponibile.' : 'La posizione dal vivo c’è solo nell’app Android.'); });
                 one('⤢', 'Mostra tutto', () => fit(true));
+                one('ⓘ', 'Legenda dei simboli', () => showLegend(true));
                 L.DomEvent.disableClickPropagation(d);
                 return d;
             };
@@ -432,6 +438,8 @@
             const lg = L.control({ position: 'bottomleft' });
             lg.onAdd = () => { const d = L.DomUtil.create('div'); d.style.cssText = 'background:rgba(15,23,42,.85);color:#e2e8f0;font:12px Inter,system-ui;padding:5px 8px;border-radius:6px;display:flex;gap:5px;align-items:center;margin-bottom:24px'; map.sg.legend = d; return d; };
             lg.addTo(map);
+            // a schermo intero il riquadro dei livelli non c'è: gli stessi tasti stanno sulla mappa
+            const bar = doc.createElement('div'); bar.id = 'cLayBar'; bar.className = 'sg-laybar'; $('cMap').appendChild(bar); L.DomEvent.disableClickPropagation(bar); G.bar = bar; renderBar();
             if (root.ResizeObserver) new ResizeObserver(() => map.invalidateSize()).observe($('cMap'));
             fit(true);
         }
@@ -458,7 +466,7 @@
         }
         /** Percorso GPS registrato insieme a un rilevamento, se c'è ancora */
         const trackOf = s => (s && s.settings && s.settings.track && o.track ? o.track().find(s.settings.track) : null);
-        async function openPath(id) { st.sess = id; st.sessPath = id ? await loadPath(id) : null; st.pathKey = ''; if (map) { fit(true); drawMap(); } renderSessions(); renderMapInfo(); }
+        async function openPath(id) { st.sess = id; cfg.covOne = !!id; keep(); st.sessPath = id ? await loadPath(id) : null; st.pathKey = ''; if (map) { fit(true); drawMap(); } renderSessions(); renderMapInfo(); }
         /** Percorso mostrato: quello scelto, altrimenti il rilevamento in corso o l'ultimo */
         async function currentPath() {
             const cur = store.S.cur, id = st.sess || (cur ? cur.id : (store.S.sessions.slice().sort((a, b) => b.startedAt - a.startedAt)[0] || {}).id);
@@ -466,6 +474,22 @@
             const key = `${id}|${cur && cur.id === id ? cur.scans.length : 'f'}`;
             if (st.pathKey === key && st.sessPath) return;
             st.pathKey = key; st.shown = id; st.sessPath = await loadPath(id);
+        }
+        const LAYERS = [['vSites', '📡', 'Antenne'], ['vMis', '⬡', 'Misure'], ['vEst', '🌈', 'Stima'], ['vReach', '📶', 'Portata']];
+        function renderBar() { if (map && map.sg.bar) map.sg.bar.innerHTML = LAYERS.map(([k, i, t]) => `<button type="button" data-act="lay" data-v="${k}" aria-pressed="${!!cfg[k]}"><span>${i}</span>${t}</button>`).join(''); }
+        /** Spiegazione dei simboli, dentro la mappa: c'è anche a schermo intero */
+        function showLegend(on) {
+            const old = $('cLegend'); if (old) old.remove();
+            if (!on || !map) return;
+            const ic = (css2, t) => `<i style="${css2}">${t || ''}</i>`, round2 = 'border-radius:50%;', sc = mapScale(), d = doc.createElement('div'); d.id = 'cLegend'; d.className = 'sg-maplegend'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Legenda dei simboli');
+            const part = (t, l) => `<h4>${t}</h4>${l.map(([i, n, x]) => `<div class="r"><span class="k">${i}</span><div><b>${n}</b> ${x}</div></div>`).join('')}`;
+            d.innerHTML = `<div class="h"><b>Legenda</b><button type="button" data-act="legend-off" aria-label="Chiudi la legenda">✕</button></div>`
+                + part('📡 Antenne', [[ic(round2 + 'background:#0e7490', '📡'), 'Azzurra:', 'antenna in uso ora.'], [ic(round2 + 'background:#334155', '📡'), 'Scura:', 'altra antenna trovata. 🗼 = posizione confermata.'], [ic(round2 + 'border:2px dotted #111827'), 'Cerchio a puntini:', 'margine della posizione. L’antenna è probabilmente lì dentro. Non è la portata.'], [ic(round2 + 'border:2px dashed #334155;background:#fff;font-weight:700', '?'), 'Punto di domanda:', 'seconda posizione possibile, dall’altro lato della strada.']])
+                + part('⬡ Misure', [[ic(round2 + `width:16px;height:16px;border:1px solid #1f2937;background:${sc[2]}`), 'Punto:', 'una lettura vera. Grigio = nessun segnale.'], [ic(`clip-path:polygon(50% 0,95% 25%,95% 75%,50% 100%,5% 75%,5% 25%);background:${sc[3]}`), 'Esagono:', 'media delle letture in quell’area.'], [ic('font-size:20px', '📵'), '📵 e 📶:', 'dove il segnale si è perso e dove è tornato.'], [ic('font-weight:800;color:#b91c1c;font-size:18px', '✕'), 'Croce:', 'potenza anomala, non conta nella posizione dell’antenna scelta.']])
+                + part('🌈 Stima', [[ic(`background:linear-gradient(90deg,${sc.join()})`), 'Colore sfumato:', 'segnale calcolato anche dove non sei passato. Più trasparente = meno certo.']])
+                + part('📶 Portata', [[ic('border:3px solid #0e7490;background:rgba(14,116,144,.2)'), 'Contorno pieno:', 'zona dove hai letto davvero quell’antenna.'], [ic('border:2px dashed #0e7490'), 'Tratteggio:', 'fin dove arriva secondo la stima.']])
+                + part('Altro', [[ic(round2 + 'width:16px;height:16px;border:3px solid #fff;background:#2563eb;box-shadow:0 0 2px #000'), 'Punto blu:', 'sei tu. La linea tratteggiata va all’antenna in uso.'], [ic('transform:rotate(45deg);width:16px;height:16px;background:#7c3aed'), 'Rombo viola:', 'posizione secondo una fonte online.'], [ic('font-size:20px', '⭐'), 'Stella:', 'dove hai misurato il segnale migliore.']]);
+            $('cMap').appendChild(d); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); d.querySelector('button').focus();
         }
         const siteIcon = (s, on, sel) => L.divIcon({ className: '', iconSize: [36, 36], iconAnchor: [18, 18], html: `<div style="width:36px;height:36px;border-radius:50%;background:${on ? INK.on : INK.off};border:${sel ? '3px solid #fbbf24' : '2px solid #fff'};box-shadow:0 1px 4px rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font-size:18px;${!s.fix && s.rel === 0 ? 'opacity:.75' : ''}">${s.fix ? '🗼' : '📡'}</div>` });
         const tag = (t, dy) => L.divIcon({ className: '', iconSize: [170, 18], iconAnchor: [85, dy], html: `<div style="white-space:nowrap;text-align:center;font:700 12px Inter,system-ui;color:#0f172a;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">${esc(t)}</div>` });
@@ -477,22 +501,24 @@
             const G = map.sg, sc = mapScale(), Z = map.getZoom(), B = map.getBounds(), b = { s: B.getSouth(), n: B.getNorth(), w: B.getWest(), e: B.getEast() }, me = position(), on = serving();
             const inside = p => p.lat >= b.s && p.lat <= b.n && p.lon >= b.w && p.lon <= b.e;
             if (G.legend) G.legend.innerHTML = `debole ${sc.map(c => `<i style="width:16px;height:10px;border-radius:2px;background:${c};display:inline-block"></i>`).join('')} forte`;
-            // esagoni: media della cella in uso, su tutto l'archivio
-            G.hex.clearLayers();
-            if (cfg.cov === 'hex') C.hexes(store.S.agg, { size: C.HEX_BY_ZOOM(Math.round(Z)), gen: +cfg.hexGen || 0, plmn: covOp(), bounds: { s: b.s - 0.02, n: b.n + 0.02, w: b.w - 0.02, e: b.e + 0.02 } }).slice(0, 4000).forEach(h => L.polygon(h.pts, { renderer: G.canvas, color: '#fff', weight: 1, fillColor: sc[h.lvl], fillOpacity: 0.7 }).bindPopup(`<b>${num(h.dbm)} dBm</b> · ${C.LEVEL_NAMES[h.lvl]}<br>${plural(h.n, 'lettura', 'letture')} in ${h.gen}G`).addTo(G.hex));
-            drawField(b);
-            // percorso colorato
-            G.path.clearLayers();
-            const P = st.sessPath;
-            if (cfg.path && P) {
-                const pts = P.path.filter(p => p[1] !== null), step = Math.max(1, Math.ceil(pts.length / 4000));
-                pts.forEach((p, i) => { if (i % step) return; const lv = p[4] === null ? -1 : C.level(p[3], p[4]); L.circleMarker([p[1], p[2]], { renderer: G.canvas, radius: 5.5, color: '#1f2937', weight: 1, fillColor: lv < 0 ? '#64748b' : sc[lv], fillOpacity: 1 }).bindPopup(() => { const k = P.keys[p[7]], i2 = k && keyInfo(k); return `<b>${p[4] === null ? 'Nessun segnale' : `${num(p[4])} dBm · ${C.LEVEL_NAMES[lv]}`}</b><br>${when(p[0], true)}${i2 ? `<br>${esc(i2.name)} · ${i2.sector}` : ''}`; }).addTo(G.path); });
-                (P.events || []).forEach(e => { if (!ok(e.lat)) return; L.marker([e.lat, e.lon], { icon: L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13], html: `<div style="width:26px;height:26px;border-radius:50%;background:#fff;border:2px solid ${e.kind === 'lost' ? '#dc2626' : '#16a34a'};display:flex;align-items:center;justify-content:center;font-size:14px">${e.kind === 'lost' ? '📵' : '📶'}</div>` }) }).bindPopup(`${e.kind === 'lost' ? 'Segnale perso' : 'Segnale tornato'}<br>${when(e.t, true)}`).addTo(G.path); });
+            const src = await covSource(), gen = covGen(); if (!map) return;
+            // misure: esagoni (media della cella in uso) e punti (una lettura ciascuno), con gli stessi filtri degli altri livelli
+            G.hex.clearLayers(); G.path.clearLayers();
+            if (cfg.vMis && cfg.mHex) C.hexes(null, { list: src.readings, size: C.HEX_BY_ZOOM(Math.round(Z)), gen, bounds: { s: b.s - 0.02, n: b.n + 0.02, w: b.w - 0.02, e: b.e + 0.02 } }).slice(0, 4000).forEach(h => L.polygon(h.pts, { renderer: G.canvas, color: '#fff', weight: 1, fillColor: sc[h.lvl], fillOpacity: cfg.vEst ? 0.9 : 0.7 }).bindPopup(`<b>${num(h.dbm)} dBm</b> · ${C.LEVEL_NAMES[h.lvl]}<br>${plural(h.n, 'lettura', 'letture')} in ${h.gen}G`).addTo(G.hex));
+            drawField(b); drawReach(b);
+            if (cfg.vMis && cfg.mDots) {
+                const pts = []; src.paths.forEach(P => P.path.forEach(p => { if (p[1] === null || !inside({ lat: p[1], lon: p[2] }) || (gen && p[3] && p[3] !== gen)) return; const q = field.keyPlmn(P.keys[p[7]]); if (q && src.op && q !== src.op) return; pts.push([p, P]); }));
+                const step = Math.max(1, Math.ceil(pts.length / 4000));
+                pts.forEach(([p, P], i) => { if (i % step) return; const lv = p[4] === null ? -1 : C.level(p[3], p[4]); L.circleMarker([p[1], p[2]], { renderer: G.canvas, radius: 5.5, color: '#1f2937', weight: 1, fillColor: lv < 0 ? '#64748b' : sc[lv], fillOpacity: 1 }).bindPopup(() => { const k = P.keys[p[7]], i2 = k && keyInfo(k); return `<b>${p[4] === null ? 'Nessun segnale' : `${num(p[4])} dBm · ${C.LEVEL_NAMES[lv]}`}</b><br>${when(p[0], true)}${i2 ? `<br>${esc(i2.name)} · ${i2.sector}` : ''}`; }).addTo(G.path); });
+                src.paths.forEach(P => (P.events || []).forEach(e => { if (!ok(e.lat) || !inside(e)) return; L.marker([e.lat, e.lon], { icon: L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13], html: `<div style="width:26px;height:26px;border-radius:50%;background:#fff;border:2px solid ${e.kind === 'lost' ? '#dc2626' : '#16a34a'};display:flex;align-items:center;justify-content:center;font-size:14px">${e.kind === 'lost' ? '📵' : '📶'}</div>` }) }).bindPopup(`${e.kind === 'lost' ? 'Segnale perso' : 'Segnale tornato'}<br>${when(e.t, true)}`).addTo(G.path); }));
             }
+            // letture poco realistiche dell'antenna scelta (o in uso): non contano nella sua posizione
+            const odd = cfg.vMis ? store.site(st.sel || on) : null;
+            if (odd && !odd.fix && odd.est && shownSite(odd, src)) (odd.est.oddAt || []).forEach(([la, lo, v]) => L.marker([la, lo], { icon: L.divIcon({ className: 'sg-odd', iconSize: [22, 22], iconAnchor: [11, 11], html: '✕' }) }).bindPopup(`<b>${num(v)} dBm</b>: potenza anomala rispetto ai punti vicini.<br>Non conta nella posizione di ${esc(siteName(odd))}.`).addTo(G.path));
             // antenne
-            const list = store.sites().filter(s => ok(s.lat) && inside(s)).sort((x, y) => y.n - x.n).slice(0, 300);
-            if (on && !list.some(s => s.k === on)) { const s = store.site(on); if (s && ok(s.lat)) list.push(s); }
-            G.sites.clearLayers(); G.sectors.clearLayers();
+            const list = !cfg.vSites ? [] : src.sites.filter(s => inside(s) && shownSite(s, src)).sort((x, y) => y.n - x.n).slice(0, 300);
+            if (cfg.vSites && on && !list.some(s => s.k === on)) { const s = store.site(on); if (s && ok(s.lat) && shownSite(s, src)) list.push(s); }
+            G.sites.clearLayers();
             // nomi: prima l'antenna in uso e quella scelta; gli altri solo dove non si sovrappongono
             const named = new Set(), boxes = [];
             list.slice().sort((x, y) => ((y.k === on) - (x.k === on)) * 4 + ((y.k === st.sel) - (x.k === st.sel)) * 2 + Math.sign(y.n - x.n)).forEach(s => {
@@ -503,15 +529,11 @@
             });
             list.forEach(s => {
                 const use = s.k === on, sel = s.k === st.sel, c = use ? INK.on : INK.off;
-                if (s.r && (use || sel || list.length <= 12)) L.circle([s.lat, s.lon], { radius: s.r, color: c, weight: 1.5, fillOpacity: 0.1, dashArray: s.rel < 2 ? '5 5' : null, interactive: false }).addTo(G.sites);
-                if (sel && s.est && s.est.alt && !s.fix) { L.marker([s.est.alt.lat, s.est.alt.lon], { icon: L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17], html: '<div style="width:34px;height:34px;border-radius:50%;background:#fff;border:2px dashed #334155;color:#334155;display:flex;align-items:center;justify-content:center;font:700 18px Inter,system-ui">?</div>' }) }).bindPopup(`Altra posizione possibile (circa ${Math.round(s.est.altP * 100)}%): passa dall’altro lato della strada per decidere`).addTo(G.sites); }
-                if (s.est && Z >= 12) {
-                    const R = Math.min(900, Math.max(150, 42 * 156543 * Math.cos(s.lat * Math.PI / 180) / 2 ** Z)), used = [];
-                    Object.values(s.est.az).forEach(a => { if (used.some(u => Math.abs(((a - u + 540) % 360) - 180) < 30)) return; used.push(a); const w = [[s.lat, s.lon]]; for (let k = -30; k <= 30; k += 10) { const q = C.destination(s, a + k, R); w.push([q.lat, q.lon]); } L.polygon(w, { color: c, weight: 1, fillOpacity: 0.3, interactive: false }).addTo(G.sectors); });
-                }
+                if (s.r && (use || sel || list.length <= 12)) L.circle([s.lat, s.lon], { radius: s.r, color: '#111827', weight: 2, fillColor: c, fillOpacity: 0.12, dashArray: '1 6', lineCap: 'round', interactive: false }).addTo(G.sites);
+                if ((sel || use || Z >= 12) && s.est && s.est.alt && !s.fix) { L.polyline([[s.lat, s.lon], [s.est.alt.lat, s.est.alt.lon]], { color: '#334155', weight: 1.5, dashArray: '3 5', interactive: false }).addTo(G.sites); L.marker([s.est.alt.lat, s.est.alt.lon], { icon: L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17], html: '<div style="width:34px;height:34px;border-radius:50%;background:#fff;border:2px dashed #334155;color:#334155;display:flex;align-items:center;justify-content:center;font:700 18px Inter,system-ui">?</div>' }) }).bindPopup(`Altra posizione possibile (circa ${Math.round(s.est.altP * 100)}%): passa dall’altro lato della strada per decidere`).addTo(G.sites); }
                 if (use && me) L.polyline([[me.lat, me.lon], [s.lat, s.lon]], { color: INK.on, weight: 2.5, dashArray: '6 6', interactive: false }).addTo(G.sites);
                 L.marker([s.lat, s.lon], { icon: siteIcon(s, use, sel), zIndexOffset: sel ? 900 : use ? 800 : 0, keyboard: false }).on('click', () => select(s.k)).addTo(G.sites);
-                if (named.has(s.k)) L.marker([s.lat, s.lon], { icon: tag(`${s.name || s.id}${s.r ? ` · ±${dist(s.r)}` : ''}`, -20), interactive: false }).addTo(G.sites);
+                if (named.has(s.k)) L.marker([s.lat, s.lon], { icon: tag(`${s.name || s.id}${s.r ? ` · ±${dist(s.r)}` : ''}${s.est && s.est.alt && !s.fix ? ' o «?»' : ''}`, -20), interactive: false }).addTo(G.sites);
             });
             // posizioni dalle fonti online
             G.masts.clearLayers();
@@ -531,19 +553,26 @@
         function covGens() { const p = covOp(), g = new Set(); store.S.agg.cells.forEach(r => { if (r.used > 0 && field.plmnOf(r) === p) g.add(r.gen); }); store.S.agg.radios.forEach(r => { if (r.gen === 5 && field.plmnOf(r) === p) g.add(5); }); return g; }
         const covGen = () => { const g = +cfg.hexGen || 0; return g === 3 && !covGens().has(3) ? 0 : g; };
         const covSession = () => (cfg.covOne && st.sess && st.sessPath ? st.sessPath : null);
-        /** Letture da usare: tutto l'archivio o solo il rilevamento aperto. Si tengono finché non cambia qualcosa */
+        /** Ciò che mostrano tutti i livelli: tutto l'archivio o solo il rilevamento aperto, un operatore. Si tiene finché non cambia qualcosa */
+        const donePaths = new Map();   // tracciati dei rilevamenti finiti: non cambiano più
         async function covSource() {
             const op = covOp(), one = covSession() ? st.sess : '', cur = store.S.cur, n = [...store.S.agg.cells.values()].reduce((a, r) => a + r.n, 0), list = store.sites().filter(s => ok(s.lat));
-            const key = [op, one, n, store.S.sessions.length, list.map(s => `${s.k}${s.lat}${s.lon}`).join()].join('|');
+            const key = [op, one, n, cur ? cur.scans.length : 0, store.S.sessions.map(s => s.id).join(), list.map(s => `${s.k}${s.lat}${s.lon}`).join()].join('|');
             if (st.covSrc && st.covSrc.key === key) return st.covSrc;
-            let readings, paths;
+            let readings, paths, agg = store.S.agg, keys = null;
             if (one) {
-                const scans = cur && cur.id === one ? cur.scans : await store.scansOf(one), p = await store.path(one);
-                if (scans.length) { const a = C.emptyAgg(); scans.forEach(s => C.addScan(a, s)); readings = field.readings(a, op); } else readings = p ? field.pathReadings(p, op) : [];
-                paths = [p];
-            } else { readings = field.readings(store.S.agg, op); paths = []; for (const s of store.S.sessions) paths.push(await store.path(s.id)); }
-            return (st.covSrc = { key, op, readings, lost: paths.filter(Boolean).flatMap(p => field.lostPoints(p, op)), sites: list });
+                const scans = cur && cur.id === one ? cur.scans : await store.scansOf(one), p = st.sess === one && st.sessPath ? st.sessPath : await store.path(one);
+                if (scans.length) { agg = C.emptyAgg(); scans.forEach(s => C.addScan(agg, s)); readings = field.readings(agg, op); } else { agg = null; readings = p ? field.pathReadings(p, op) : []; }
+                paths = [p].filter(Boolean); keys = new Set(paths.flatMap(q => q.keys.map(k => (keyInfo(k) || {}).site)));
+            } else {
+                readings = field.readings(agg, op); paths = [];
+                for (const s of store.S.sessions) { const k = `${s.id}|${s.endedAt}`; let p = donePaths.get(k); if (!p) { p = await store.path(s.id); if (p && !(cur && cur.id === s.id)) donePaths.set(k, p); } if (p) paths.push(p); }
+                if (cur && !store.S.sessions.some(s => s.id === cur.id)) { const p = await store.path(cur.id); if (p) paths.push(p); }
+            }
+            return (st.covSrc = { key, op, one, readings, paths, agg, keys, lost: paths.flatMap(p => field.lostPoints(p, op)), sites: list });
         }
+        /** L'antenna rispetta operatore, rete e registrazione scelti? */
+        function shownSite(s, src) { const g = covGen(); return (!src.op || field.plmnOf(s) === src.op) && (!src.keys || src.keys.has(s.k)) && (!g || s.gen === g || (g === 5 && store.partners(s.k).length > 0)); }
         // quote del terreno: riquadri pubblici, tenuti sul telefono per riusarli senza rete
         const demTiles = new Map(), DEM_CACHE = 'sg-dem-v1', DEM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
         function demTile(key) {
@@ -586,6 +615,9 @@
             const dem = cfg.terrain ? await loadDem({ s: b.s - m, n: b.n + m, w: b.w - k, e: b.e + k }) : null;
             if (alive && !alive()) return undefined;
             const it = field.compute({ readings: src.readings, lost: src.lost, agg: store.S.agg, sites: src.sites, plmn: src.op, gen, bounds: b, cell, maxCells, dem });
+            return runSteps(it, progress, alive);
+        }
+        async function runSteps(it, progress, alive) {
             let end = performance.now() + 14, shown = 0;
             for (; ;) {
                 const r = it.next();
@@ -600,49 +632,113 @@
         function covImage(f, mercator) { const cv = doc.createElement('canvas'); cv.width = f.w; cv.height = f.h; cv.getContext('2d').putImageData(new ImageData(field.pixels(f, covColors(), mercator), f.w, f.h), 0, 0); return cv; }
         const MIN_ZOOM = 10;
         async function drawField(b) {
-            const G = map.sg, my = st.covRun = (st.covRun || 0) + 1, alive = () => my === st.covRun && cfg.cov === 'field' && map && st.visible;
-            if (cfg.cov !== 'field' || !field || map.getZoom() < MIN_ZOOM) { G.field.clearLayers(); st.field = null; st.covKey = ''; st.covBusy = false; renderCov(); return; }
+            const G = map.sg, my = st.covRun = (st.covRun || 0) + 1, alive = () => my === st.covRun && cfg.vEst && map && st.visible;
+            if (!cfg.vEst || !field || map.getZoom() < MIN_ZOOM) { G.field.clearLayers(); st.field = null; st.covKey = ''; st.covBusy = false; renderCov(); return; }
             const Z = map.getZoom(), cell = Math.max(12, 6 * 156543 * Math.cos(map.getCenter().lat * Math.PI / 180) / 2 ** Z), src = await covSource();
             if (!alive()) return;
             const mode = [covGen(), cfg.terrain, src.op, covSession() ? st.sess : '', covColors().join()].join('|'), key = [Z, mode, src.key].join('|'), old = st.field && st.covKey === key ? field.boundsOf(st.field) : null;
             // già pronta per questa zona, oppure rilevamento in corso: durante la registrazione si aggiorna al massimo ogni 20 secondi
             const inside = old && old.s <= b.s && old.n >= b.n && old.w <= b.w && old.e >= b.e;
             if (inside) { st.covBusy = false; renderCov(); return; }
-            if (recording() && st.field && st.covMode === Z + mode && Date.now() - st.covAt < 20000) { const q = field.boundsOf(st.field); if (q.s <= b.s && q.n >= b.n && q.w <= b.w && q.e >= b.e) { st.covBusy = false; return; } }
+            if (recording() && st.field && st.covMode === Z + mode && st.covN === src.sites.length && Date.now() - st.covAt < 20000) { const q = field.boundsOf(st.field); if (q.s <= b.s && q.n >= b.n && q.w <= b.w && q.e >= b.e) { st.covBusy = false; return; } }
             if (st.covMode && st.covMode !== Z + mode && st.covMode.slice(String(Z).length) !== mode) G.field.clearLayers();   // altra rete o altro operatore: via subito il colore vecchio
             st.covBusy = true; renderCov();
             const dy = (b.n - b.s) * 0.25, dx = (b.e - b.w) * 0.25, area = { s: b.s - dy, n: b.n + dy, w: b.w - dx, e: b.e + dx };
             let f;
             try { f = await covCompute(src, area, cell, 60000, null, alive); } catch (e) { if (alive()) { st.covBusy = false; renderCov(); say('Copertura non calcolata: ' + (e.message || e)); } return; }
             if (f === undefined || !alive()) return;
-            st.field = f; st.covKey = key; st.covMode = Z + mode; st.covAt = Date.now(); st.covBusy = false;
+            st.field = f; st.covKey = key; st.covMode = Z + mode; st.covN = src.sites.length; st.covAt = Date.now(); st.covBusy = false;
             G.field.clearLayers();
             if (f) { const q = field.boundsOf(f); L.imageOverlay(covImage(f, true).toDataURL(), [[q.s, q.w], [q.n, q.e]], { interactive: false, className: 'sg-field' }).addTo(G.field); }
             renderCov();
         }
         const covError = f => { const l = Object.values(f.nets).filter(n => ok(n.rmse)); if (!l.length) return 'Ancora poche letture per verificare l’errore.'; const t = l.reduce((a, n) => a + n.tested, 0); return `Errore verificato sulle tue letture: ±${num(l.reduce((a, n) => a + n.rmse * n.tested, 0) / t)} dB a ${field.F.hide} m di distanza.`; };
+        // ------------------------------------------------------------ portata
+        const REACH_INK = '#0e7490', SECTOR_INK = ['#6d28d9', '#be185d', '#1d4ed8', '#92400e', '#0f766e', '#334155'];
+        const reachSite = () => store.site(st.sel || serving());
+        async function reachCompute(src, sites, b, o2, progress, alive) {
+            const m = 6000 / 111320, k = m / Math.cos((b.s + b.n) / 2 * Math.PI / 180), dem = cfg.terrain ? await loadDem({ s: b.s - m, n: b.n + m, w: b.w - k, e: b.e + k }) : null;
+            if (alive && !alive()) return undefined;
+            return runSteps(field.reach({ agg: store.S.agg, sites: src.sites, targets: sites.map(s => s.k), plmn: src.op, gen: covGen(), mode: cfg.reachMode, split: o2.split, bounds: b, readings: src.readings, seen: o2.seen, dem, maxCells: o2.maxCells }), progress, alive);
+        }
+        const reachSeen = src => (src.agg ? field.servedBy(src.agg, cfg.reachMode === 'hear') : src.paths.flatMap(field.pathServed));
+        async function drawReach(b) {
+            const G = map.sg, my = st.reachRun = (st.reachRun || 0) + 1, alive = () => my === st.reachRun && cfg.vReach && map && st.visible, src = await covSource();
+            if (my !== st.reachRun) return;
+            const one = reachSite(), list = !cfg.vReach ? [] : cfg.reachAll ? (map.getZoom() < MIN_ZOOM ? [] : src.sites.filter(s => shownSite(s, src) && s.lat > b.s && s.lat < b.n && s.lon > b.w && s.lon < b.e).sort((x, y) => y.n - x.n).slice(0, 40)) : one && ok(one.lat) && shownSite(one, src) ? [one] : [];
+            if (!list.length) { G.reach.clearLayers(); st.reach = null; st.reachKey = ''; st.reachBusy = false; renderCov(); return; }
+            const split = cfg.reachSplit && !cfg.reachAll, mode = [cfg.reachMode, cfg.reachAll ? map.getZoom() : one.k, split, covGen(), cfg.terrain, src.op, src.one].join('|'), key = mode + src.key, a = st.reachArea;
+            const same = !cfg.reachAll || (a && a.s <= b.s && a.n >= b.n && a.w <= b.w && a.e >= b.e);
+            if (st.reach && same && (st.reachKey === key || (recording() && st.reachMode === mode && st.reachN === src.sites.length && Date.now() - st.reachAt < 20000))) { st.reachBusy = false; paintReach(); renderCov(); return; }
+            if (st.reachMode !== mode) G.reach.clearLayers();
+            st.reachBusy = true; renderCov();
+            let f, area;
+            try {
+                const seen = reachSeen(src), own = one && new Set(one.cells.map(c => c.k).concat(store.partners(one.k).map(r => r.k))), dy = (b.n - b.s) * 0.2, dx = (b.e - b.w) * 0.2;
+                area = cfg.reachAll ? { s: b.s - dy, n: b.n + dy, w: b.w - dx, e: b.e + dx } : field.reachBounds(one, seen.filter(p => own.has(p.cell)));
+                const pick = cfg.reachAll ? src.sites.filter(s => shownSite(s, src) && s.lat > area.s && s.lat < area.n && s.lon > area.w && s.lon < area.e).sort((x, y) => y.n - x.n).slice(0, 40) : list;
+                f = await reachCompute(src, pick, area, { split, seen, maxCells: 14000 }, null, alive);
+            } catch (e) { if (alive()) { st.reachBusy = false; renderCov(); say('Portata non calcolata: ' + (e.message || e)); } return; }
+            if (f === undefined || !alive()) return;
+            Object.assign(st, { reach: f, reachKey: key, reachMode: mode, reachN: src.sites.length, reachArea: area, reachAt: Date.now(), reachBusy: false, reachSplit: split, reachInk: null });
+            paintReach(); renderCov();
+        }
+        /** Colore diverso da quello delle antenne più vicine */
+        function reachInks() {
+            if (st.reachInk) return st.reachInk;
+            const m = new Map(), done = [];
+            st.reach.areas.forEach(a => { if (m.has(a.k)) return; const s = store.site(a.k); if (!s) return; const near = done.slice().sort((x, y) => C.distanceM(s, x) - C.distanceM(s, y)).slice(0, 5).map(x => m.get(x.k)), c = SECTOR_INK.find(q => !near.includes(q)) || SECTOR_INK[m.size % 6]; m.set(a.k, c); done.push(s); });
+            return (st.reachInk = m);
+        }
+        function paintReach() {
+            const G = map.sg, f = st.reach, LL = pg => pg.map(p => p.map(ring => ring.map(q => [q[1], q[0]]))), look = { renderer: G.svg, pane: 'sgReach', interactive: false, lineJoin: 'round' }; G.reach.clearLayers();
+            if (!f) return;
+            f.areas.forEach(a => {
+                const c = cfg.reachAll ? reachInks().get(a.k) : st.reachSplit ? SECTOR_INK[a.sector % 6] : REACH_INK, quiet = cfg.vEst || (cfg.vMis && cfg.mHex);
+                if (a.est.length) { L.polygon(LL(a.est), Object.assign({ color: '#fff', weight: 5, opacity: 0.75, fillColor: c, fillOpacity: quiet ? 0 : 0.1 }, look)).addTo(G.reach); L.polygon(LL(a.est), Object.assign({ color: c, weight: 2.5, dashArray: '8 6', fill: false }, look)).addTo(G.reach); }
+                if (a.seen.length) L.polygon(LL(a.seen), Object.assign({ color: c, weight: 2.5, fillColor: c, fillOpacity: quiet ? 0.05 : 0.16 }, look)).addTo(G.reach);
+            });
+        }
+        function reachNote() {
+            if (cfg.reachAll && map && map.getZoom() < MIN_ZOOM) return 'Avvicina la mappa per vedere la portata.';
+            if (st.reachBusy) return '⏳ Calcolo della portata…';
+            const f = st.reach, s = reachSite();
+            if (!f || !f.areas.length) return cfg.reachAll ? 'Nessuna antenna in questa zona.' : !s ? 'Tocca un’antenna per vedere la sua portata.' : st.covSrc && !shownSite(s, st.covSrc) ? `${esc(siteName(s))} non rientra nei filtri scelti.` : 'Ancora poche letture di questa antenna.';
+            const miss = cfg.terrain && !f.terrain ? ' <span class="text-amber-200">Quote del terreno non disponibili: rilievi esclusi.</span>' : '', how = 'Contorno pieno: zona letta davvero. Tratteggio: stima.' + miss;
+            if (cfg.reachAll) return `${plural(new Set(f.areas.map(a => a.k)).size, 'antenna', 'antenne')}, un colore ciascuna. ${how}`;
+            const one = a => `fino a ${dist(a.far)}${a.km2 >= 0.05 ? `, circa ${num(a.km2, a.km2 < 10 ? 1 : 0)} km²` : ''}`;
+            return st.reachSplit ? `<b class="text-slate-100">${esc(siteName(s))}</b>${f.areas.map(a => `<div class="flex items-center gap-2 mt-1"><i class="shrink-0 w-3.5 h-3.5 rounded" style="background:${SECTOR_INK[a.sector % 6]}"></i><span>${ok(a.az) ? `verso ${C.compassName(a.az)} (${num(a.az)}°)` : 'direzione non ancora nota'}: ${one(a)}</span></div>`).join('')}<div class="mt-1">${how}</div>` : `<b class="text-slate-100">${esc(siteName(s))}</b>: ${one(f.areas[0])}. ${how}`;
+        }
         function renderCov() {
+            renderBar();
             if (!field || !$('cCov')) return;
             if (store.empty() || !store.S.agg.cells.size) { set('cCov', ''); return; }
-            const ops = covOps(), g = covGens(), nets = [[0, 'Tutte'], [5, '5G'], [4, '4G']].concat(g.has(3) ? [[3, '3G']] : [], [[2, '2G']]), on = cfg.cov, f = st.field, none = covGen() && !g.has(covGen());
+            const ops = covOps(), g = covGens(), nets = [[0, 'Tutte'], [5, '5G'], [4, '4G']].concat(g.has(3) ? [[3, '3G']] : [], [[2, '2G']]), f = st.field, none = covGen() && !g.has(covGen());
             const s = st.sess && store.S.sessions.find(x => x.id === st.sess), far = map && map.getZoom() < MIN_ZOOM;
-            const note = none ? `Nessuna lettura ${{ 5: '5G', 4: '4G', 3: '3G', 2: '2G' }[covGen()]} di questo operatore.` : on !== 'field' ? '' : far ? 'Avvicina la mappa per vedere la copertura stimata.' : st.covBusy ? '⏳ Calcolo della copertura…' : !f ? 'In questa zona non ci sono letture.' : `${covError(f)}${cfg.terrain && !f.terrain ? ' <span class="text-amber-200">Quote del terreno non disponibili: rilievi esclusi.</span>' : ''} Dove il colore sfuma la stima è meno certa; tocca la mappa per il valore.`;
-            set('cCov', card(`<div class="text-sm font-semibold text-slate-100 mb-2">Copertura sulla mappa</div>${seg('cov', [['', 'Spenta'], ['hex', 'Misurata'], ['field', 'Stimata']], on)}${!on ? '' : `<div class="mt-2">${seg('hexgen', nets, covGen())}</div>
+            const est = far ? 'Avvicina la mappa per vedere la copertura stimata.' : st.covBusy ? '⏳ Calcolo della copertura…' : !f ? 'In questa zona non ci sono letture.' : `${covError(f)}${cfg.terrain && !f.terrain ? ' <span class="text-amber-200">Quote del terreno non disponibili: rilievi esclusi.</span>' : ''} Dove il colore sfuma la stima è meno certa; tocca la mappa per il valore.`;
+            const part = (t, ctl, note) => `<div class="mt-3 pt-3 border-t border-slate-700 space-y-2"><div class="text-sm font-semibold text-slate-100">${t}</div>${ctl}${note ? `<div class="text-sm text-slate-300" role="status">${note}</div>` : ''}</div>`;
+            set('cCov', card(`<div class="text-sm font-semibold text-slate-100 mb-2">Cosa vedere sulla mappa</div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${LAYERS.map(([k, i, t]) => `<button type="button" data-act="lay" data-v="${k}" aria-pressed="${!!cfg[k]}" class="relative min-h-[48px] pl-2 pr-1 py-2 rounded-xl border flex items-center gap-1 text-left text-[15px] font-semibold ${cfg[k] ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-700 text-slate-300 bg-slate-900/60'}"><span class="text-lg">${i}</span><span class="flex-1 min-w-0">${t}</span><span aria-hidden="true" class="absolute top-0.5 right-1.5 text-xs">${cfg[k] ? '✓' : ''}</span></button>`).join('')}</div>
+                <div class="mt-2">${seg('hexgen', nets, covGen())}</div>
                 ${ops.length > 1 ? `<label class="mt-2 flex items-center justify-between gap-3 text-sm text-slate-300"><span>Operatore</span><select id="cOp" class="min-h-[44px] max-w-[70%] px-3 bg-slate-700 border border-slate-600 rounded-lg text-white text-sm">${ops.map(x => `<option value="${esc(x.plmn)}" ${x.plmn === covOp() ? 'selected' : ''}>${esc(C.operator(x.mcc, x.mnc))}</option>`).join('')}</select></label>` : ''}
-                ${on === 'field' && s ? `<div class="mt-2">${seg('cov-one', [[0, 'Tutte le letture'], [1, 'Solo questa registrazione']], cfg.covOne ? 1 : 0)}</div>` : ''}
-                ${on === 'field' ? `<div class="mt-3">${row('⛰️ Ombra dei rilievi', 'Montagne e colline tra te e l’antenna. La prima volta in una zona serve la rete.', toggle('terrain', cfg.terrain, 'Ombra dei rilievi'))}</div>` : ''}
-                ${note ? `<div class="text-sm text-slate-300 mt-2" role="status">${note}</div>` : ''}`}`));
+                ${s ? `<div class="mt-2">${seg('cov-one', [[0, 'Tutte le letture'], [1, 'Solo questa registrazione']], cfg.covOne ? 1 : 0)}</div>` : ''}
+                ${none ? `<div class="text-sm text-amber-200 mt-2" role="status">Nessuna lettura ${{ 5: '5G', 4: '4G', 3: '3G', 2: '2G' }[covGen()]} di questo operatore.</div>` : ''}
+                ${cfg.vMis ? part('⬡ Misure', chips('mis', [['mDots', 'Punti', cfg.mDots], ['mHex', 'Esagoni', cfg.mHex]])) : ''}
+                ${cfg.vEst && !none ? part('🌈 Stima', '', est) : ''}
+                ${cfg.vReach && !none ? part('📶 Portata', `${seg('reach-mode', [['use', 'Dove la usi'], ['hear', 'Fin dove si sente']], cfg.reachMode)}${chips('reach-opt', [['reachAll', 'Tutte le antenne', cfg.reachAll]].concat(cfg.reachAll ? [] : [['reachSplit', 'Per settore', cfg.reachSplit]]))}`, reachNote()) : ''}
+                ${cfg.vEst || cfg.vReach ? `<div class="mt-3 pt-3 border-t border-slate-700">${row('⛰️ Ombra dei rilievi', 'Montagne e colline tra te e l’antenna. La prima volta in una zona serve la rete.', toggle('terrain', cfg.terrain, 'Ombra dei rilievi'))}</div>` : ''}`));
             const e = $('cOp'); if (e) e.value = covOp();
         }
         /** Formato valido per ciò che si esporta: le sole antenne non possono stare in un'immagine o in una griglia */
         const expFormat = () => (cfg.expCov ? cfg.expFmt : cfg.expFmt === 'geojson' ? 'geojson' : 'kmz');
         function exportBox() {
-            const both = cfg.expSites && cfg.expCov, off = !cfg.expSites && !cfg.expCov, fmt = expFormat(), one = covSession(), net = covGen() ? field.NET[covGen()] : 'tutte le reti', op = covOp();
-            const ABOUT = { kmz: cfg.expCov ? `Per Google Earth: immagine già al suo posto, legenda${both ? ' e antenne' : ''}.` : 'KML per Google Earth: ogni antenna con i dati e il cerchio dell’errore.', geojson: cfg.expCov ? `Aree colorate per rete e livello di segnale${both ? ', più le antenne' : ''}, in un solo file.` : 'Un punto per antenna, con i suoi dati.', tif: `Griglia per programmi GIS: potenza in dBm, incertezza e rete di ogni punto${both ? '. Con le antenne è uno zip' : ''}.`, png: `Zip con immagine trasparente, file delle coordinate e legenda${both ? ', più le antenne' : ''}.` };
+            const both = cfg.expSites && cfg.expCov, off = !cfg.expSites && !cfg.expCov && !cfg.expReach, fmt = expFormat(), one = covSession(), net = covGen() ? field.NET[covGen()] : 'tutte le reti', op = covOp();
+            const ABOUT = { kmz: cfg.expCov ? `Per Google Earth: immagine già al suo posto, legenda${both ? ' e antenne' : ''}.` : 'KML per Google Earth: antenne con i dati e il cerchio dell’errore, e le aree della portata.', geojson: cfg.expCov ? `Aree colorate per rete e livello di segnale${both ? ', più le antenne' : ''}, in un solo file.` : 'Antenne come punti e portata come aree, con i loro dati.', tif: `Griglia per programmi GIS: potenza in dBm, incertezza e rete di ogni punto${both ? '. Con le antenne è uno zip' : ''}.`, png: `Zip con immagine trasparente, file delle coordinate e legenda${both ? ', più le antenne' : ''}.` };
             return `<div class="border-t border-slate-700 pt-3 space-y-3"><div class="text-sm font-semibold text-slate-100">🗺️ Esporta la mappa</div>
-                ${row('📡 Antenne trovate', 'Coordinate, operatore ed errore stimato', toggle('exp-sites', cfg.expSites, 'Esporta le antenne'))}${row('🌈 Copertura stimata', `Il gradiente: ${net}${op ? `, ${esc(C.operator(op.slice(0, 3), op.slice(3)))}` : ''}`, toggle('exp-cov', cfg.expCov, 'Esporta la copertura stimata'))}
+                ${row('📡 Antenne trovate', 'Coordinate, operatore ed errore stimato', toggle('exp-sites', cfg.expSites, 'Esporta le antenne'))}${row('🌈 Copertura stimata', `Il gradiente: ${net}${op ? `, ${esc(C.operator(op.slice(0, 3), op.slice(3)))}` : ''}`, toggle('exp-cov', cfg.expCov, 'Esporta la copertura stimata'))}${row('📶 Portata delle antenne', `${cfg.reachMode === 'hear' ? 'Fin dove si sente' : 'Dove la usi'}${cfg.reachSplit ? ', per settore' : ''}: un’area per antenna`, toggle('exp-reach', cfg.expReach, 'Esporta la portata delle antenne'))}
+                <div class="text-xs text-slate-400">Valgono i filtri scelti sopra la mappa: ${net}${op ? `, ${esc(C.operator(op.slice(0, 3), op.slice(3)))}` : ''}.</div>
                 <div class="space-y-1.5 ${off ? 'hidden' : ''}">${seg('exp-fmt', cfg.expCov ? [['kmz', 'KMZ'], ['geojson', 'GeoJSON'], ['tif', 'GeoTIFF'], ['png', 'PNG']] : [['kmz', 'KML'], ['geojson', 'GeoJSON']], fmt).replace('flex gap', 'flex flex-wrap gap')}<div class="text-xs text-slate-400">${ABOUT[fmt]}</div></div>
-                ${cfg.expCov ? seg('exp-area', [['all', 'Tutta la zona letta'], ['view', 'Zona sullo schermo']], cfg.expArea) : ''}${one ? '<div class="text-xs text-slate-400">Solo la registrazione aperta.</div>' : ''}
+                ${!off ? seg('exp-area', [['all', 'Tutta la zona letta'], ['view', 'Zona sullo schermo']], cfg.expArea) : ''}${one ? '<div class="text-xs text-slate-400">Solo la registrazione aperta.</div>' : ''}
                 ${btn('exp-map', st.exporting ? '⏳ Preparazione…' : '⬇️ Esporta', off || st.exporting ? 'disabled' : '', `w-full font-semibold ${off ? 'opacity-40' : 'bg-blue-600 border-blue-600 text-white'}`)}</div>`;
         }
         function drawMe() {
@@ -664,7 +760,7 @@
         function renderMapInfo() {
             const s = store.S.sessions.find(x => x.id === st.shown), cur = store.S.cur, left = store.pendingEstimates(), parts = [];
             if (st.pick) parts.push('<b class="text-amber-200">Tocca sulla mappa il punto dell’antenna</b>');
-            if (cfg.path && s && !(cur && cur.id === s.id)) parts.push(`Percorso: ${esc((trackOf(s) || s).name)}`);
+            if (cfg.covOne && st.sess && s && !(cur && cur.id === s.id)) parts.push(`Registrazione aperta: ${esc((trackOf(s) || s).name)}`);
             if (left > 2) parts.push(`⏳ calcolo di ${left} antenne`);
             renderCov();
             set('cMapInfo', `${parts.length ? `<div class="text-sm text-slate-300 px-1">${parts.join(' · ')}${st.pick ? ` <button type="button" data-act="nopick" class="underline ml-1">annulla</button>` : ''}</div>` : ''}`);
@@ -692,6 +788,7 @@
             set('cSel', card(`<div class="flex items-center gap-2.5"><span class="text-2xl">${s.fix ? '🗼' : '📡'}</span><div class="flex-1 min-w-0"><div class="text-[15px] font-bold text-slate-100 break-words">${esc(siteName(s))}${use ? ' · in uso' : ''}</div><div class="text-sm text-slate-300">${where}</div></div></div>
                 <div class="grid grid-cols-3 gap-2 mt-2.5">${kv('Letture', num(s.n), `in ${plural(s.bins, 'punto', 'punti')}`)}${kv('Celle viste', num(s.cells.length), esc(bandsSeen.join(' ') || '—'))}${kv('Affidabilità', rel[0].toUpperCase() + rel.slice(1), s.fix || !e ? '' : `${e.sides} ${e.sides === 1 ? 'lato' : 'lati'} su 8${e.ta ? ' · con TA' : ''}`)}</div>
                 ${hint ? `<div class="text-sm text-amber-200 mt-2">${hint}</div>` : ''}
+                ${!s.fix && e && e.odd ? `<div class="text-sm text-slate-300 mt-2">✕ ${plural(e.odd, 'lettura anomala ignorata', 'letture anomale ignorate')} nel calcolo della posizione${cfg.vMis ? '' : ' (le vedi con «Misure»)'}.</div>` : ''}
                 <div class="text-xs text-slate-400 mt-2">${esc(C.operator(s.mcc, s.mnc))} · ${s.gen}G · codice ${esc(s.id)} · vista l’ultima volta ${when(s.last)}${nr.length ? ` · 5G insieme: ${esc([...new Set(nr.map(r => r.band))].join(' '))}` : ''}</div>
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">${ok(s.lat) && plugin ? btn('point', '🧭 Punta', `data-k="${esc(s.k)}"`) : ''}${btn('centre', '◎ Centra', `data-k="${esc(s.k)}"`)}${btn('name', '✏️ Rinomina', `data-k="${esc(s.k)}"`)}${s.fix ? btn('unfix', '↩️ Torna alla stima', `data-k="${esc(s.k)}"`) : btn('pick', '📌 Sposta a mano', `data-k="${esc(s.k)}"`)}</div>
                 ${mast ? `<div class="mt-3 border-t border-slate-700 pt-3"><div class="text-sm font-semibold text-slate-100">🗼 ${esc(mast.name || (mast.kind === 'torre' ? 'Torre' : mast.kind === 'palo' ? 'Palo' : 'Antenna') + ' su OpenStreetMap')}</div><div class="text-sm text-slate-300">${[mast.operator && esc(mast.operator), mast.height && `alta ${esc(mast.height)} m`, ok(s.lat) && !s.fix && `a ${dist(C.distanceM(s, mast))} dalla stima`].filter(Boolean).join(' · ') || 'nessun altro dato'}</div><div class="mt-2">${btn('fix-mast', `✅ È ${esc(siteName(s))}`, `data-k="${esc(s.k)}"`)}</div></div>` : ''}
@@ -884,20 +981,28 @@
         /** Antenne e/o copertura stimata, nel formato scelto */
         async function exportMap() {
             if (st.exporting) return;
-            const wantSites = cfg.expSites, wantCov = cfg.expCov, fmt = expFormat();
-            if (!wantSites && !wantCov) return;
+            const wantSites = cfg.expSites, wantCov = cfg.expCov, wantReach = cfg.expReach, fmt = expFormat();
+            if (!wantSites && !wantCov && !wantReach) return;
             st.exporting = true; renderArch();
             try {
                 await finishEstimates();
-                const one = covSession(), keys = one && one.keys ? new Set(one.keys.map(k => (keyInfo(k) || {}).site)) : null;
-                let rows = wantSites ? siteRows().filter(r => !keys || keys.has(r.k)) : [];
+                const src = await covSource(), view = cfg.expArea === 'view' && map ? map.getBounds() : null, picked = src.sites.filter(s => shownSite(s, src) && (!view || view.contains([s.lat, s.lon]))), ids = new Set(picked.map(s => s.k));
+                let rows = wantSites ? siteRows().filter(r => ids.has(r.k)) : [], areas = [];
+                if (wantReach) for (let i = 0; i < picked.length; i++) {
+                    say(`⏳ Calcolo della portata: ${i + 1} di ${picked.length}`, 60000);
+                    const s = picked[i], own = new Set(s.cells.map(c => c.k).concat(store.partners(s.k).map(r => r.k))), seen = (src.seenAll = src.seenAll || reachSeen(src)).filter(p => own.has(p.cell)), f = await reachCompute(src, [s], field.reachBounds(s, seen), { split: cfg.reachSplit, seen, maxCells: 6000 });
+                    f.areas.forEach(x => areas.push(Object.assign(x, { title: siteName(s), operator: C.operator(s.mcc, s.mnc), mode: cfg.reachMode, color: cfg.reachSplit ? SECTOR_INK[x.sector % 6] : REACH_INK })));
+                }
+                src.seenAll = null;
                 if (!wantCov) {
-                    if (!rows.length) { say('Nessuna antenna con una posizione, per ora.'); return; }
-                    await output(`antenne-${stamp()}.${fmt === 'geojson' ? 'geojson' : 'kml'}`, fmt === 'geojson' ? 'application/geo+json' : 'application/vnd.google-earth.kml+xml', [fmt === 'geojson' ? C.sitesToGeoJson(rows) : C.sitesToKml(rows, 'Antenne SkyGuardian')]);
+                    if (!rows.length && !areas.length) { say('Nessuna antenna con una posizione, con questi filtri.'); return; }
+                    const gj = fmt === 'geojson';
+                    await output(`antenne-${stamp()}.${gj ? 'geojson' : 'kml'}`, gj ? 'application/geo+json' : 'application/vnd.google-earth.kml+xml', [gj ? (areas.length ? field.withReach(C.sitesToGeoJson(rows), areas) : C.sitesToGeoJson(rows)) : field.reachKml(C.sitesToKml(rows, 'Antenne SkyGuardian'), areas)]);
+                    say(plugin ? '' : 'File creato.', 5000);
                     return;
                 }
                 say('⏳ Calcolo della copertura…', 60000);
-                const src = await covSource(), all = src.readings.filter(r => !covGen() || r.gen === covGen());
+                const all = src.readings.filter(r => !covGen() || r.gen === covGen());
                 if (!all.length) { say('Nessuna lettura con posizione per la rete scelta.'); return; }
                 let b;
                 if (cfg.expArea === 'view' && map) { const B = map.getBounds(); b = { s: B.getSouth(), n: B.getNorth(), w: B.getWest(), e: B.getEast() }; }
@@ -909,11 +1014,11 @@
                 if (!f || !f.conf.some(c => c > 0)) { say('Nell’area scelta non ci sono letture sufficienti.'); return; }
                 const op = covOp(), name = op ? C.operator(op.slice(0, 3), op.slice(3)) : '', net = covGen() ? field.NET[covGen()] : 'tutte le reti', colors = covColors();
                 const note = `Copertura stimata dalle letture del telefono (${net}${name ? ', ' + name : ''}), non misurata ovunque. Un punto ogni ${Math.round(f.cell)} m. ${covError(f)}${f.terrain ? ' Rilievi considerati.' : ''} Creata il ${new Date().toLocaleString('it-IT')} con SkyGuardian.`;
-                const o2 = { title: `Copertura ${net}${name ? ' · ' + name : ''}`, note, colors, operator: name, sites: rows }, base = `copertura-${stamp()}`;
-                if (fmt === 'geojson') await output(`${base}.geojson`, 'application/geo+json', [field.toGeoJson(f, o2)]);
+                const o2 = { title: `Copertura ${net}${name ? ' · ' + name : ''}`, note, colors, operator: name, sites: rows, areas }, base = `copertura-${stamp()}`;
+                if (fmt === 'geojson') await output(`${base}.geojson`, 'application/geo+json', [field.withReach(field.toGeoJson(f, o2), areas)]);
                 else if (fmt === 'tif') {
                     const tif = field.geoTiff(f, note);
-                    if (rows.length) await outputBytes(`${base}.zip`, 'application/zip', field.zip([['copertura.tif', tif], ['antenne.geojson', C.sitesToGeoJson(rows)]])); else await outputBytes(`${base}.tif`, 'image/tiff', tif);
+                    if (rows.length || areas.length) await outputBytes(`${base}.zip`, 'application/zip', field.zip([['copertura.tif', tif]].concat(rows.length ? [['antenne.geojson', C.sitesToGeoJson(rows)]] : [], areas.length ? [['portata.geojson', field.withReach('', areas)]] : []))); else await outputBytes(`${base}.tif`, 'image/tiff', tif);
                 } else {
                     const png = await pngOf(covImage(f, false)), leg = await pngOf(legendImage(o2.title));
                     if (fmt === 'kmz') await outputBytes(`${base}.kmz`, 'application/vnd.google-earth.kmz', field.kmz(f, png, leg, o2)); else await outputBytes(`${base}.zip`, 'application/zip', field.pngPack(f, png, leg, o2));
@@ -1104,7 +1209,11 @@
             'sess-del': d => { const s = store.S.sessions.find(x => x.id === d.k); if (trackOf(s)) { st.askDel = s.id; renderSessions(); return; } if (!ask(`Eliminare «${s.name}»? ${s.imported ? 'Le antenne importate con l’archivio restano.' : 'Le sue letture si tolgono anche da antenne e mappa.'} Non si può annullare.`)) return; dropSession(d.k); },
             osm: searchOsm, ocid: () => searchCell('ocid'), beacon: () => searchCell('beacon'),
             'exp-json': () => exportAs('json'), 'exp-map': exportMap, 'exp-sites': () => { cfg.expSites = !cfg.expSites; keep(); renderArch(); }, 'exp-cov': () => { cfg.expCov = !cfg.expCov; keep(); renderArch(); }, 'exp-fmt': d => { cfg.expFmt = d.v; keep(); renderArch(); }, 'exp-area': d => { cfg.expArea = d.v; keep(); renderArch(); },
-            cov: d => { cfg.cov = d.v; keep(); if (map) map.closePopup(); drawMap(); renderCov(); }, terrain: () => { cfg.terrain = !cfg.terrain; keep(); drawMap(); renderCov(); }, 'cov-one': d => { cfg.covOne = d.v === '1'; keep(); drawMap(); renderCov(); renderArch(); }, 'exp-csv': () => exportAs('csv'), import: () => $('cFile').click(),
+            lay: d => { if (!LAYERS.some(l => l[0] === d.v)) return; cfg[d.v] = !cfg[d.v]; keep(); if (map) map.closePopup(); drawMap(); renderCov(); },
+            mis: d => { cfg[d.v] = !cfg[d.v]; if (!cfg.mDots && !cfg.mHex) { cfg[d.v] = true; cfg.vMis = false; } keep(); drawMap(); renderCov(); },   // spenti tutti e due: si spegne il livello
+            'reach-mode': d => { cfg.reachMode = d.v === 'hear' ? 'hear' : 'use'; keep(); drawMap(); renderCov(); renderArch(); }, 'reach-opt': d => { if (d.v !== 'reachAll' && d.v !== 'reachSplit') return; cfg[d.v] = !cfg[d.v]; keep(); drawMap(); renderCov(); renderArch(); },
+            'legend-off': () => showLegend(false), 'exp-reach': () => { cfg.expReach = !cfg.expReach; keep(); renderArch(); },
+            terrain: () => { cfg.terrain = !cfg.terrain; keep(); drawMap(); renderCov(); }, 'cov-one': d => { cfg.covOne = d.v === '1'; keep(); drawMap(); renderCov(); renderArch(); }, 'exp-csv': () => exportAs('csv'), import: () => $('cFile').click(),
             wipe: async () => { if (recording()) { say('Ferma prima il rilevamento in corso.'); return; } if (!ask('Cancellare antenne, letture, rilevamenti, statistiche, cronologia e prove di velocità di «Reti mobili»? Non si può annullare.')) return; await wipe(); say('Archivio di «Reti mobili» cancellato.', 4000); renderView(); },
             speed: speedTest, 'speed-stop': () => { if (st.test) st.test.ctrl.abort(); }, speedmode: d => { cfg.speed = d.v; keep(); renderSpeed(); }, 'speed-del': d => store.removeSpeed(+d.v).then(renderSpeed),
             period: d => { cfg.period = d.v; keep(); renderStat(); }, 'stat-reset': () => { if (ask('Azzerare le statistiche? Antenne, mappa e cronologia restano.')) store.resetStats().then(renderStat); },

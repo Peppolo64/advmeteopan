@@ -180,6 +180,7 @@ ok('mappa a esagoni: ogni riquadro in uno e un solo esagono, media pesata', () =
     assert.strictEqual(h.reduce((a, x) => a + x.n, 0), C.binsOf(r).reduce((a, b) => a + b.used, 0)); assert.ok(h.every(x => x.pts.length === 6 && x.lvl >= 0 && x.lvl <= 4));
     near(C.distanceM({ lat: h[0].pts[0][0], lon: h[0].pts[0][1] }, h[0]), 100, 1, 'lato'); assert.ok(h.some(x => x.lvl === 4) && h.some(x => x.lvl === 0));
     C.binsOf(r).slice(0, 30).forEach(b => assert.ok(h.some(x => C.distanceM(b, x) <= 101), 'riquadro coperto'));
+    assert.strictEqual(C.hexes(null, { list: [], size: 100, ref: 37.9 }).length, 0); const mix = C.hexes(null, { size: 100, ref: 37.9, list: [{ gen: 4, lat: 37.9, lon: 14, dbm: -80, n: 1 }, { gen: 5, lat: 37.9, lon: 14, dbm: -90, n: 1 }] }); assert.strictEqual(mix.length, 1); assert.strictEqual(mix[0].gen, 5, 'a parità di letture si mostra il 5G');
     assert.strictEqual(C.hexes(agg, { size: 100, ref: 37.9, plmn: '22201' }).length, 0); assert.strictEqual(C.hexes(agg, { size: 100, ref: 37.9, gen: 5 }).length, 0); assert.ok(C.hexes(agg, { size: 400, ref: 37.9 }).length < h.length / 4);
     assert.ok(C.HEX_BY_ZOOM(17) < C.HEX_BY_ZOOM(13) && C.HEX_BY_ZOOM(13) < C.HEX_BY_ZOOM(9));
 });

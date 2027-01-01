@@ -494,7 +494,7 @@ Da solo, il percorso legge la copertura ogni 10 s; insieme alle antenne segue l'
 
 Mostra che segnale hai, trova le antenne attorno a te e disegna la copertura. Le letture dal vivo ci sono solo nell'app Android; sul sito puoi aprire un archivio esportato dal telefono. Le immagini usano dati inventati.
 
-**In questo capitolo:** [le pagine](#le-pagine) · [trovare le antenne](#trovare-le-antenne) · [simboli della mappa](#simboli-della-mappa) · [spenta, misurata, stimata](#spenta-misurata-stimata) · [cerchio e portata](#il-cerchio-margine-non-portata) · [come si calcola la posizione](#come-si-calcola-la-posizione) · [confermare](#confermare-o-correggere-una-posizione) · [copertura stimata](#copertura-stimata-calcolo-e-affidabilità) · [esportare](#esportare-e-importare)
+**In questo capitolo:** [le pagine](#le-pagine) · [trovare le antenne](#trovare-le-antenne) · [cosa vedere sulla mappa](#cosa-vedere-sulla-mappa) · [simboli della mappa](#simboli-della-mappa) · [cerchio e portata](#il-cerchio-e-la-portata) · [come si calcola la posizione](#come-si-calcola-la-posizione) · [confermare](#confermare-o-correggere-una-posizione) · [copertura stimata](#copertura-stimata-calcolo-e-affidabilità) · [esportare](#esportare-e-importare)
 
 #### Le pagine
 
@@ -575,7 +575,7 @@ Tocca un'antenna, sulla mappa o nell'elenco **Antenne trovate**, per aprire la s
 
 | Voce | Significato |
 |---|---|
-| Errore circa ±… | Il [margine](#il-cerchio-margine-non-portata) della posizione |
+| Errore circa ±… | Il [margine](#il-cerchio-e-la-portata) della posizione |
 | Letture, punti | Quante volte è stata letta e in quanti punti diversi, di circa 25 m |
 | Celle viste | Un'antenna ha più celle: di solito tre direzioni, su una o più bande |
 | Lati su 8 | Da quante direzioni l'hai vista: 8 vuol dire tutto attorno |
@@ -592,62 +592,108 @@ Un servizio in primo piano, separato da quello di GPS Tracking ma collegabile, l
 
 </details>
 
-#### Simboli della mappa
+#### Cosa vedere sulla mappa
 
 <p align="center">
-  <img src="docs/img/reti-simboli.webp" width="300" alt="Simboli numerati da 1 a 7">
-  <img src="docs/img/reti-conferma.webp" width="300" alt="Simboli numerati da 8 a 11">
+  <img src="docs/img/reti-livelli.webp" width="240" alt="I quattro tasti dei livelli con le loro opzioni">
+  <img src="docs/img/reti-schermo.webp" width="240" alt="Tutti i livelli insieme a schermo intero">
+  <img src="docs/img/reti-legenda.webp" width="240" alt="La legenda sulla mappa">
 </p>
-<p align="center"><sub>Antenne, settori e letture &nbsp;·&nbsp; Margine, conferme e punto migliore</sub></p>
+<p align="center"><sub>I livelli e le loro opzioni &nbsp;·&nbsp; Tutti insieme a schermo intero &nbsp;·&nbsp; La legenda ⓘ</sub></p>
+
+Quattro tasti, **ognuno indipendente**: accendine uno, due o tutti insieme. A schermo intero (⛶) gli stessi tasti stanno in fondo alla mappa.
+
+<p align="center">
+  <img src="docs/img/reti-livello-antenne.webp" width="200" alt="Solo antenne">
+  <img src="docs/img/reti-livello-misure.webp" width="200" alt="Solo misure">
+  <img src="docs/img/reti-livello-stima.webp" width="200" alt="Solo stima">
+  <img src="docs/img/reti-livello-portata.webp" width="200" alt="Solo portata">
+</p>
+<p align="center"><sub>Antenne &nbsp;·&nbsp; Misure (punti ed esagoni) &nbsp;·&nbsp; Stima &nbsp;·&nbsp; Portata: la stessa zona</sub></p>
+
+| | 📡 Antenne | ⬡ Misure | 🌈 Stima | 📶 Portata |
+|---|---|---|---|---|
+| **Domanda** | Dove sono? | Che segnale **ho avuto**? | Che segnale **troverei**? | Fin dove arriva **questa antenna**? |
+| **Cosa vedi** | Icone e cerchio del margine | Punti, esagoni o tutti e due | Colore sfumato | Contorno di una zona |
+| **Da dove viene** | Calcolo sulle letture | **Solo letture vere** | Letture più modello di ogni antenna | Pieno: letture vere. Tratteggio: stima |
+| **Dove non sei passato** | – | Vuoto | Colorato, più trasparente dove è meno certo | Tratteggio |
+| **Toccando** | Scheda dell'antenna | Punto: potenza, ora e cella. Esagono: media e numero di letture | Valore e margine | – |
+
+**Le opzioni** compaiono sotto i tasti quando il livello è acceso:
+
+- **Misure → Punti:** ogni punto è una lettura, da tutte le registrazioni. Se in vista sono più di 4000 se ne mostra una parte.
+- **Misure → Esagoni:** la media delle letture in quell'area. **Non sono celle:** sono riquadri uguali tra loro che cambiano con lo zoom, da 40 m (dal centro al vertice) da vicino a 6,4 km. Se dentro ci sono più reti si mostra quella letta più spesso, con una leggera preferenza per il 5G.
+- **Portata → Dove la usi / Fin dove si sente, Tutte le antenne, Per settore:** vedi [il cerchio e la portata](#il-cerchio-e-la-portata).
+- **Ombra dei rilievi** (*Stima* e *Portata*) tiene conto delle montagne. La prima volta in una zona serve la rete.
+
+**I filtri valgono per tutti i livelli**, antenne comprese:
+
+- **Tutte, 5G, 4G, 2G.** Il 3G compare solo se è stato letto.
+- **Operatore:** se ne guarda uno alla volta. Con più operatori in archivio compare il menù.
+- **Tutte le letture / Solo questa registrazione.** Aprendo un rilevamento salvato si passa a *Solo questa registrazione*; un tocco riporta a tutto l'archivio.
+
+#### Simboli della mappa
+
+La stessa spiegazione, più breve, è nell'app: tocca **ⓘ** sulla mappa.
+
+<p align="center">
+  <img src="docs/img/reti-simboli.webp" width="300" alt="Simboli numerati da 1 a 6">
+  <img src="docs/img/reti-conferma.webp" width="300" alt="Simboli numerati da 7 a 12">
+</p>
+<p align="center"><sub>Antenne e letture &nbsp;·&nbsp; Margine, dubbi, conferme e punto migliore</sub></p>
 
 | N. | Simbolo | Significato |
 |---|---|---|
 | 1 | 📡 su cerchio **azzurro** | Antenna **in uso** adesso |
 | 2 | 📡 su cerchio **scuro** | Altra antenna trovata. Sotto: nome o codice e margine. Più chiara se la stima è scarsa |
-| 3 | **Spicchi** | **Direzioni** in cui puntano le sue celle. La lunghezza è fissa, scelta per leggerli bene: **non è la portata** |
-| 4 | **Punti** colorati | **Una lettura vera** ciascuno, lungo il percorso della registrazione mostrata. Grigio: nessun segnale. Tocca per ora, potenza e cella |
-| 5 | 📵 e 📶 | Dove il segnale si è **perso** e dove è **tornato** |
-| 6 | Punto **blu** | Sei tu. Un alone blu compare se il GPS ha un errore oltre 15 m |
-| 7 | **Linea tratteggiata** | Ti collega all'antenna in uso |
-| 8 | **Cerchio** attorno all'antenna | **Margine della posizione**, non portata. Tratteggiato se l'affidabilità è bassa. Bordo giallo dell'icona: antenna scelta |
-| 9 | 🗼 in un **riquadro bianco** | Traliccio di OpenStreetMap, da abbinare. Su cerchio, al posto di 📡: posizione **confermata** |
-| 10 | **Rombo viola** | Posizione secondo OpenCelliD o beaconDB, con il suo raggio |
-| 11 | ⭐ | Il punto migliore trovato nelle tue letture |
-| – | **?** tratteggiato | Seconda posizione possibile. Compare quando scegli l'antenna |
-| – | **Esagoni** | Potenza media misurata in quell'area, con *Misurata* |
+| 3 | **Punti** colorati | **Una lettura vera** ciascuno. Grigio: nessun segnale. Tocca per ora, potenza e cella |
+| 4 | 📵 e 📶 | Dove il segnale si è **perso** e dove è **tornato** |
+| 5 | Punto **blu** | Sei tu. Un alone blu compare se il GPS ha un errore oltre 15 m |
+| 6 | **Linea tratteggiata** sottile | Ti collega all'antenna in uso |
+| 7 | **Cerchio a puntini** | **Margine della posizione**, non portata. Bordo giallo dell'icona: antenna scelta |
+| 8 | 🗼 in un **riquadro bianco** | Traliccio di OpenStreetMap, da abbinare. Su cerchio, al posto di 📡: posizione **confermata** |
+| 9 | **Rombo viola** | Posizione secondo OpenCelliD o beaconDB, con il suo raggio |
+| 10 | ⭐ | Il punto migliore trovato nelle tue letture |
+| 11 | **?** tratteggiato | **Seconda posizione possibile**, unita alla prima da una linea. Anche l'etichetta lo dice: «±60 m o «?»» |
+| 12 | **✕** rossa | **Lettura anomala** dell'antenna scelta (o in uso): non conta nella sua posizione. Si vede con *Misure* |
+| – | **Esagoni** | Potenza media misurata in quell'area, con *Misure* |
+| – | **Contorno** pieno e tratteggiato | [Portata](#il-cerchio-e-la-portata): zona letta davvero e zona stimata |
 
-Pulsanti: ⛶ schermo intero, ◎ centra su di te, ⤢ inquadra tutto. Da 🗂️ (i livelli) scegli mappa stradale o topografica e accendi o spegni percorso, settori e curve di livello. Con più di 12 antenne in vista il cerchio si disegna solo per quella in uso e per quella scelta.
+Pulsanti: ⛶ schermo intero, ◎ centra su di te, ⤢ inquadra tutto, ⓘ legenda. Da 🗂️ scegli mappa stradale o topografica e le curve di livello. Con più di 12 antenne in vista il cerchio si disegna solo per quella in uso e per quella scelta; il «?» compare da vicino, o sempre per quella scelta e quella in uso.
 
-#### Spenta, misurata, stimata
+#### Il cerchio e la portata
+
+<p align="center"><img src="docs/img/margine-portata.svg" width="720" alt="A sinistra il cerchio del margine, a destra la portata con la parte letta e quella stimata"></p>
+
+Sono due cose diverse, e sulla mappa hanno due aspetti diversi.
+
+**Il cerchio a puntini** risponde a **«dove si trova l'antenna?»**. «±80 m» vuol dire che probabilmente è entro 80 m dal simbolo. Più letture da più lati lo **restringono**. Se è più piccolo dell'icona resta nascosto: ingrandisci la mappa o leggi il numero sotto il simbolo. Il valore minimo è 30 m.
+
+**La portata** risponde a **«fin dove arriva?»**. Non è un cerchio: dipende da direzione, banda, rilievi e antenne vicine.
 
 <p align="center">
-  <img src="docs/img/reti-cov-spenta.webp" width="220" alt="Copertura spenta">
-  <img src="docs/img/reti-cov-misurata.webp" width="220" alt="Copertura misurata a esagoni">
-  <img src="docs/img/reti-cov-stimata.webp" width="220" alt="Copertura stimata con gradiente">
+  <img src="docs/img/reti-portata-usa.webp" width="200" alt="Portata: dove la usi">
+  <img src="docs/img/reti-portata-sente.webp" width="200" alt="Portata: fin dove si sente">
+  <img src="docs/img/reti-portata-settori.webp" width="200" alt="Portata divisa per settore">
+  <img src="docs/img/reti-portata-tutte.webp" width="200" alt="Portata di tutte le antenne">
 </p>
-<p align="center"><sub>Spenta &nbsp;·&nbsp; Misurata &nbsp;·&nbsp; Stimata: la stessa zona</sub></p>
+<p align="center"><sub>Dove la usi &nbsp;·&nbsp; Fin dove si sente &nbsp;·&nbsp; Per settore &nbsp;·&nbsp; Tutte le antenne</sub></p>
 
-| | 🚫 Spenta | ⬡ Misurata | 🌈 Stimata |
-|---|---|---|---|
-| **Cosa vedi** | Solo antenne, percorso e simboli | Esagoni colorati | Gradiente semitrasparente |
-| **Da dove viene** | – | **Media delle letture** fatte dentro l'esagono | **Calcolo**: letture più modello di ogni antenna |
-| **Dove non sei passato** | – | Vuoto | Colorato, sempre più trasparente dove è meno certo |
-| **Usala per** | Guardare bene le antenne | Sapere che segnale **hai avuto** | Farti un'idea di che segnale **troveresti** |
-| **Toccando** | – | Media e numero di letture | Valore stimato e margine |
+| Segno o tasto | Significato |
+|---|---|
+| **Contorno pieno** | Zona dove il telefono ha **letto davvero** quell'antenna |
+| **Tratteggio** | Zona dove arriva **secondo la stima** |
+| **Dove la usi** | Dove quell'antenna è la più forte tra quelle trovate: lì il telefono di solito sceglie lei |
+| **Fin dove si sente** | Dove il segnale supera −110 dBm, anche se un'altra antenna è più forte. È una zona più ampia |
+| **Per settore** | Una zona per ogni direzione in cui punta l'antenna, con un colore ciascuna |
+| **Tutte le antenne** | La zona di ogni antenna in vista. Colori diversi per quelle vicine |
 
-- **Gli esagoni non sono celle.** Sono riquadri di misura, uguali tra loro. Cambiano con lo zoom: dal centro al vertice da 40 m, da vicino, fino a 6,4 km. Se dentro ci sono più reti si mostra quella letta più spesso.
-- **Tutte, 5G, 4G, 2G** filtrano la rete. Il 3G compare solo se è stato letto.
-- **Operatore:** se ne guarda uno alla volta. Con più operatori in archivio compare il menù.
-- **Archivio o registrazione:** con *Stimata* e una registrazione aperta puoi usare solo le sue letture. Non importa se avevi registrato anche il percorso GPS.
-- **Ombra dei rilievi** (*Stimata*) tiene conto delle montagne. La prima volta in una zona serve la rete.
+1. Accendi **📶 Portata**. Vedi quella dell'antenna **in uso**.
+2. **Tocca un'altra antenna** per vedere la sua.
+3. Sotto i tasti leggi la distanza massima e la superficie: «fino a 3,8 km, circa 14 km²».
 
-#### Il cerchio: margine, non portata
-
-<p align="center"><img src="docs/img/margine-portata.svg" width="720" alt="A sinistra il cerchio del margine, a destra la portata a tre settori"></p>
-
-Il cerchio risponde a **«dove si trova l'antenna?»**. «±80 m» vuol dire che probabilmente è entro 80 m dal simbolo. Più letture da più lati lo **restringono**. Se è più piccolo dell'icona resta nascosto: ingrandisci la mappa o leggi il numero sotto il simbolo. Il valore minimo è 30 m.
-
-**«Fin dove arriva?»** è un'altra domanda. La portata va da centinaia di metri in città a molti chilometri in campagna e non è un cerchio: dipende da direzione, banda e ostacoli. Oggi l'app non disegna la portata di una singola antenna. La mappa *Stimata* mostra la copertura di tutte insieme.
+> [!NOTE]
+> «Dove la usi» confronta solo le antenne **che hai già trovato**: se ne manca una, la zona delle altre risulta più grande del vero. Il calcolo è quello della [copertura stimata](#copertura-stimata-calcolo-e-affidabilità), e oltre 3 km dalle letture si ferma. In simulazione (terreno piano) il contorno dà la risposta giusta in circa 8 punti su 10.
 
 #### Come si calcola la posizione
 
@@ -655,11 +701,12 @@ Il cerchio risponde a **«dove si trova l'antenna?»**. «±80 m» vuol dire che
 
 L'idea è quella della **triangolazione con le distanze**, ma la potenza dà una distanza molto incerta. Perciò l'app non incrocia linee esatte: prova migliaia di posizioni e per ognuna calcola quanto sia probabile leggere proprio i valori che hai letto.
 
-1. **Raccoglie.** Ogni lettura unisce posizione, cella e potenza. Le letture entro circa 25 m diventano una media: un valore anomalo isolato pesa meno.
+1. **Raccoglie.** Ogni lettura unisce posizione, cella e potenza. Le letture entro circa 25 m diventano una media.
 2. **Aggiunge le vicine.** Il telefono sente anche altre celle, senza codice. L'app le riconosce da canale e PCI se le hai già usate in zona.
 3. **Confronta.** Per ogni posizione possibile calcola la potenza attesa: cala con la distanza, è più alta davanti a un settore. Quanto cala e dove puntano i settori si ricavano dalle letture stesse.
 4. **Usa il tempo di risposta (TA)**, se il modem lo comunica: dà la distanza a passi di circa 78 m e pesa molto.
-5. **Sceglie** il centro della zona più probabile. Il cerchio contiene il 68% della probabilità calcolata.
+5. **Scarta le anomalie.** Trovata una prima posizione, toglie le letture che non si spiegano e rifà il calcolo senza.
+6. **Sceglie** il centro della zona più probabile. Il cerchio contiene il 68% della probabilità calcolata.
 
 **Cosa succede alle misure poco realistiche**
 
@@ -670,22 +717,25 @@ L'idea è quella della **triangolazione con le distanze**, ma la potenza dà una
 | Letture molto discordi | **Tutte pesano meno** e il cerchio si allarga |
 | Distanza da TA assurda | Conta pochissimo. Se il modem dà sempre zero, il TA non si usa |
 | Segnale riflesso | Il TA può risultare più lungo: lo scarto è previsto |
-| Potenza anomala in un punto isolato | **Non viene scartata**: è attenuata dalle medie, ma può spostare un po' la stima |
+| **Potenza anomala in un punto** (telefono coperto, galleria breve) | **Scartata** se è molto diversa da quella dei punti entro 130 m, o impossibile per quella distanza. Al massimo una lettura su cinque. La scheda dice quante sono, la mappa le segna con ✕. Restano in archivio e nelle altre mappe |
+| Potenza bassa in tutta una zona | **Non scartata**: se anche i punti vicini sono bassi è un ostacolo vero |
 | Montagne | Contano nella copertura stimata, **non ancora** nella posizione dell'antenna |
 
-**Quanto è precisa.** Risultati di 40–60 prove simulate per caso, con antenna tra 150 e 800 m, in piano. Dal vero può andare peggio.
+**Quanto è precisa.** Risultati di 60 prove simulate per caso, con antenna tra 150 e 800 m, in piano. Dal vero può andare peggio.
 
-| Situazione | Errore tipico | Cerchio tipico | Antenna dentro il cerchio |
-|---|---|---|---|
-| Giro in città, con TA | 10–15 m | 30 m | quasi sempre |
-| Giro in città, senza TA | 25 m | 50 m | 9 volte su 10 |
-| Lo stesso, con 1 lettura su 10 falsata di 25 dB | 30 m | 50 m | 9 volte su 10 |
-| Strada dritta, con TA | 130 m | 60 m | **circa 1 su 2** |
-| Strada dritta, senza TA | 330 m | 260 m | **poco più di 1 su 2** |
-| Poche letture vicine | 460 m | 800 m | 8 volte su 10 |
+| Situazione | Errore tipico | Cerchio tipico | Antenna dentro il cerchio | …contando anche il «?» |
+|---|---|---|---|---|
+| Giro in città, con TA | 10 m | 30 m | quasi sempre | – |
+| Giro in città, senza TA | 25 m | 50 m | 19 volte su 20 | – |
+| Lo stesso, con 1 lettura su 10 falsata di 25 dB | 35 m | 50 m | 8 volte su 10 | – |
+| Strada dritta, con TA | 50 m | 55 m | **circa 1 su 2** | 9 volte su 10 |
+| Strada dritta, senza TA | 160 m | 150 m | **meno di 1 su 2** | 7 volte su 10 |
+| Poche letture vicine | 470 m | 400 m | **circa 1 su 2** | – |
+
+Lo scarto delle anomalie riconosce circa metà delle letture falsate, di solito le più evidenti. Con letture pulite quasi non interviene.
 
 > [!IMPORTANT]
-> Su una **strada dritta** le letture non dicono se l'antenna è a destra o a sinistra. Il cerchio vale per il lato scelto, che può essere quello sbagliato. Quasi sempre l'app se ne accorge: scegli l'antenna e guarda se compare il «**?**» dall'altra parte. Una traversa risolve il dubbio.
+> Su una **strada dritta** le letture non dicono se l'antenna è a destra o a sinistra. Il cerchio vale per il lato scelto, che può essere quello sbagliato. Quasi sempre l'app se ne accorge: guarda se sulla mappa c'è il «**?**» dall'altra parte. Una traversa risolve il dubbio.
 
 #### Confermare o correggere una posizione
 
@@ -709,7 +759,7 @@ Una posizione confermata mostra 🗼 e non ha più margine. Migliora anche la co
 </p>
 <p align="center"><sub>Gradiente della potenza &nbsp;·&nbsp; Esportazione</sub></p>
 
-Tocca la mappa per leggere il valore e il suo margine. Sotto il selettore trovi l'**errore verificato** sulle tue letture. Se la mappa è troppo lontana l'app chiede di avvicinarla.
+Tocca la mappa per leggere il valore e il suo margine. Sotto i tasti trovi l'**errore verificato** sulle tue letture. Se la mappa è troppo lontana l'app chiede di avvicinarla.
 
 <details>
 <summary>🔧 Come si calcola e quanto è affidabile</summary>
@@ -724,14 +774,16 @@ L'app nasconde a turno una parte delle letture, la prevede con le altre e mostra
 
 #### Esportare e importare
 
-In *Archivio: esporta e importa*, sotto **Esporta la mappa**, scegli antenne, copertura o tutte e due, su tutta la zona letta o su quella dello schermo:
+In *Archivio: esporta e importa*, sotto **Esporta la mappa**, scegli **antenne**, **copertura stimata** e **portata**, anche insieme, su tutta la zona letta o su quella dello schermo. Valgono i filtri scelti sopra la mappa; la portata segue *Dove la usi / Fin dove si sente* e *Per settore*:
 
 | Formato | Contenuto |
 |---|---|
-| KMZ | Immagine già posizionata, legenda e antenne, per Google Earth (solo antenne: KML) |
-| GeoJSON | Aree `tipo: "copertura"` con `rete`, `livello` (1–5), `nome`, `dbm_min`, `dbm_max`, `operatore` e colore; punti `tipo: "antenna"` |
+| KMZ | Immagine già posizionata, legenda, antenne e aree della portata, per Google Earth (senza copertura: KML) |
+| GeoJSON | Aree `tipo: "copertura"` con `rete`, `livello` (1–5), `nome`, `dbm_min`, `dbm_max`, `operatore` e colore; punti `tipo: "antenna"`; aree `tipo: "portata"` con `zona` (*letta* o *stimata*), `criterio`, `antenna`, `direzione`, `distanza_max_m`, `area_km2` |
 | GeoTIFF | Griglia WGS 84 a tre bande: potenza (dBm), incertezza (dB), rete (2, 3, 4, 5); −9999 = nessun dato |
 | PNG | Zip con immagine trasparente, `.pgw`, `.prj`, bordi in JSON e legenda |
+
+Con GeoTIFF e PNG antenne e portata sono file GeoJSON a parte, nello stesso zip.
 
 **Esporta e importa.** L'archivio completo (JSON) si apre su un altro telefono o sul sito; le letture escono in CSV. Questi file contengono i luoghi dove sei passato.
 
