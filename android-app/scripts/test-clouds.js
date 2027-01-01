@@ -57,6 +57,14 @@ ok('seeing: peggiora col vento in quota, al suolo e con gli strati turbolenti', 
     assert.strictEqual(A.jet(air(h => h / 100).levels).p, 200);
     assert.strictEqual(A.seeing({ levels: [] }, 0), null);
 });
+ok('strato cattivo e secondo indice', () => {
+    const lv = temps => temps.map(([h, temp]) => ({ h, temp }));
+    const bad = A.badLayer(lv([[100, 20], [1000, 16], [2000, 12], [3000, 3], [4000, -1], [5000, -5]]), 0);
+    assert.deepStrictEqual([bad.base, bad.top, +bad.gradient.toFixed(1)], [2000, 3000, 0.9]);
+    assert.strictEqual(A.badLayer(lv([[1000, 10], [2000, 9], [3000, 8]]), 0), null);
+    assert.strictEqual(A.seeing2(1, [], null), 1);
+    assert.ok(A.seeing2(1, [{}, {}], bad) > 1.4);
+});
 ok('acqua precipitabile, trasparenza, magnitudine limite e rugiada', () => {
     const o = air(() => 10), w = A.pwv(o.levels, 0);
     assert.ok(w > 8 && w < 35, 'pwv ' + w);

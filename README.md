@@ -177,12 +177,19 @@ Risponde alla domanda «stanotte si vede?» e dice a che ora.
 | **Meteo sul posto** | Temperatura, percepita, umidità, rugiada, vento, raffiche, pressione, pioggia, visibilità, zero termico, rischio condensa |
 | **Perché quel voto** | Quanti punti tolgono nuvole, Luna, umidità, visibilità, pioggia |
 | **Astrofotografia** | Seeing, trasparenza, magnitudine limite, Via Lattea, voto per profondo cielo e per pianeti, corrente a getto, strati turbolenti, acqua precipitabile, aerosol, polveri, profilo di vento e umidità per quota |
-| **Tabella per astrofotografi** | Gli stessi parametri ora per ora, colorati da verde (bene) a rosso |
+| **Tabella per astrofotografi** | Tre giorni, un'ora per riga: nubi basse, medie e alte, arcsec, indice 1 e 2, corrente a getto, strati cattivi, temperatura, umidità, corpi celesti, trasparenza, magnitudine limite, vento, raffiche, ΔT rugiada. **⛶** la apre a schermo intero |
+| **📖 Legenda** | Sotto la tabella: significato di ogni colonna, valori ottimali e valori tipici per stagione e ambiente |
 | **Cosa vedere** | Luna, pianeti e oggetti alti a quell'ora, secondo nuvole e luminosità del cielo |
 | **Comfort e attrezzatura** | Cosa portare: freddo, condensa sulle lenti, vento, pioggia |
 | **Tramonto, alba, mare di nuvole** | Quanto è probabile un cielo colorato o trovarsi sopra le nuvole all'alba |
 | **Confronto tra località** | Il voto della stessa notte nelle tue località predefinite, dalla migliore |
 | **Accordo tra i modelli** | Quanto ECMWF, GFS e ICON prevedono la stessa cosa |
+
+**Leggere la tabella:** l'ora è gialla di giorno, azzurra al crepuscolo e blu scuro di notte; 🌙 segna la Luna sopra l'orizzonte. Nubi chiare = coperto; indici verdi = bene; getto rosso = forte. Toccando una riga la pagina si porta su quell'ora. Nei corpi celesti `L--MJ-U--` significa che sopra l'orizzonte ci sono Luna, Marte, Giove e Urano.
+
+<p align="center">
+  <img src="docs/img/nuvole-legenda.webp" width="240" alt="La legenda">
+</p>
 
 > [!NOTE]
 > Seeing, trasparenza, magnitudine limite, strati turbolenti e mare di nuvole sono **stime** calcolate dall'app con i dati in quota di Open-Meteo: non sono misure e non coincidono per forza con quelle di siti come meteoblue, che usano modelli propri. Le raffiche sono previste solo al suolo.
@@ -714,7 +721,7 @@ cd android && ./gradlew :app:assembleDebug
 
 ## 🔢 Versioni
 
-Formato **`MAGGIORE.MINORE.CORREZIONE.BUILD`**, per esempio `3.20.0.53`.
+Formato **`MAGGIORE.MINORE.CORREZIONE.BUILD`**, per esempio `3.21.0.54`.
 
 | Numero | Quando avanza |
 |---|---|

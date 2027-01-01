@@ -82,6 +82,21 @@
         const r0 = Math.pow(0.423 * k * k * j, -0.6);
         return 0.98 * 5e-7 / r0 * 206265;
     }
+    /**
+     * Strato «cattivo»: dove la temperatura cambia più in fretta con la quota (oltre 0,5 K ogni 100 m), da 500 m
+     * sopra il suolo a 15 km. Si indica solo il tratto più ripido tra due livelli del modello.
+     */
+    function badLayer(levels, ground) {
+        const lv = levels.filter(l => l.temp !== null && l.h >= ground + 500 && l.h <= 15000), steps = [];
+        for (let i = 1; i < lv.length; i++) if (lv[i].h - lv[i - 1].h >= 50) steps.push({ base: lv[i - 1].h, top: lv[i].h, g: Math.abs(lv[i].temp - lv[i - 1].temp) / (lv[i].h - lv[i - 1].h) * 100 });
+        let top = -1;
+        steps.forEach((s, i) => { if (s.g > 0.5 && (top < 0 || s.g > steps[top].g)) top = i; });
+        if (top < 0) return null;
+        return { base: steps[top].base, top: steps[top].top, gradient: steps[top].g };
+    }
+    /** Secondo indice: lo stesso seeing, penalizzato da strati turbolenti e salti di temperatura */
+    const seeing2 = (see, turb, bad) => (see === null ? null : see * (1 + 0.15 * Math.min(4, turb.length) + (bad ? 0.8 * Math.max(0, bad.gradient - 0.65) : 0)));
+
     const SCALE = ['pessimo', 'scarso', 'discreto', 'buono', 'ottimo'];
     const seeingScore = s => (s === null ? null : s < 1 ? 5 : s < 1.5 ? 4 : s < 2 ? 3 : s < 2.8 ? 2 : 1);
     const label = score => (score === null ? '—' : SCALE[score - 1]);
@@ -146,5 +161,5 @@
         return Math.round(100 * clamp(shape * (1 - (h.low || 0) / 100) * ((h.rain || 0) > 0.2 ? 0.3 : 1), 0, 1));
     }
 
-    return { PRESSURE, url, airUrl, parse, jet, turbulence, seeing, seeingScore, label, pwv, extinction, transparencyScore, limitingMag, starCount, dew, astroScores, colorSky };
+    return { PRESSURE, url, airUrl, parse, jet, turbulence, seeing, seeing2, badLayer, seeingScore, label, pwv, extinction, transparencyScore, limitingMag, starCount, dew, astroScores, colorSky };
 });

@@ -229,7 +229,7 @@
         const box = opts.box, doc = document, SunCalc = opts.SunCalc;
         const now = () => (opts.now ? opts.now() : Date.now());
         const open = new Set();   // riquadri richiudibili aperti
-        let state = null, selected = 0, request = 0, sky = null;
+        let state = null, selected = 0, request = 0, sky = null, tableEl = null;
 
         const U = () => root.SkyUnits;
         const Astro = () => root.SkyAstro;
@@ -376,25 +376,136 @@
                     + levels.map(l => `<tr><td class="text-left">${alt(l.h)}</td><td>${wind(l.ws)}</td><td>${dirName(l.wd)}</td><td>${temp(l.temp)}</td><td>${l.rh === null ? '—' : Math.round(l.rh) + '%'}</td><td>${cover(l)}</td></tr>`).join('')
                     + '</tbody></table></div>' + small('Le raffiche sono previste solo al suolo: in quota contano vento e variazioni tra un livello e l\'altro.'));
         }
-        /** Tabella della notte, un'ora per colonna (come i grafici per astrofotografi) */
-        function nightTable(hours) {
-            const A = Astro();
-            if (!A || !state.astro || !state.astro.size) return '';
-            const list = hours.map((h, i) => ({ h, i, x: info(h) })).filter(c => c.x.sunAlt < -6);
-            if (!list.length) return '';
-            const tone = s => (s === null || s === undefined ? '' : s >= 4 ? 'background:#064e3b' : s === 3 ? 'background:#3f3f10' : 'background:#5f1d1d');
-            const cover = v => (v === null ? '' : v <= 20 ? 'background:#064e3b' : v <= 60 ? 'background:#3f3f10' : 'background:#5f1d1d');
-            const line = (name, f) => `<tr><th class="text-left font-normal text-slate-400 pr-2 sticky left-0 bg-slate-900 whitespace-nowrap">${name}</th>` + list.map(c => { const [v, style] = f(c.h, c.x); return `<td data-cl-hour="${c.i}" class="px-1 text-center cursor-pointer ${c.i === selected ? 'outline outline-1 outline-cyan-400' : ''}" style="${style ? style + ';color:#f8fafc' : ''}">${v}</td>`; }).join('') + '</tr>';
-            const pct = k => h => [h[k] === null ? '—' : Math.round(h[k]), cover(h[k])];
-            return fold('table', 'Tabella per astrofotografi', '<div class="overflow-x-auto"><table class="text-[11px] text-slate-100 border-separate" style="border-spacing:1px">'
-                + line('Ora', h => [hhmm(h.t).slice(0, 2)]) + line('Nubi alte %', pct('high')) + line('Nubi medie %', pct('mid')) + line('Nubi basse %', pct('low'))
-                + line('Seeing ″', (h, x) => (x.o ? [dec(x.see, 1), tone(A.seeingScore(x.see))] : ['—'])) + line('Trasparenza', (h, x) => (x.o ? [A.transparencyScore(x.ext), tone(A.transparencyScore(x.ext))] : ['—']))
-                + line('Mag. limite', (h, x) => [x.o && x.lm !== null ? dec(x.lm, 1) : '—'])
-                + line(`Getto ${windU()}`, (h, x) => [x.jet ? wind(x.jet.ws) : '—']) + line(`Vento ${windU()}`, (h, x) => [x.o ? wind(x.o.wind) : '—']) + line(`Raffiche ${windU()}`, (h, x) => [x.o ? wind(x.o.gust) : '—'])
-                + line('Temp.', h => [h.temp === null ? '—' : Math.round(U() ? U().temp(h.temp) : h.temp)]) + line('Umidità %', h => [h.rh === null ? '—' : Math.round(h.rh), h.rh > 85 ? 'background:#5f1d1d' : ''])
-                + line('ΔT rugiada', h => { const d = A.dew(h.temp, h.dew); return d ? [dec(d.spread, 0), d.level === 'alto' ? 'background:#5f1d1d' : d.level === 'medio' ? 'background:#3f3f10' : ''] : ['—']; })
-                + '</table></div>' + small('Verde = favorevole. Trasparenza da 1 (pessima) a 5 (ottima). Seeing, trasparenza e magnitudine limite sono stime calcolate dai dati del modello, non misure.'));
+        // ---------- Tabella per astrofotografi (una riga per ora, 3 giorni) ----------
+        const ms = k => (k === null || k === undefined ? null : k / 3.6);
+        const speed = m => wind(m * 3.6);                                   // m/s → unità scelta
+        const paint = (bg, dark) => `background:${bg};color:${dark ? '#0b1020' : '#fff'}`;
+        /** Blu scuro (sereno) → giallo chiaro (coperto), come nei grafici per astrofili */
+        function cloudPaint(v) {
+            const stops = [[0, [2, 2, 72]], [30, [70, 70, 104]], [60, [140, 140, 144]], [100, [240, 240, 198]]];
+            let i = 1;
+            while (i < stops.length - 1 && v > stops[i][0]) i++;
+            const [a, x] = stops[i - 1], [b, y] = stops[i], f = Math.max(0, Math.min(1, (v - a) / (b - a)));
+            return paint(`rgb(${x.map((c, k) => Math.round(c + (y[k] - c) * f)).join(',')})`, v >= 72);
         }
+        const INDEX_PAINT = [null, paint('#b93a32'), paint('#d9822b'), paint('#d4d62a', true), paint('#63cc34', true), paint('#2fb84a', true)];
+        const jetPaint = m => (m < 15 ? paint('#2fb84a', true) : m < 25 ? paint('#c9b52a', true) : m < 35 ? paint('#d9822b', true) : paint('#b94a4a'));
+        const altPaint = m => paint(m < 2000 ? '#7d8256' : m < 4000 ? '#6f8a72' : m < 7000 ? '#5f8a8a' : '#4887ad');
+        const gradPaint = g => paint(g < 0.65 ? '#a2d733' : g < 0.85 ? '#d4c22a' : '#d9822b', true);
+        const LETTERS = [['L', 'Luna'], ['M', 'Mercurio', 'mer'], ['V', 'Venere', 'ven'], ['M', 'Marte', 'mar'], ['J', 'Giove', 'jup'], ['S', 'Saturno', 'sat'], ['U', 'Urano', 'ura'], ['N', 'Nettuno', 'nep'], ['P', 'Plutone']];
+        /** «L--MJ-U--»: la lettera compare se il corpo è sopra l'orizzonte */
+        function bodies(t, moonUp) {
+            const E = root.SkyEphemeris && root.SkyEphemeris.astro, A = root.SkyStarMap && root.SkyStarMap.astro;
+            if (!sky || !E || !A) return null;
+            const up = (ra, dec) => E.equToHor(ra, dec, t, state.lat, state.lon).alt > 0;
+            return LETTERS.map(([letter, name, id]) => {
+                let on;
+                if (name === 'Luna') on = moonUp;
+                else if (name === 'Plutone') on = up(308.5 + 1.8 * (new Date(t).getUTCFullYear() - 2027), -22.8);   // posizione approssimata: si muove pochissimo
+                else { const g = A.planetGeo(sky.planets, id, t); on = up(g.ra, g.dec); }
+                return on ? letter : '-';
+            }).join('');
+        }
+        const dayStart = t => Math.floor((t + state.parsed.offset) / (24 * HOUR)) * 24 * HOUR - state.parsed.offset;
+        /** Intestazione di un giorno: alba, tramonto, Luna */
+        function dayLine(start) {
+            const noon = start + 12 * HOUR, s = SunCalc.getTimes(new Date(noon), state.lat, state.lon), illum = SunCalc.getMoonIllumination(new Date(noon)).fraction;
+            let rise = null, set = null, up = moonOf(start).alt > 0;
+            for (let t = start + HOUR / 12; t < start + 24 * HOUR; t += HOUR / 12) {
+                const u = moonOf(t).alt > 0;
+                if (u !== up) { if (u) rise = rise || t; else set = set || t; up = u; }
+            }
+            const name = new Date(noon + state.parsed.offset).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+            return `<b class="text-white">${name.charAt(0).toUpperCase() + name.slice(1)}</b> · alba ${clock(s.sunrise && s.sunrise.getTime())} · tramonto ${clock(s.sunset && s.sunset.getTime())} · Luna sorge ${clock(rise)} · tramonta ${clock(set)} · fase ${Math.round(illum * 100)}%`;
+        }
+        function tableRows() {
+            const A = Astro(), list = state.parsed.hours.filter(h => h.t >= state.tableStart && h.t < state.tableStart + 72 * HOUR);
+            const cell = (v, style, attr) => `<td class="px-1.5 py-0.5 text-right whitespace-nowrap" style="${style || ''}"${attr || ''}>${v}</td>`;
+            const cloud = v => (v === null ? cell('—') : cell(Math.round(v), cloudPaint(v)));
+            let out = '', day = null;
+            list.forEach(h => {
+                const d = dayStart(h.t), x = info(h);
+                if (d !== day) { day = d; out += `<tr><td colspan="19" class="bg-slate-800 py-1"><div class="sticky left-0 px-1.5 text-[11px] text-slate-300" style="width:max-content;max-width:min(330px, 82vw)">${dayLine(d)}</div></td></tr>`; }
+                const has = x.o && x.o.levels.length, s1 = has ? A.seeingScore(x.see) : null, bad = has ? A.badLayer(x.o.levels, x.ground) : null;
+                const s2 = has ? A.seeingScore(A.seeing2(x.see, x.turb, bad)) : null, jet = has && x.jet ? ms(x.jet.ws) : null, dew = A.dew(h.temp, h.dew);
+                const moonUp = x.moon.alt > 0, hourPaint = x.sunAlt > -0.8 ? paint('#d6d33a', true) : x.sunAlt > -12 ? paint('#0f6fd8') : paint('#05055e');
+                const b = bodies(x.mid, moonUp), tr = has ? A.transparencyScore(x.ext) : null;
+                out += `<tr data-cl-t="${h.t}" class="cursor-pointer"><th class="sticky left-0 px-1.5 py-0.5 text-right font-semibold whitespace-nowrap" style="${hourPaint}">${moonUp ? '🌙 ' : ''}${hhmm(h.t).slice(0, 2)}</th>`
+                    + cloud(h.low) + cloud(h.mid) + cloud(h.high)
+                    + cell(has && x.see !== null ? x.see.toFixed(2) : '—')
+                    + cell(s1 || '—', s1 ? INDEX_PAINT[s1] : '') + cell(s2 || '—', s2 ? INDEX_PAINT[s2] : '')
+                    + (jet === null ? cell('—') : cell(speed(jet), jetPaint(jet)))
+                    + (bad ? cell(dec(U() ? U().alt(bad.base) / 1000 : bad.base / 1000, 1), altPaint(bad.base)) + cell(dec(U() ? U().alt(bad.top) / 1000 : bad.top / 1000, 1), altPaint(bad.top)) + cell(dec(bad.gradient, 1), gradPaint(bad.gradient)) : cell('—') + cell('—') + cell('—'))
+                    + cell(h.temp === null ? '—' : `${Math.round(U() ? U().temp(h.temp) : h.temp)}°`)
+                    + cell(h.rh === null ? '—' : `${Math.round(h.rh)}%`, h.rh > 85 ? paint('#b94a4a') : '')
+                    + `<td class="px-1.5 py-0.5 font-mono whitespace-pre">${b || '…'}</td>`
+                    + cell(tr || '—', tr ? INDEX_PAINT[tr] : '')
+                    + cell(has && x.lm !== null && x.sunAlt < -6 ? dec(x.lm, 1) : '—')
+                    + cell(has ? wind(x.o.wind) : '—') + cell(has ? wind(x.o.gust) : '—')
+                    + (dew ? cell(dec(dew.spread, 0), dew.level === 'alto' ? paint('#b94a4a') : dew.level === 'medio' ? paint('#c9b52a', true) : '') : cell('—'))
+                    + '</tr>';
+            });
+            return out;
+        }
+        function legend() {
+            const v = m => `${speed(m)}`, u = windU(), t = c => `${Math.round(U() ? U().temp(c) : c)}°`, lu = U() && U().altU() === 'ft' ? 'migliaia di piedi' : 'km';
+            const range = (a, b) => `${v(a)}–${v(b)}`;
+            const item = (name, what, good, typical) => `<div class="border-t border-slate-700 pt-2"><div class="text-[12px] font-semibold text-slate-100">${name}</div><p class="text-[12px] text-slate-300">${what}</p><p class="text-[12px] text-emerald-300">${good}</p>${typical ? `<p class="text-[12px] text-slate-400">${typical}</p>` : ''}</div>`;
+            return item('Ora e colori', 'Giallo = giorno, azzurro = crepuscolo, blu scuro = buio. 🌙 = la Luna è sopra l\'orizzonte.', 'Per il profondo cielo servono ore blu scuro senza 🌙.', 'Buio pieno in Italia: circa 5 ore a giugno, fino a 11-12 a dicembre.')
+                + item('Nubi basse, medie, alte (%)', 'Quanta parte del cielo è coperta: basse sotto circa 3 km, medie 3-8 km, alte oltre 8 km (veli sottili). Più la casella è chiara, più è coperto.', 'Ottimo 0-10% · accettabile fino a 30% (soprattutto se solo alte) · oltre 60% si vede poco.', 'Estate: spesso sereno; in montagna cumuli di pomeriggio che si sciolgono la sera. Autunno: molto variabile. Inverno: in pianura nebbie e strati bassi, in montagna spesso sereno sopra. Primavera: instabile. Costa: nubi basse marittime.')
+                + item('Arcsec (seeing)', 'Quanto l\'aria «sfoca» una stella, in secondi d\'arco: più è basso, meglio è. Conta per Luna, pianeti e stelle doppie, poco per le foto a grande campo.', 'Eccezionale sotto 1″ · buono 1-1,5″ · medio 1,5-2″ · scarso 2-3″ · pessimo oltre 3″.', 'Italia: di solito 1,5-3″. Estate meglio (1-2″) · inverno peggio (2-4″) · montagna sopra l\'inversione 1-2″ · pianura 2-3″ · costa con brezza regolare spesso buono.')
+                + item('Indice 1 e Indice 2 (da 1 a 5)', 'Due giudizi sul seeing: il primo dal vento in quota e al suolo; il secondo penalizza anche strati turbolenti e salti di temperatura (scintillio). 5 = ottimo, 1 = pessimo.', 'Ottimo 4-5 · medio 3 · cattivo 1-2. Se i due differiscono molto, aspettati un\'immagine instabile.', 'Più spesso 3-5 d\'estate, 2-3 nelle notti ventose d\'inverno.')
+                + item(`Getto (${u})`, 'Vento massimo tra 9 e 12 km di quota (corrente a getto). Forte significa immagine tremolante.', `Ideale sotto ${v(15)} · buono ${range(15, 25)} · mediocre ${range(25, 35)} · cattivo oltre ${v(35)} ${u}.`, `Sull'Italia, tipicamente: estate ${range(10, 25)} · primavera e autunno ${range(20, 40)} · inverno ${range(30, 60)} ${u}. Più forte al Nord in inverno, debole sotto l'anticiclone estivo.`)
+                + item(`Strati cattivi: base e cima (${lu}), K/100 m`, 'Il tratto di atmosfera dove la temperatura cambia più in fretta con la quota (oltre 0,5 gradi ogni 100 m); se ce ne sono diversi è indicato il più marcato. Lì l\'aria mescolata disturba di più.', 'Meglio assente o sotto 0,65 K/100 m; oltre 0,85 disturba. Uno strato basso (sotto 2 km) pesa più di uno alto.', 'L\'atmosfera «normale» è 0,65, quindi un valore c\'è quasi sempre. Estate: strati bassi dopo giornate calde. Inverno: inversioni in valle e pianura, meglio salire sopra.')
+                + item('Temperatura al suolo', 'A circa 2 m. Serve per vestirsi e per far acclimatare il telescopio.', 'Meglio una notte stabile: cali rapidi deformano le immagini finché l\'ottica non si adatta (20-60 minuti).', `Minime notturne tipiche. Estate: pianura ${t(18)}/${t(24)}, montagna ${t(6)}/${t(14)}, costa ${t(20)}/${t(26)}. Inverno: pianura ${t(-3)}/${t(5)}, montagna ${t(-12)}/${t(0)}, costa ${t(5)}/${t(12)}. Mezze stagioni: ${t(5)}/${t(15)} in pianura.`)
+                + item('Umidità (%)', 'Umidità relativa al suolo. Alta significa foschia e condensa sulle lenti (rosso oltre 85%).', 'Ideale sotto 60% · attenzione 70-85% · condensa probabile oltre 85%.', 'Di notte in pianura spesso 75-95% (inverno e autunno) · estate 55-80% · montagna 30-60% · costa 65-90%.')
+                + item('Corpi celesti', 'L Luna · M Mercurio · V Venere · M Marte · J Giove · S Saturno · U Urano · N Nettuno · P Plutone. La prima M è Mercurio, la seconda Marte; un trattino significa sotto l\'orizzonte.', 'Più alto è il pianeta, meglio si vede. Per il profondo cielo: senza L.', 'La posizione di Plutone è approssimata.')
+                + item('Trasparenza (da 1 a 5)', 'Limpidezza dell\'aria: aerosol, polvere e vapore.', '4-5 per galassie e Via Lattea · 1-2 foschia.', 'Migliore in montagna e dopo un fronte freddo o la pioggia. Primavera ed estate: polvere del Sahara, soprattutto al Sud. Estate afosa in pianura: scarsa. Inverno sereno: ottima.')
+                + item('Magnitudine limite', 'La stella più debole visibile a occhio nudo allo zenit (numero alto = meglio). Dipende da Bortle, Luna, trasparenza e nuvole.', 'Oltre 6 ottimo · 5-6 buono (Via Lattea) · sotto 4 solo stelle luminose.', 'Montagna senza Luna 6-7 · campagna 5,5-6 · periferia 4-5 · città 3-4. Il centro della Via Lattea si vede d\'estate.')
+                + item(`Vento e raffiche (${u})`, 'Al suolo: fa vibrare cavalletto e telescopio.', `Ideale sotto ${v(4)} · gestibile ${range(4, 8)} · difficile oltre ${v(8)} ${u}.`, 'Crinali e passi molto più ventosi; in valle di notte brezza debole.')
+                + item('ΔT rugiada (°C)', 'Differenza tra temperatura e punto di rugiada: vicino a zero, le superfici si bagnano.', 'Oltre 4 tranquillo · 2-4 possibile condensa · sotto 2 usa fascia anticondensa.', 'Critico in autunno e vicino a fiumi, laghi e mare.')
+                + '<p class="text-[11px] text-slate-500 pt-2">Soglie e valori tipici sono indicativi (Italia e Mediterraneo). Seeing, indici, trasparenza, strati e magnitudine limite sono stime di SkyGuardian dai dati di Open-Meteo: non coincidono per forza con meteoblue, che usa modelli propri.</p>';
+        }
+        function tableShell() {
+            const th = (label, extra) => `<th ${extra || ''} class="px-1.5 py-1 border-l border-slate-700 font-semibold">${label}</th>`;
+            const group = (label, n) => th(label, `colspan="${n}"`);
+            const two = label => th(label, 'rowspan="2"');
+            const lu = U() && U().altU() === 'ft' ? 'kft' : 'km';
+            return '<div class="flex items-center justify-between gap-2"><div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Tabella per astrofotografi · 3 giorni</div>'
+                + (root.toggleSkyFullscreen ? '<button type="button" data-fs-target="sgAstroTable" title="Schermo intero" class="shrink-0 w-9 h-9 rounded-full border border-slate-600 text-slate-100">⛶</button>' : '') + '</div>'
+                + '<div class="sg-astro-scroll sg-fs-grow overflow-auto rounded-lg" style="max-height:65vh"><table class="text-[11px] text-slate-100" style="border-collapse:separate;border-spacing:0">'
+                + `<thead class="sticky top-0 z-10 bg-slate-900 text-slate-300 text-center"><tr><th rowspan="2" class="sticky left-0 bg-slate-900 px-1.5">Ora</th>${group('Nubi %', 3)}${two('Arc<br>sec')}${group('Indice', 2)}${two(`Getto<br>${windU()}`)}${group('Strati cattivi', 3)}${group('Suolo', 2)}${two('Corpi<br>celesti')}${two('Trasp.')}${two('Mag.<br>limite')}${two(`Vento<br>${windU()}`)}${two(`Raffiche<br>${windU()}`)}${two('ΔT<br>rug.')}</tr>`
+                + `<tr>${th('Basse')}${th('Medie')}${th('Alte')}${th('1')}${th('2')}${th(`Base<br>${lu}`)}${th(`Cima<br>${lu}`)}${th('K/<br>100m')}${th('Temp.')}${th('UR')}</tr></thead><tbody></tbody></table></div>`
+                + `<details data-cl-fold="legend" ${open.has('legend') ? 'open' : ''} class="sg-astro-legend"><summary class="cursor-pointer text-[12px] font-semibold text-slate-200 py-1">📖 Legenda: cosa significa ogni colonna</summary><div class="space-y-2 pt-1">${legend()}</div></details>`;
+        }
+        /** La tabella è un elemento che sopravvive ai ridisegni (così resta a schermo intero e non perde la posizione) */
+        function mountTable() {
+            const slot = doc.getElementById('sgClTableSlot');   // c'è solo subito dopo un ridisegno della pagina
+            if (!slot && !(tableEl && tableEl.isConnected)) return;
+            if (!Astro() || !state.astro || !state.astro.size) return;
+            if (!tableEl) { tableEl = doc.createElement('div'); tableEl.id = 'sgAstroTable'; tableEl.className = 'bg-slate-900 rounded-2xl border border-slate-700 p-3 space-y-2'; }
+            if (slot) slot.replaceWith(tableEl);
+            const key = [state.at, state.tableStart, state.bortle, !!sky, windU(), U() ? U().tempU() + U().altU() : ''].join('|');
+            if (tableEl.dataset.key !== key) {
+                const area = () => tableEl.querySelector('.sg-astro-scroll');
+                const old = area(), keep = old && tableEl.dataset.start === String(state.tableStart) ? [old.scrollTop, old.scrollLeft] : null;
+                tableEl.innerHTML = tableShell();
+                tableEl.querySelector('tbody').innerHTML = tableRows();
+                tableEl.dataset.key = key;
+                tableEl.dataset.start = String(state.tableStart);
+                const a = area(), t = now(), row = [...a.querySelectorAll('[data-cl-t]')].find(r => t < +r.dataset.clT + HOUR);
+                if (keep) { a.scrollTop = keep[0]; a.scrollLeft = keep[1]; } else if (row) a.scrollTop = Math.max(0, row.offsetTop - a.querySelector('thead').offsetHeight - 24);
+            }
+            markRow();
+        }
+        function markRow() {
+            if (!tableEl) return;
+            const h = nightHours(state.parsed.hours, state.date, state.parsed.offset)[selected];
+            tableEl.querySelectorAll('[data-cl-t]').forEach(r => { r.style.boxShadow = ''; r.style.outline = h && +r.dataset.clT === h.t ? '2px solid #22d3ee' : ''; r.style.outlineOffset = '-2px'; });
+        }
+        /** Primo giorno della tabella: oggi se la notte scelta è quella di stanotte, altrimenti il giorno scelto */
+        const tableStartFor = date => (date === nightDate(now(), state.parsed.offset) ? dayStart(now()) : Date.parse(date + 'T00:00:00Z') - state.parsed.offset);
+
         function gearCard(hours) {
             const night = hours.filter(h => h.score !== null);
             if (!night.length) return '';
@@ -455,7 +566,7 @@
                 + h.models.map(m => `<div class="flex items-center gap-2 text-[12px] text-slate-300"><span class="w-14">${m.name}</span><span class="flex-1 h-2 rounded bg-slate-700 overflow-hidden"><span class="block h-2 bg-slate-200" style="width:${m.total}%"></span></span><span class="w-10 text-right">${Math.round(m.total)}%</span></div>`).join('')) : '';
         }
 
-        const moreHtml = hours => { const h = hours[selected], x = info(h); return weatherCard(h, x) + whyCard(h, x) + astroCard(h, x) + nightTable(hours) + visibleCard(h, x) + gearCard(hours) + agreeCard(h); };
+        const moreHtml = hours => { const h = hours[selected], x = info(h); return weatherCard(h, x) + whyCard(h, x) + astroCard(h, x) + visibleCard(h, x) + gearCard(hours) + agreeCard(h); };
 
         /** Aggiorna tutto quello che dipende dall'ora scelta, senza ricreare il cursore */
         function refresh() {
@@ -466,12 +577,13 @@
             doc.getElementById('sgClText').innerHTML = s.text;
             const slider = doc.getElementById('sgClSlider');
             if (+slider.value !== selected) slider.value = selected;
-            const more = doc.getElementById('sgClMore'), scroll = more.querySelector('[data-cl-fold="table"] .overflow-x-auto'), left = scroll ? scroll.scrollLeft : 0;
+            const more = doc.getElementById('sgClMore');
             more.innerHTML = moreHtml(hours);
-            const again = more.querySelector('[data-cl-fold="table"] .overflow-x-auto');
-            if (again) again.scrollLeft = left;
+            markRow();
         }
         function render() {
+            // la tabella sopravvive al ridisegno: si stacca e si rimette al suo posto
+            if (tableEl && tableEl.parentElement) tableEl.remove();
             const hours = rated();
             if (!hours.length) { message('Nessuna previsione per la data scelta (disponibili da ieri a 6 giorni avanti).'); return; }
             state.count = hours.length;
@@ -487,16 +599,19 @@
                     + `<p id="sgClNote" class="text-[12px] text-amber-300"></p>`
                     + `<div id="sgClText" class="space-y-2">${s.text}</div>`
                     + (opts.openMap ? button('data-cl-map', '✨ Apri nella mappa stellare a quest\'ora') : ''))
-                + `<div id="sgClMore" class="space-y-3">${moreHtml(hours)}</div>`
+                + `<div id="sgClMore" class="space-y-3">${moreHtml(hours)}</div>` + '<div id="sgClTableSlot"></div>'
                 + colorCard() + `<div id="sgClCompare">${compareCard()}</div>`
                 + small(`${state.stale ? '⚠️ Dati salvati il ' : 'Aggiornato il '}${new Date(state.at).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · Open-Meteo`) + '</div>';
+            mountTable();
         }
         function goNow() {
             const t = now(), date = nightDate(t, state.parsed.offset);
             const i = nightHours(state.parsed.hours, date, state.parsed.offset).findIndex(h => t >= h.t && t < h.t + HOUR);
             if (i < 0) { doc.getElementById('sgClNote').textContent = 'L\'ora attuale non è in questi dati: aggiorna le previsioni.'; return; }
             const same = date === state.date;
-            state.date = date; selected = i;
+            state.date = date; selected = i; state.tableStart = tableStartFor(date);
+            if (tableEl) tableEl.dataset.start = '';   // si riporta sull'ora attuale
+            if (tableEl) tableEl.dataset.key = '';
             if (same) { doc.getElementById('sgClNote').textContent = ''; refresh(); } else render();
         }
         async function compare() {
@@ -521,14 +636,25 @@
             if (e.target.closest('[data-cl-compare]')) { compare(); return; }
             const d = e.target.closest('[data-cl-date]');
             if (d) {
-                state.date = d.dataset.clDate; state.compare = null;
+                state.date = d.dataset.clDate; state.compare = null; state.tableStart = tableStartFor(state.date);
                 const i = nightHours(state.parsed.hours, state.date, state.parsed.offset).findIndex(h => new Date(h.t + state.parsed.offset).getUTCHours() === 22);
                 selected = Math.max(0, i);
                 render();
                 return;
             }
             const r = e.target.closest('[data-cl-hour]');
-            if (r) { selected = +r.dataset.clHour; refresh(); }
+            if (r) { selected = +r.dataset.clHour; refresh(); return; }
+            const full = e.target.closest('[data-fs-target]');
+            if (full) { root.toggleSkyFullscreen(full.dataset.fsTarget); return; }
+            // riga della tabella: la pagina si porta su quell'ora (la tabella resta dov'è)
+            const row = e.target.closest('[data-cl-t]');
+            if (row) {
+                const t = +row.dataset.clT, date = nightDate(t, state.parsed.offset), i = nightHours(state.parsed.hours, date, state.parsed.offset).findIndex(h => h.t === t);
+                if (i < 0) return;
+                const same = date === state.date;
+                state.date = date; selected = i;
+                if (same) refresh(); else { state.compare = null; const a = tableEl.querySelector('.sg-astro-scroll'), pos = [a.scrollTop, a.scrollLeft]; render(); a.scrollTop = pos[0]; a.scrollLeft = pos[1]; }
+            }
         });
         // «input» aggiorna il disegno senza ricreare il cursore mentre lo si trascina
         box.addEventListener('input', e => {
@@ -558,9 +684,10 @@
             let i = hours.findIndex(h => t >= h.t && t < h.t + HOUR);
             if (i < 0) i = hours.findIndex(h => new Date(h.t + state.parsed.offset).getUTCHours() === 22);
             selected = Math.max(0, i);
+            state.tableStart = tableStartFor(date);
             render();
             // il catalogo del cielo (per «Cosa vedere») si carica dopo, senza far aspettare le nuvole
-            if (!sky && opts.loadSkyData) opts.loadSkyData().then(data => { sky = data; if (state && doc.getElementById('sgClMore')) refresh(); }).catch(() => {});
+            if (!sky && opts.loadSkyData) opts.loadSkyData().then(data => { sky = data; if (state && doc.getElementById('sgClMore')) { refresh(); mountTable(); } }).catch(() => {});
         }
         /** snap: dati salvati nello snapshot (nessun download) */
         async function update(lat, lon, date, snap) {

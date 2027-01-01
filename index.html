@@ -335,6 +335,11 @@
         .sg-fs #ephViewer, .sg-fs #smViewer { aspect-ratio: auto !important; max-height: none !important; height: 100%; }
         .sg-fs #ephLayerBar, .sg-fs #smLayerBar { overflow-y: auto; }
         .sg-fs #trkMap { height: 100% !important; }
+        /* Tabella per astrofotografi a schermo intero: tutta l'altezza, senza legenda */
+        #sgAstroTable.sg-fs { border: 0; border-radius: 0; background: #0f172a; }
+        #sgAstroTable.sg-fs .sg-astro-scroll { max-height: none !important; }
+        #sgAstroTable.sg-fs .sg-astro-legend { display: none; }
+        html.sg-light #sgAstroTable.sg-fs { background: rgb(var(--sg-slate-900)); }
         /* Mappa Stellare a schermo intero: il cielo occupa tutto, i comandi stanno sopra e si possono nascondere */
         #smStage.sg-fs { display: block; padding: 0; background: #000; }
         #smStage.sg-fs > * { position: absolute; z-index: 2; }
