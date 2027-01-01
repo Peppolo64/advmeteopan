@@ -181,7 +181,7 @@ Risponde alla domanda «stanotte si vede?» e dice a che ora.
 | **Perché quel voto** | Quanti punti tolgono nuvole, Luna, umidità, visibilità, pioggia |
 | **Astrofotografia** | Seeing, trasparenza, magnitudine limite, Via Lattea, voto per profondo cielo e per pianeti, corrente a getto, strati turbolenti, acqua precipitabile, aerosol, polveri, profilo di vento e umidità per quota |
 | **Tabella per astrofotografi** | Tre giorni, un'ora per riga: nubi basse, medie e alte, arcsec, indice 1 e 2, corrente a getto, strati cattivi, temperatura, umidità, corpi celesti, trasparenza, magnitudine limite, vento, raffiche, ΔT rugiada. **⛶** la apre a schermo intero |
-| **📖 Legenda** | Sotto la tabella: significato di ogni colonna, valori ottimali e valori tipici per stagione e ambiente |
+| **📖 Legenda** | Sotto la tabella: riepilogo della **notte perfetta**, una riga per colonna con 🟢 cosa cercare e 🔴 cosa evitare. Tocca una riga (o **Apri tutte**) per la scheda: caselle **degli stessi colori della tabella**, livelli 🟢🟡🟠🔴, un consiglio e i valori tipici per stagione e luogo |
 | **Cosa vedere** | Luna, pianeti e oggetti alti a quell'ora, secondo nuvole e luminosità del cielo |
 | **Comfort e attrezzatura** | Cosa portare: freddo, condensa sulle lenti, vento, pioggia |
 | **Tramonto, alba, mare di nuvole** | Quanto è probabile un cielo colorato o trovarsi sopra le nuvole all'alba |
@@ -191,7 +191,8 @@ Risponde alla domanda «stanotte si vede?» e dice a che ora.
 **Leggere la tabella:** l'ora è gialla di giorno, azzurra al crepuscolo e blu scuro di notte; 🌙 segna la Luna sopra l'orizzonte. Nubi chiare = coperto; indici verdi = bene; getto rosso = forte. Toccando una riga la pagina si porta su quell'ora. Nei corpi celesti `L--MJ-U--` significa che sopra l'orizzonte ci sono Luna, Marte, Giove e Urano.
 
 <p align="center">
-  <img src="docs/img/nuvole-legenda.webp" width="240" alt="La legenda">
+  <img src="docs/img/nuvole-legenda.webp" width="240" alt="Legenda: il riepilogo della notte perfetta">
+  <img src="docs/img/nuvole-legenda-schede.webp" width="240" alt="Legenda: una scheda con livelli colorati e valori tipici">
 </p>
 
 > [!NOTE]
