@@ -62,6 +62,7 @@ public class TrackingService extends Service {
         if (ACTION_STOP.equals(action)) {
             GpxWidget.rememberLast(this);
             TrackStore.end();
+            CellControl.trackStopped(this);   // il rilevamento delle antenne collegato si ferma con il percorso
             TrackerPlugin.notifyEvent("stopped", "notification");
             GpxWidget.updateAll(this);
             stopSelf();
@@ -75,9 +76,10 @@ public class TrackingService extends Service {
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
         else startForeground(NOTIFICATION_ID, n);
         options = optionsFrom(TrackStore.settings());
-        if (recorder == null) { recorder = new TrackRecorder(this, TrackStore::add); recorder.setBeatSink(TrackStore::beat); recorder.tag = "percorso (background)"; }
+        if (recorder == null) { recorder = new TrackRecorder(this, TrackStore::add); recorder.setBeatSink(TrackStore::beat); recorder.setSignalSink(TrackStore::signal); recorder.tag = "percorso (background)"; }
         if (!recorder.start(options)) {
             TrackStore.end();
+            CellControl.trackStopped(this);
             TrackerPlugin.notifyEvent("stopped", "gps");
             GpxWidget.updateAll(this);
             stopSelf();
@@ -94,6 +96,7 @@ public class TrackingService extends Service {
         if (!TrackStore.isActive() || TrackStore.isPaused()) return;
         TrackStore.pause(System.currentTimeMillis());
         if (recorder != null) recorder.stop();   // in pausa il GPS è spento
+        CellControl.trackPaused(this);
         releaseWakeLock();
         updateNotification();
         GpxWidget.updateAll(this);
@@ -104,6 +107,7 @@ public class TrackingService extends Service {
         if (!TrackStore.isActive() || !TrackStore.isPaused()) return;
         TrackStore.resume(System.currentTimeMillis());
         if (recorder != null) recorder.start(options);
+        CellControl.trackResumed(this);
         acquireWakeLock();
         updateNotification();
         GpxWidget.updateAll(this);
@@ -117,6 +121,7 @@ public class TrackingService extends Service {
             o.intervalMs = Math.round(s.optDouble("intervalS", 1) * 1000);
             o.minDistanceM = (float) s.optDouble("minDistanceM", 0);
             o.fullGnss = s.optBoolean("fullGnss", false);
+            o.signal = s.optBoolean("signal", true);      // segnale della rete mobile ogni 10 s
             o.accel = s.optBoolean("flight", false);   // profilo Volo in aereo: accelerometro acceso
         } catch (Exception ignored) { }
         return o;

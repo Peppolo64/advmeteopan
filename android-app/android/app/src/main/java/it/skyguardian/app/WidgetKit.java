@@ -352,6 +352,10 @@ final class WidgetKit {
         return PendingIntent.getService(ctx, 30 + code, i, flags());
     }
 
+    static PendingIntent cellService(Context ctx, String action, int code) {
+        return PendingIntent.getService(ctx, code, new Intent(ctx, CellService.class).setAction(action), flags());
+    }
+
     static float density(Context ctx) { return ctx.getResources().getDisplayMetrics().density; }
     static int px(Context ctx, float dp) { return Math.round(dp * density(ctx)); }
 }

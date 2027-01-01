@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Screenshot del widget Tempo reale 4x1 (LiveCompact) senza telefono: layout vero di Android (Robolectric, grafica nativa).
+# Screenshot dei widget Tempo reale 4x1 (LiveCompact) e Rete mobile (NetLayout) senza telefono: layout vero di Android (Robolectric, grafica nativa).
 # Requisiti: Java 17, Maven, aapt2 e android.jar 23 (Ubuntu/Debian: apt-get install aapt android-sdk-platform-23).
 # Uscita: widget-shots/shots/*.png e le dimensioni scelte per ogni misura.
 set -euo pipefail
@@ -12,7 +12,7 @@ echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" packa
 aapt2 compile --dir "$B/res" -o "$B/flat/"
 aapt2 link -I /usr/lib/android-sdk/platforms/android-23/android.jar --manifest "$B/AndroidManifest.xml" --java "$B/gen" -o "$B/res.apk" "$B"/flat/*.flat
 cp "$B/gen/it/skyguardian/app/R.java" "$H/ShotTest.java" "$B/src/test/java/it/skyguardian/app/"
-for f in WidgetKit LiveCompact SunCalc; do cp "$A/java/it/skyguardian/app/$f.java" "$B/src/test/java/it/skyguardian/app/"; done
+for f in WidgetKit LiveCompact NetLayout SunCalc; do cp "$A/java/it/skyguardian/app/$f.java" "$B/src/test/java/it/skyguardian/app/"; done
 cp -r "$H/stubs/." "$B/src/test/java/"
 printf 'android_resource_apk=%s\nandroid_merged_manifest=%s\nandroid_custom_package=it.skyguardian.app\n' "$B/res.apk" "$B/AndroidManifest.xml" > "$B/src/test/resources/com/android/tools/test_config.properties"
 cp "$H/pom.xml" "$B/"

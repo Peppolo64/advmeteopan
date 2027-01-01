@@ -14,6 +14,7 @@ import java.util.Locale;
  * Ogni punto: [t (ms), lat, lon, hAcc, speed (m/s), speedAcc, mslAlt, ellAlt, vAcc, pressure (hPa),
  *              satelliti usati, satelliti su L5, direzione (°), fattore di carico (g), accelerazione dinamica (m/s²)];
  *              i valori assenti sono NaN (gli ultimi due solo in volo, con l'accelerometro acceso).
+ * Con «Segnale della rete» attivo, ogni 10 s una riga C con la cella in uso (CellCalc.trackLine).
  * I punti sono anche scritti su file man mano: se il sistema chiude l'app durante un percorso,
  * alla riapertura il percorso si recupera (recover()). Un percorso fermato fuori dall'app (widget,
  * notifica) termina con «F»: resta da salvare nell'archivio finché la pagina non lo conferma («E»).
@@ -31,6 +32,7 @@ final class TrackStore {
     // ..., età ultimo aggiornamento satelliti, età ultimo fix, motore GNSS acceso, limiti GPS del risparmio energetico]
     static final int HB_FIELDS = 13;
     private static final List<long[]> beats = new ArrayList<>();
+    private static final List<String> signals = new ArrayList<>();   // righe C: segnale della rete mobile lungo il percorso
     private static boolean active = false, background = false, paused = false;
     private static long startedAt = 0;
     private static String settingsJson = "{}";
@@ -60,6 +62,7 @@ final class TrackStore {
         points.clear();
         pauses.clear();
         beats.clear();
+        signals.clear();
         active = true; paused = false;
         background = inBackground;
         startedAt = System.currentTimeMillis();
@@ -129,6 +132,16 @@ final class TrackStore {
         StringBuilder sb = new StringBuilder("H");
         for (long v : b) sb.append(',').append(v);
         write(sb.toString(), true);
+    }
+
+    static synchronized void signal(String line) {
+        if (!active || paused) return;
+        signals.add(line);
+        write(line, true);
+    }
+    static synchronized List<String> signalsFrom(int index) {
+        int i = Math.max(0, Math.min(index, signals.size()));
+        return new ArrayList<>(signals.subList(i, signals.size()));
     }
 
     static synchronized List<long[]> beatsFrom(int index) {

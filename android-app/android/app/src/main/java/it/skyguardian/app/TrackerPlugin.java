@@ -369,6 +369,7 @@ public class TrackerPlugin extends Plugin {
             foregroundRecorder = new TrackRecorder(getContext(), TrackStore::add);
             foregroundRecorder.tag = "percorso";
             foregroundRecorder.setBeatSink(TrackStore::beat);
+            foregroundRecorder.setSignalSink(TrackStore::signal);
             ok = foregroundRecorder.start(foregroundOptions);
         }
         if (!ok) {
@@ -376,6 +377,7 @@ public class TrackerPlugin extends Plugin {
             call.reject("GPS spento: attivalo nelle impostazioni di Android");
             return;
         }
+        CellControl.trackStarted(getContext(), background);   // antenne insieme al percorso, se scelto in Reti mobili
         GpxWidget.updateAll(getContext());
         JSObject r = power();
         r.put("startedAt", TrackStore.startedAt());
@@ -389,6 +391,7 @@ public class TrackerPlugin extends Plugin {
         else {
             TrackStore.pause(System.currentTimeMillis());
             if (foregroundRecorder != null) foregroundRecorder.stop();
+            CellControl.trackPaused(getContext());
         }
         GpxWidget.updateAll(getContext());
         call.resolve(new JSObject().put("paused", true));
@@ -400,6 +403,7 @@ public class TrackerPlugin extends Plugin {
         else {
             TrackStore.resume(System.currentTimeMillis());
             if (foregroundRecorder != null) foregroundRecorder.start(foregroundOptions);
+            CellControl.trackResumed(getContext());
         }
         GpxWidget.updateAll(getContext());
         call.resolve(new JSObject().put("paused", false));
@@ -416,6 +420,7 @@ public class TrackerPlugin extends Plugin {
     private void stopEverything() {
         GpxWidget.rememberLast(getContext());
         TrackStore.end();
+        CellControl.trackStopped(getContext());
         TrackingService.stop(getContext());
         if (foregroundRecorder != null) { foregroundRecorder.shutdown(); foregroundRecorder = null; }
     }
@@ -441,6 +446,11 @@ public class TrackerPlugin extends Plugin {
         r.put("pauses", pauses);
         r.put("beats", beats);
         r.put("beatsFrom", beatsFrom);
+        int signalsFrom = call.getInt("signalsFrom", 0);
+        JSArray signals = new JSArray();
+        for (String s : TrackStore.signalsFrom(signalsFrom)) signals.put(s);
+        r.put("signals", signals);
+        r.put("signalsFrom", signalsFrom);
         r.put("total", TrackStore.size());
         r.put("active", TrackStore.isActive());
         r.put("paused", TrackStore.isPaused());

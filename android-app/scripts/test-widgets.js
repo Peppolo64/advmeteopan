@@ -17,7 +17,7 @@ try { execFileSync('javac', ['-version'], { stdio: 'ignore' }); } catch (e) {
 }
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-widgets-'));
 const pure = ['SunCalc.java', 'AltitudeCalc.java', 'TrackSummary.java', 'LiveCalc.java', 'AccelFilter.java'].map(f => path.join(SRC, f));
-execFileSync('javac', ['-encoding', 'UTF-8', '-d', out, ...pure, ...fs.readdirSync(PROBES).filter(f => f.endsWith('.java')).map(f => path.join(PROBES, f))], { stdio: 'inherit' });
+execFileSync('javac', ['-encoding', 'UTF-8', '-d', out, ...pure, ...fs.readdirSync(PROBES).filter(f => f.endsWith('.java') && f !== 'CellProbe.java').map(f => path.join(PROBES, f))], { stdio: 'inherit' });
 const java = (cls, args) => {
     const txt = execFileSync('java', ['-cp', out, 'it.skyguardian.app.' + cls, ...args.map(String)], { encoding: 'utf8', maxBuffer: 1 << 26 });
     return JSON.parse(txt.split('\n').find(l => l.startsWith('[') || l.startsWith('{')));

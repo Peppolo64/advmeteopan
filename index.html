@@ -34,11 +34,11 @@
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
     <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
-    <meta name="description" content="Meteo, Sole e Luna, cielo e satelliti, altimetro e tracciamento GPS per escursionismo e osservazione del cielo.">
+    <meta name="description" content="Meteo, Sole e Luna, cielo e satelliti, altimetro, tracciamento GPS e reti mobili per escursionismo e osservazione del cielo.">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="SkyGuardian">
     <meta property="og:title" content="SkyGuardian">
-    <meta property="og:description" content="Meteo, Sole e Luna, cielo e satelliti, altimetro e tracciamento GPS per escursionismo e osservazione del cielo.">
+    <meta property="og:description" content="Meteo, Sole e Luna, cielo e satelliti, altimetro, tracciamento GPS e reti mobili per escursionismo e osservazione del cielo.">
     <meta property="og:image" content="https://raw.githubusercontent.com/Peppolo64/advmeteopan/main/og-image.png">
     <meta property="og:image:width" content="512">
     <meta property="og:image:height" content="512">
@@ -58,6 +58,7 @@
     <script src="sg-places.js"></script>
     <script src="sg-logos.js"></script>
     <script src="tilestore.js"></script>
+    <script src="cells.js"></script>
     <script src="ephemeris.js"></script>
     <script src="skycore.js"></script>
     <script src="starmap.js"></script>
@@ -248,7 +249,7 @@
         html.wear-app #sectionCommerciali, html.wear-app #sectionSimulatore, html.wear-app #lunarCalendarPanel,
         html.wear-app #sectionMeteoblue, html.wear-app #sectionLightPollution, html.wear-app #sectionAltriModelli,
         html.wear-app #sectionSatellites, html.wear-app #sectionEffemeridi, html.wear-app #sectionStarMap,
-        html.wear-app #sectionAltimetro, html.wear-app #sectionTracking, html.wear-app #sectionLiveStations { display: none !important; }
+        html.wear-app #sectionAltimetro, html.wear-app #sectionTracking, html.wear-app #sectionReti, html.wear-app #sectionLiveStations { display: none !important; }
         html.wear-app details > summary { padding: 0.75rem !important; gap: 0.5rem; }
         html.wear-app details > summary h1, html.wear-app details > summary h2 { font-size: 1rem; line-height: 1.35; }
         html.wear-app .px-6, html.wear-app .px-4 { padding-left: 0.75rem !important; padding-right: 0.75rem !important; }
@@ -334,7 +335,7 @@
         .sg-fs > .sg-fs-grow { flex: 1 1 auto; min-height: 0; }
         .sg-fs #ephViewer, .sg-fs #smViewer { aspect-ratio: auto !important; max-height: none !important; height: 100%; }
         .sg-fs #ephLayerBar, .sg-fs #smLayerBar { overflow-y: auto; }
-        .sg-fs #trkMap { height: 100% !important; }
+        .sg-fs #trkMap, .sg-fs #cMap { height: 100% !important; }
         /* Tabella per astrofotografi a schermo intero: tutta l'altezza, senza legenda */
         #sgAstroTable.sg-fs { border: 0; border-radius: 0; background: #0f172a; }
         #sgAstroTable.sg-fs .sg-astro-scroll { max-height: none !important; }
@@ -1157,11 +1158,12 @@
             <div class="sg-modhead">
                 <div class="min-w-0">
                     <h2 class="text-xl sm:text-2xl font-bold text-white tracking-tight">Altimetro &amp; GPS</h2>
-                    <p class="text-xs text-slate-400 mt-0.5">Posizione, quota barometrica/GPS e registrazione dei percorsi</p>
+                    <p class="text-xs text-slate-400 mt-0.5">Posizione, quota barometrica/GPS, registrazione dei percorsi, reti mobili e antenne</p>
                 </div>
                 <div class="sg-subtabs no-scrollbar" role="tablist">
                     <button type="button" class="sg-tab" data-sg-tab="sectionAltimetro">Posizione e altitudine</button>
                     <button type="button" class="sg-tab" data-sg-tab="sectionTracking">GPS Tracking</button>
+                    <button type="button" class="sg-tab" data-sg-tab="sectionReti">Reti mobili</button>
                 </div>
             </div>
             <div class="sg-pane" data-pane="sectionAltimetro">
@@ -1264,6 +1266,25 @@
                             <div id="trkArchive" class="space-y-2"></div>
                             <div id="trkCompare" class="mt-3"></div>
                         </div>
+                    </div>
+                </details>
+                <div class="sg-closed hidden">
+                    <p class="text-sm text-slate-400">Pannello chiuso: non è aperto in questa sessione o non fa parte dello snapshot che stai consultando.</p>
+                    <button type="button" onclick="SkyUI.reopen(this)" class="mt-3 px-4 py-2 rounded-xl bg-slate-800 border border-slate-600 text-sm text-slate-100 hover:bg-slate-700 transition">Apri il pannello</button>
+                </div>
+            </div>
+            <div class="sg-pane" data-pane="sectionReti">
+                <details id="sectionReti" class="sg-panel bg-slate-800 rounded-2xl border border-slate-700 group" ontoggle="handleCellsToggle()">
+                    <summary class="list-none flex justify-between items-center cursor-pointer p-6 [&::-webkit-details-marker]:hidden">
+                        <h2 class="text-xl font-bold text-white mb-0">📶 Reti mobili</h2>
+                        <span class="text-slate-400 group-open:rotate-180 transition-transform duration-300">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                            </svg>
+                        </span>
+                    </summary>
+                    <div class="px-3 sm:px-6 pb-6">
+                        <div id="cellsRoot"><p class="text-sm text-slate-400">Caricamento…</p></div>
                     </div>
                 </details>
                 <div class="sg-closed hidden">
@@ -1792,6 +1813,7 @@
             if (id === 'sectionEffemeridi' && ephView) ephView.setActive(on);
             else if (id === 'sectionStarMap' && smView) smView.setActive(on);
             else if (id === 'sectionTracking' && trkPanel && isSectionOpen(id)) trkPanel.setOpen(visible);
+            else if (id === 'sectionReti' && cellsPanel && isSectionOpen(id)) cellsPanel.setOpen(visible);
             else if (id === 'sectionSatellites' && visible && isSectionOpen(id) && typeof lastFilteredPasses !== 'undefined') {
                 requestAnimationFrame(() => drawSkyRadar(lastFilteredPasses, lastRadarHighlight));
             }
@@ -3510,6 +3532,7 @@ function renderPassesTable(passes) {
             if (smView) smView.setActive(visible && sgPaneShown('sectionStarMap'));
             if (!visible && altPanel) altPanel.abort();   // misura interrotta: nessun sensore in secondo piano
             if (trkPanel) trkPanel.onVisibility(visible);  // l'anteprima si spegne; il percorso segue la scelta «background»
+            if (cellsPanel) cellsPanel.onVisibility();     // letture dal vivo ferme; il rilevamento delle antenne segue la scelta «background»
         });
 
         // ==========================================
@@ -3600,6 +3623,54 @@ function renderPassesTable(passes) {
         }
         // percorso in corso dopo una riapertura dell'app: il pannello si riaggancia al servizio
         if (isNativeApp) setTimeout(() => { if (trackerPlugin()) ensureTrackerPanel(); }, 0);
+
+        // ==========================================
+        // RETI MOBILI (cells.js, cells-store.js, cells-ui.js, speedtest.js; plugin nativo Cells nell'app). Caricato alla prima apertura
+        // ==========================================
+        let cellsPanel = null, cellsLoader = null;
+        function cellsPlugin() {
+            return isNativeApp && window.Capacitor.isPluginAvailable && window.Capacitor.isPluginAvailable('Cells')
+                ? window.Capacitor.Plugins.Cells : null;
+        }
+        function loadScriptOnce(src) {
+            return new Promise((resolve, reject) => {
+                const s = document.createElement('script');
+                s.src = src; s.onload = resolve; s.onerror = () => { s.remove(); reject(new Error(src + ' non caricato')); };
+                document.head.appendChild(s);
+            });
+        }
+        /** Richieste alle fonti online (OpenStreetMap, OpenCelliD, beaconDB): nell'app passano dal codice nativo, senza i limiti delle pagine web */
+        async function cellsHttp(url, o) {
+            const http = isNativeApp && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp, parse = d => { if (typeof d !== 'string') return d; try { return JSON.parse(d); } catch (e) { return null; } };
+            const headers = Object.assign({ Accept: 'application/json' }, o.body ? { 'Content-Type': 'application/json' } : {});
+            if (http) {
+                const r = await http.request({ url, method: o.method || 'GET', headers: Object.assign({ 'User-Agent': `SkyGuardian/${window.SKY_VERSION || ''}` }, headers), data: o.body, connectTimeout: o.ms, readTimeout: o.ms });
+                return { status: r.status, json: parse(r.data) };
+            }
+            const r = await fetchWithTimeout(url, o.ms, { method: o.method || 'GET', headers, body: o.body ? JSON.stringify(o.body) : undefined });
+            return { status: r.status, json: parse(await r.text()) };
+        }
+        function ensureCellsPanel() {
+            if (cellsPanel) return Promise.resolve(cellsPanel);
+            if (cellsLoader) return cellsLoader;
+            cellsLoader = Promise.all(['cells-store.js', 'speedtest.js', 'cells-ui.js'].map(loadScriptOnce)).then(() => {
+                const box = document.getElementById('cellsRoot');
+                box.innerHTML = '';
+                cellsPanel = SkyCellsPanel.createPanel({ el: box, plugin: cellsPlugin(), powerPlugin: trackerPlugin(), store: SkyCellStore.create(), speed: SkySpeed, http: cellsHttp,
+                    version: window.SKY_VERSION || '', inSnapshot: () => !!activeSnapshotId, contourLayer: SkyTracker.contourLayer });
+                return cellsPanel;
+            }).catch(e => { cellsLoader = null; document.getElementById('cellsRoot').innerHTML = '<p class="text-sm text-amber-200">Pannello non caricato: controlla la connessione e riaprilo.</p>'; throw e; });
+            return cellsLoader;
+        }
+        function handleCellsToggle() {
+            if (!isSectionOpen('sectionReti')) { if (cellsPanel) cellsPanel.setOpen(false); return; }
+            ensureCellsPanel().then(p => p.setOpen(isSectionOpen('sectionReti') && sgPaneShown('sectionReti'))).catch(() => {});
+        }
+        // rilevamenti finiti ad app chiusa (notifica, widget, batteria): si salvano nell'archivio appena l'app si apre
+        if (isNativeApp) setTimeout(() => {
+            const p = cellsPlugin();
+            if (p) p.status().then(s => { if ((s.pending || []).length) return ensureCellsPanel().then(x => x.refresh()); }).catch(() => {});
+        }, 1500);
 
         window.addEventListener('online', () => { if (altPanel) altPanel.refreshCaps(); });
         window.addEventListener('offline', () => { if (altPanel) altPanel.refreshCaps(); });
@@ -4497,9 +4568,21 @@ function renderPassesTable(passes) {
         }
 
         // Cancella tutto ciò che l'app ha scritto sul dispositivo (snapshot, tile, storage, cache, cookie), poi riparte pulita.
+        /** Antenne e letture di «Reti mobili»: domanda a parte. true = cancella anche quelle, false = restano (o non ce ne sono), null = annulla tutto */
+        async function askCellsWipe() {
+            let any = false;
+            try { any = (indexedDB.databases ? (await indexedDB.databases()).some(d => d.name === 'skyguardian-cells') : true); } catch (e) { any = true; }
+            const plugin = cellsPlugin(), s = plugin ? await plugin.status().catch(() => null) : null;
+            if (!any && !(s && (s.active || (s.pending || []).length))) return false;
+            if (!confirm('Cancellare anche le antenne e le letture di «Reti mobili»?\n\nOK = cancella anche quelle\nAnnulla = restano')) return false;
+            if (s && s.active) { alert('È in corso un rilevamento delle antenne: fermalo e riprova. Per ora non è stato cancellato nulla.'); return null; }
+            return true;
+        }
         async function wipeAllAppData() {
             if (snapshotBusy) return;
             if (!confirm('Cancellare TUTTI i dati salvati dall\'app (snapshot, tile e impostazioni locali)? L\'operazione non si può annullare.')) return;
+            const cells = await askCellsWipe();
+            if (cells === null) return;
             setSnapshotBusy(true);
             const steps = [];
             try {
@@ -4517,11 +4600,13 @@ function renderPassesTable(passes) {
                 try {
                     // i temi grafici salvati restano (scelta dell'utente): tutto il resto viene cancellato
                     const keep = {};
-                    (window.SkyTheme ? SkyTheme.PROTECTED_KEYS : []).concat(window.SkyPlaces ? [SkyPlaces.KEY] : []).concat(window.SkyLogos ? [SkyLogos.KEY] : []).concat(window.SkyInfo ? SkyInfo.KEYS : []).concat(window.SkyStarMap ? [SkyStarMap.CFG_KEY] : []).concat(window.SkyUnits ? [SkyUnits.KEY] : []).concat(window.SkyAutoTheme ? [SkyAutoTheme.KEY] : []).concat(window.SkyDisplay ? [SkyDisplay.KEY] : []).concat(window.SkyNav ? [SkyNav.KEY] : []).forEach(k => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
+                    (window.SkyTheme ? SkyTheme.PROTECTED_KEYS : []).concat(window.SkyPlaces ? [SkyPlaces.KEY] : []).concat(window.SkyLogos ? [SkyLogos.KEY] : []).concat(window.SkyInfo ? SkyInfo.KEYS : []).concat(window.SkyStarMap ? [SkyStarMap.CFG_KEY] : []).concat(window.SkyUnits ? [SkyUnits.KEY] : []).concat(window.SkyAutoTheme ? [SkyAutoTheme.KEY] : []).concat(window.SkyDisplay ? [SkyDisplay.KEY] : []).concat(window.SkyNav ? [SkyNav.KEY] : []).concat(cells ? [] : ['sg-cells-v1']).forEach(k => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
                     localStorage.clear();
                     Object.keys(keep).forEach(k => localStorage.setItem(k, keep[k]));
                 } catch (e) {}
                 try { sessionStorage.clear(); } catch (e) {}
+                if (cells && cellsPanel) { const p = cellsPanel; cellsPanel = null; await p.retire(); }
+                if (cells && cellsPlugin()) await cellsPlugin().wipe().catch(() => {});
                 try {
                     if (window.caches) { for (const k of await caches.keys()) await caches.delete(k); }
                 } catch (e) {}
@@ -4532,7 +4617,7 @@ function renderPassesTable(passes) {
                     });
                 } catch (e) {}
                 try {
-                    const names = (indexedDB.databases ? (await indexedDB.databases()).map(d => d.name) : []).concat(['skyguardian-tiles']);
+                    const names = (indexedDB.databases ? (await indexedDB.databases()).map(d => d.name) : []).concat(['skyguardian-tiles']).filter(n => n !== 'skyguardian-cells' || cells);
                     for (const name of new Set(names)) {
                         await new Promise((res) => {
                             const r = indexedDB.deleteDatabase(name);

@@ -44,8 +44,9 @@
 | ✨ | **Mappa Stellare** | Planetario completo: 41.487 stelle, 13.000 oggetti NGC/IC, pianeti, comete, asteroidi, satelliti, eclissi, orizzonte reale |
 | ⛰️ | **Altimetro** | Quota da GPS, barometro e terreno combinati, con il margine di errore |
 | 🥾 | **GPS Tracking** | Registra il percorso, mostra grafici e mappa, esporta in GPX |
+| 📶 | **Reti mobili** | Misura il segnale del telefono, trova le antenne e ne stima la posizione sulla mappa, prova la velocità |
 | 📦 | **Snapshot** | Prima di partire salvi tutto; in quota lo consulti senza rete per 48 ore |
-| 📲 | **Widget** | Luna, Sole, meteo, cielo stasera, altitudine, GPX e tempo reale sulla Home |
+| 📲 | **Widget** | Luna, Sole, meteo, cielo stasera, altitudine, GPX, tempo reale e rete mobile sulla Home |
 
 ---
 
@@ -81,6 +82,8 @@ L'etichetta in alto a destra dice sempre da dove arrivano i dati: 🟢 **Online*
 |---|:---:|:---:|
 | Meteo, Sole e Luna, Mappa Stellare, temi | ✅ | ✅ |
 | GPS e registrazione del percorso | ✅ solo a pagina aperta | ✅ anche in background |
+| Segnale, celle e ricerca delle antenne | ❌ i browser non lo permettono | ✅ anche in background |
+| Prova di velocità, archivio delle antenne esportato dall'app | ✅ | ✅ |
 | Barometro | ❌ i browser non lo permettono | ✅ se il telefono lo ha |
 | Snapshot offline | ❌ | ✅ |
 | Widget e icona a scelta | ❌ | ✅ |
@@ -453,6 +456,48 @@ La tabella «Confronto delle prove» dà l'esito di ogni combinazione batteria �
 
 </details>
 
+Con **📶 Colora per segnale** sulla mappa il percorso prende i colori della rete mobile, letta ogni 10 s durante la registrazione (solo app; si spegne nelle impostazioni). Gli stessi valori vanno nel GPX (`sg:net`, `sg:dbm`, `sg:quality`, `sg:snr`, `sg:cell`).
+
+### 📶 Reti mobili
+
+<p align="center">
+  <img src="docs/img/reti-misuratore.webp" width="240" alt="Misuratore del segnale">
+  <img src="docs/img/reti-antenne.webp" width="240" alt="Antenne sulla mappa">
+  <img src="docs/img/reti-grafici.webp" width="240" alt="Grafici del segnale">
+</p>
+<p align="center"><sub>Misuratore &nbsp;·&nbsp; Antenne stimate (codici e luoghi di esempio) &nbsp;·&nbsp; Grafici</sub></p>
+
+| Pagina | Cosa trovi |
+|---|---|
+| 📶 **Misuratore** | Potenza in un quadrante, qualità, disturbo, banda, antenna, distanza, celle vicine più forti |
+| 📡 **Celle** | Tutti i valori della cella in uso (2G, 3G, 4G, 5G) e delle vicine, con le antenne già riconosciute |
+| 🗺️ **Antenne** | Rilevamento, mappa, posizione stimata di ogni antenna, punto dove prende meglio, archivio |
+| 📈 **Grafici** | Potenza e qualità nel tempo, anche per ciò che è stato letto ad app chiusa |
+| ⚡ **Velocità** | Download, upload, ping e variazione, prova completa (50–150 MB) o leggera (circa 10 MB) |
+| 📊 **Statistiche** | Tempo per tipo di rete, qualità, letture con segnale debole, bande usate |
+| 🕘 **Cronologia** | Cambi di antenna e di rete, segnale perso e tornato, con il punto sulla mappa |
+| 📱 **Telefono** | SIM, operatore, roaming, connessione e modem |
+
+**Come trovare le antenne.** Apri *Antenne*, accendi **Esegui in background**, segui i controlli su batteria e risparmio energetico, premi **Avvia** e muoviti. Ogni lettura unisce posizione e segnale: da punti diversi si stima dove si trova l'antenna, con il margine di errore scritto accanto. Girarle attorno conta più del numero di letture.
+
+<details>
+<summary>🔧 Come funziona la stima</summary>
+
+Le letture si raggruppano per punto (circa 25 m) e per antenna (eNB/gNB). Per ogni posizione possibile si confronta il segnale atteso — perdita con la distanza e settori puntati in direzioni diverse — con quello letto, insieme alle celle vicine riconosciute da PCI e canale. Se il modem comunica il **Timing Advance** (un passo LTE vale circa 78 m) la distanza diventa molto più certa. Il raggio mostrato contiene la posizione vera circa 9 volte su 10 nelle simulazioni: mediana di errore 35–50 m con il TA, 80–300 m senza, oltre 600 m con pochi punti. Lungo una strada dritta può esserci una seconda posizione, speculare: l'app la segna con «?».
+
+Una posizione si può **confermare** con un traliccio di OpenStreetMap, con OpenCelliD (serve una tua chiave gratuita), con beaconDB (sperimentale) o toccando la mappa. Queste fonti si interrogano solo premendo il pulsante.
+
+</details>
+
+<details>
+<summary>🔋 Rilevamento in background</summary>
+
+Un servizio in primo piano, separato da quello di GPS Tracking ma collegabile, legge celle e posizione ogni 10–180 s (15 predefiniti) se ti sei spostato di almeno 25 m. Si ferma da solo sotto il 15% di batteria o dopo 12 ore (modificabili). Dopo 10 minuti da fermo spegne il GPS e legge circa una volta al minuto; con lo schermo spento Android può rendere queste letture più rade. Un avviso segnala quando il segnale si perde e quando torna. Le letture si scrivono subito su file: se il sistema chiude l'app non si perdono.
+
+</details>
+
+**Esporta e importa.** L'archivio completo (JSON) si apre su un altro telefono o sul sito; le antenne escono in KML e GeoJSON, le letture in CSV. Questi file contengono i luoghi dove sei passato.
+
 ---
 
 ## 📦 Snapshot offline
@@ -542,6 +587,9 @@ Tieni premuto sulla Home → **Widget** → **SkyGuardian**. Alla creazione sceg
 | ⛰️ **Altitudine** | Quota (misura di 10 s) | Coordinate, metodi con i pesi, QNH |
 | 🥾 **Registrazione GPX** | da 4×1: Avvia, Pausa, Ferma | Tutti i parametri e la mappa |
 | 📈 **Tempo reale** | Velocità e altitudine | Velocità verticale, metodi, QNH, accelerazione |
+| 📶 **Rete mobile** | Tipo di rete e segnale | Antenna in uso, Avvia, Pausa e Ferma del rilevamento |
+
+<p align="center"><img src="docs/img/widget-rete.webp" width="480" alt="Widget Rete mobile"></p>
 
 I widget **non usano la posizione in background**: si aggiornano al tocco oppure una volta al giorno.
 
@@ -578,11 +626,13 @@ I widget **non usano la posizione in background**: si aggiornano al tocco oppure
 
 - 🙅 **Nessun account, nessuna pubblicità, nessun server nostro.** Preferenze, percorsi e snapshot restano sul telefono.
 - 📍 Le **coordinate** vengono inviate solo ai servizi che servono a rispondere, per esempio Open-Meteo per il meteo o OpenStreetMap per i nomi dei luoghi.
+- 📶 **Celle e antenne** restano sul telefono. Le fonti online ricevono, solo quando premi il loro pulsante, la zona della mappa (OpenStreetMap) o il codice della cella (OpenCelliD, beaconDB). La prova di velocità usa i server di Cloudflare. «Cancella tutti i dati» chiede a parte se togliere anche le antenne.
 - 🔐 Solo connessioni **HTTPS**. Backup di Android disattivato.
 
 | Permesso | Perché |
 |---|---|
-| Posizione (solo durante l'uso) | Coordinate, altitudine, percorsi. Mai «Consenti sempre» |
+| Posizione (solo durante l'uso) | Coordinate, altitudine, percorsi; Android la richiede anche per leggere le celle. Mai «Consenti sempre» |
+| Telefono (facoltativo) | Solo per la seconda SIM e i suoi dettagli. Mai numeri, chiamate o messaggi |
 | Notifiche e servizio in primo piano | Registrare il percorso a schermo spento, sempre con una notifica visibile |
 | Fotocamera | Solo per le Effemeridi 3D sovrapposte all'immagine |
 | Avvio del telefono | Riprogrammare l'aggiornamento giornaliero dei widget |
@@ -596,6 +646,7 @@ I widget **non usano la posizione in background**: si aggiornano al tocco oppure
 - Le orbite dei **satelliti** valgono una o due settimane; la luminosità delle **comete** è sempre incerta.
 - L'orizzonte reale viene da quote a maglia larga: **alberi ed edifici non ci sono**, e molto vicino a una parete può essere impreciso.
 - Le posizioni di Sole, Luna e pianeti sono precise entro circa un primo d'arco nei secoli vicini al nostro, meno nelle date molto lontane.
+- La posizione delle **antenne** è una stima. Il codice delle celle vicine di solito non è comunicato dal telefono: si riconoscono solo dopo averle usate. Alcuni modem non danno tutti i valori (al loro posto compare «—»).
 - I siti esterni salvati negli snapshot possono risultare incompleti.
 - **☀️ Mai guardare il Sole** a occhio nudo o con il binocolo senza filtro certificato.
 
@@ -631,6 +682,7 @@ flowchart LR
 | `skydata.js`, `sky/` | Stelle, NGC/IC, culture, disegni, comete e asteroidi, Astronomy Engine |
 | `ephemeris.js` | Effemeridi 3D |
 | `altimeter.js`, `livealt.js`, `geoid.js`, `tracker.js` | Altimetro, quota istantanea, geoide, GPS Tracking |
+| `cells.js`, `cells-store.js`, `cells-ui.js`, `speedtest.js` | Reti mobili: calcoli e stima delle antenne, archivio, pannello, prova di velocità |
 | `snapshot.js`, `tilestore.js` | Snapshot di 48 ore e mappe offline |
 | `weathericons.js` | Icone meteo |
 | `android-app/` | Progetto Android, plugin Java, widget, script di build e test |
@@ -651,7 +703,7 @@ node android-app/scripts/build-geoid.js <egm96-universal.cjs.js>
 # schermate del README (serve Playwright; prima npm run build in android-app)
 node docs/shots.js            # tutte
 node docs/shots.js mappa temi # solo quelle che iniziano così
-# immagini del widget Tempo reale
+# immagini dei widget Tempo reale e Rete mobile
 android-app/widget-shots/run.sh
 ```
 
@@ -715,13 +767,13 @@ cd android && ./gradlew :app:assembleDebug
 
 </details>
 
-`npm test` controlla snapshot, astronomia, altimetro, percorsi, widget e temi. Blocca inoltre la build se compaiono permessi o servizi non previsti, come la posizione in background.
+`npm test` controlla snapshot, astronomia, altimetro, percorsi, reti mobili, widget e temi. `node scripts/e2e/cells.js` (dopo la build, con Playwright) prova il pannello «Reti mobili» con un telefono simulato. Blocca inoltre la build se compaiono permessi o servizi non previsti, come la posizione in background.
 
 ---
 
 ## 🔢 Versioni
 
-Formato **`MAGGIORE.MINORE.CORREZIONE.BUILD`**, per esempio `3.21.0.54`.
+Formato **`MAGGIORE.MINORE.CORREZIONE.BUILD`**, per esempio `3.22.0.55`.
 
 | Numero | Quando avanza |
 |---|---|
@@ -742,7 +794,9 @@ I primi tre stanno in un solo posto, `version.js`. La versione in uso è scritta
 | METAR | Aviation Weather Center (NOAA) | pubblico dominio |
 | Seeing e trasparenza (scheda *Cosa guardare*) | [7Timer!](https://www.7timer.info) | |
 | Vento e temperatura in quota, aerosol | [Open-Meteo](https://open-meteo.com) (anche Air Quality, dati CAMS) | CC BY 4.0 |
-| Mappe | © OpenStreetMap, Esri | ODbL per OSM |
+| Mappe, tralicci | © OpenStreetMap, Esri | ODbL per OSM |
+| Posizione delle celle (a richiesta) | [OpenCelliD](https://opencellid.org), [beaconDB](https://beacondb.net) | CC BY-SA 4.0 per OpenCelliD |
+| Prova di velocità | [Cloudflare](https://speed.cloudflare.com) | |
 | Profilo delle montagne | Terrain Tiles, AWS Open Data (Mapzen) | |
 | Stelle | HYG v4.1, D. Nash (astronexus) | CC BY-SA 4.0 |
 | Stelle deboli | Tycho-2 da VizieR (CDS) | |

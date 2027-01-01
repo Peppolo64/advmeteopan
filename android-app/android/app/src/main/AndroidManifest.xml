@@ -40,6 +40,12 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <!-- Reti mobili: rilevamento delle antenne SOLO con «Esegui in background» e dopo Avvia; notifica sempre visibile -->
+        <service
+            android:name=".CellService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
         <!-- Widget: si aggiornano solo al tocco o una volta al giorno all'ora scelta (sveglia inesatta) -->
         <receiver
             android:name=".SkyWidget"
@@ -125,6 +131,18 @@
                 android:resource="@xml/widget_live_info" />
         </receiver>
 
+        <receiver
+            android:name=".NetWidget"
+            android:exported="false"
+            android:label="@string/w_net_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_net_info" />
+        </receiver>
+
         <!-- Solo per riprogrammare le sveglie giornaliere dei widget dopo riavvio, aggiornamento o cambio d'ora -->
         <receiver
             android:name=".WidgetScheduler$BootReceiver"
@@ -199,6 +217,13 @@
     <!-- Processore sveglio solo durante un percorso in background (rilasciato in pausa e a fine percorso)
          e durante una misura del widget Altitudine (al massimo 60 s + calcolo) -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Reti mobili: le celle si leggono con la sola posizione precisa. «Telefono» è FACOLTATIVO (chiesto solo dal pulsante
+         «Consenti» nella pagina Telefono: seconda SIM); le altre due sono normali, concesse all'installazione: tipo di rete
+         e dati mobili accesi, Wi-Fi o rete mobile per la prova di velocità. Mai numero di telefono, chiamate o SMS -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_BASIC_PHONE_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <!-- Widget con aggiornamento giornaliero: dopo il riavvio si riprogrammano le sveglie (nient'altro) -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 </manifest>

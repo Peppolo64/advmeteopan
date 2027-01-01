@@ -24,7 +24,7 @@
     const DEFAULTS = {
         profile: 'walk', intervalS: 1, minDistanceM: 0, maxHAcc: 25, maxSpeedAccKmh: 5, minSpeedKmh: 1.5, maxSpeedKmh: 40,
         warmupAcc: 15, autoPause: true, autoPauseKmh: 1.0, autoPauseS: 20, elevation: 'combined',
-        extras: { acc: true, sats: true, speed: true, course: true, pressure: true }, fullGnss: false, keepAwake: true,
+        extras: { acc: true, sats: true, speed: true, course: true, pressure: true, signal: true }, fullGnss: false, keepAwake: true, signal: true,
     };
     const PROFILES = {
         walk: { label: 'Camminata / escursione', intervalS: 2, minDistanceM: 2, maxHAcc: 20, maxSpeedAccKmh: 3, minSpeedKmh: 1.2, maxSpeedKmh: 25, warmupAcc: 15, autoPause: true, autoPauseKmh: 1.0, autoPauseS: 30, elevation: 'full', fullGnss: false },
@@ -55,7 +55,7 @@
         const vs = Object.assign({ src: 'baro', win: 10000, unit: 'mh', altUnit: 'm' }, (s && s.vs) || {});
         o.vs = { src: ['baro', 'combined', 'gps'].includes(vs.src) ? vs.src : 'baro', win: VS_WINDOWS.some(([ms]) => ms === +vs.win) ? +vs.win : 10000,
                  unit: vs.unit === 'ftmin' ? 'ftmin' : 'mh', altUnit: vs.altUnit === 'ft' ? 'ft' : 'm' };
-        o.autoPause = !!o.autoPause; o.fullGnss = !!o.fullGnss; o.keepAwake = o.keepAwake !== false;
+        o.autoPause = !!o.autoPause; o.fullGnss = !!o.fullGnss; o.keepAwake = o.keepAwake !== false; o.signal = o.signal !== false;
         return o;
     }
 
@@ -532,6 +532,15 @@
             if (Number.isFinite(p.gl)) sg.push(`<sg:gload>${p.gl.toFixed(3)}</sg:gload>`);                    // fattore di carico (g)
             if (Number.isFinite(p.dyn)) sg.push(`<sg:dynacc>${p.dyn.toFixed(2)}</sg:dynacc>`);                // accelerazione dinamica (m/s²)
             if (p.flight) sg.push('<sg:flight>1</sg:flight>');
+            const sig = X.signal && opts.signalAt ? opts.signalAt(p.t) : null;                                // rete mobile (letta ogni 10 s)
+            if (sig) {
+                const c = sig.c;
+                sg.push(`<sg:net>${esc(sig.label)}</sg:net>`);
+                if (c && Number.isFinite(c.dbm)) sg.push(`<sg:dbm>${c.dbm}</sg:dbm>`);
+                if (c && Number.isFinite(c.q)) sg.push(`<sg:quality>${c.q}</sg:quality>`);
+                if (c && Number.isFinite(c.snr)) sg.push(`<sg:snr>${c.snr}</sg:snr>`);
+                if (sig.cell) sg.push(`<sg:cell>${esc(sig.cell)}</sg:cell>`);
+            }
             const ext = tpx.length || sg.length ? `<extensions>${tpx.length ? `<gpxtpx:TrackPointExtension>${tpx.join('')}</gpxtpx:TrackPointExtension>` : ''}${sg.join('')}</extensions>` : '';
             return `      <trkpt lat="${p.lat.toFixed(7)}" lon="${p.lon.toFixed(7)}">${Number.isFinite(p.ele) ? `<ele>${p.ele.toFixed(1)}</ele>` : ''}<time>${new Date(p.t).toISOString()}</time>${X.sats && Number.isFinite(p.sats) ? `<sat>${p.sats}</sat>` : ''}${ext}</trkpt>`;
         };
@@ -551,18 +560,28 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
     // File di recupero nativo (TrackStore): righe S,/T,/H,/P,/R, e F, (percorso concluso dal widget o dalla notifica)
     function parseRecovered(lines) {
         let startedAt = 0, background = false, settings = {}, finishedAt = 0;
-        const points = [], pauses = [], beats = [];
+        const points = [], pauses = [], beats = [], signals = [];
         (lines || []).forEach(l => {
             const parts = l.split(',');
             if (parts[0] === 'S') { startedAt = +parts[1]; background = parts[2] === '1'; try { settings = JSON.parse(parts.slice(3).join(',')); } catch (e) { /* ignora */ } }
             else if (parts[0] === 'T') points.push(parts.slice(1).map(v => v === '' ? null : +v));
             else if (parts[0] === 'H') beats.push(parts.slice(1).map(Number));
+            else if (parts[0] === 'C') { const r = root.SkyCells && root.SkyCells.parseTrackLine(l); if (r) signals.push(r); }
             else if (parts[0] === 'P') pauses.push([+parts[1], 0]);
             else if (parts[0] === 'R' && pauses.length) pauses[pauses.length - 1][1] = +parts[1];
             else if (parts[0] === 'F') finishedAt = +parts[1];
         });
         pauses.forEach(p => { if (!p[1] && finishedAt) p[1] = finishedAt; });
-        return { startedAt, background, settings, points, pauses, beats, finished: finishedAt > 0, finishedAt };
+        return { startedAt, background, settings, points, pauses, beats, signals, finished: finishedAt > 0, finishedAt };
+    }
+
+    /** Righe del segnale → funzione ora → { c (cella), label, cell } o null se non c'è una lettura entro 15 s */
+    function signalLookup(rows) {
+        const C = root.SkyCells;
+        if (!C || !rows || !rows.length) return null;
+        const list = rows.map(C.trackSignal).filter(Boolean).sort((a, b) => a.t - b.t);
+        if (!list.length) return null;
+        return t => { const s = C.signalAt(list, t, 15000); return s ? { c: s.c, label: s.c ? C.netLabel(s.net, s.c) : 'nessuna', cell: s.c ? C.cellKey(s.c) : '' } : null; };
     }
 
     const fmtDuration = ms => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
@@ -605,7 +624,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
 
     const SAVER_LABELS = ['spento', 'Standard', 'Massimo'];
     const calc = { posSpeed, accelSeries, accelStats, VS_WINDOWS, M_TO_FT, FT_MIN_PER_MS, flightFlags, qnhAt, demAt, fullAltitudes, vsSeries, vsStats, GAP_MS, BEAT_MS, SAVER_LABELS, SYSTEM_CAUSES, CAUSE_LABELS, causeIntervals, causeOf, fromBeat, subtractIntervals, intersectIntervals, suspendedIntervals, conditionsOf, DEFAULTS, PROFILES, terrariumElevation, contourInterval, contourSegments, settingsFor, normalizeSettings, distanceM, fromArray, toArray, speedSigma, gpsAltitude,
-                   process, stats, speedSeries, toGpx, parseRecovered, fmtDuration, fmtPace, kmh };
+                   process, stats, speedSeries, toGpx, parseRecovered, signalLookup, fmtDuration, fmtPace, kmh };
 
     // =====================================================================
     // ARCHIVIO (IndexedDB)
@@ -634,6 +653,118 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         put: rec => archiveOp('readwrite', st => st.put(rec)),
         remove: id => archiveOp('readwrite', st => st.delete(id)),
     };
+
+    // =====================================================================
+    // CURVE DI LIVELLO (usate anche dalla mappa di «Reti mobili»)
+    // =====================================================================
+    // Curve di livello calcolate dai tile di quota Terrarium (DEM SRTM/Copernicus, AWS Open Data).
+    // Disegnate alla risoluzione dello schermo e ricalcolate a ogni zoom (oltre lo zoom 15 dei dati si
+    // interpola la quota): niente ingrandimenti sgranati. La quota è ammorbidita alla risoluzione reale
+    // del dato (~30 m) per avere linee morbide invece che a gradini.
+    function contourLayer(L) {
+        const dems = new Map();
+        function loadDem(z, x, y) {
+            const key = `${z}/${x}/${y}`;
+            if (dems.has(key)) return dems.get(key);
+            const pr = new Promise(resolve => {
+                const img = new Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = () => {
+                    try {
+                        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+                        const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, 256, 256);
+                        const d = cx.getImageData(0, 0, 256, 256).data;
+                        const raw = new Float32Array(256 * 256);
+                        for (let i = 0; i < raw.length; i++) raw[i] = terrariumElevation(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+                        // risoluzione del dato ~30 m: sfocatura gaussiana di conseguenza
+                        const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / 2 ** z))) * 180 / Math.PI;
+                        const mPerPx = 156543.03 * Math.cos(lat * Math.PI / 180) / 2 ** z;
+                        resolve(blurDem(raw, 256, Math.max(1.2, Math.min(4, 0.6 * 30 / mPerPx))));
+                    } catch (e) { resolve(null); }
+                };
+                img.onerror = () => resolve(null);
+                img.src = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
+            });
+            dems.set(key, pr);
+            if (dems.size > 80) dems.delete(dems.keys().next().value);
+            return pr;
+        }
+        const Layer = L.GridLayer.extend({
+            createTile(coords, done) {
+                const dpr = Math.min(window.devicePixelRatio || 1, 3);
+                const tile = document.createElement('canvas');
+                tile.width = tile.height = Math.round(256 * dpr);
+                tile.style.width = tile.style.height = '256px';
+                const zData = Math.min(coords.z, 15), k = 2 ** (coords.z - zData);
+                loadDem(zData, Math.floor(coords.x / k), Math.floor(coords.y / k)).then(dem => {
+                    if (dem) { try { drawContours(tile, dem, coords, k, dpr); } catch (e) { /* ignora */ } }
+                    done(null, tile);
+                });
+                return tile;
+            },
+        });
+        return new Layer({ maxZoom: 19, opacity: 1, attribution: 'Curve: DEM Terrarium (AWS)' });
+    }
+    function blurDem(src, n, sigma) {
+        const r = Math.ceil(sigma * 2.5), kern = [];
+        let sum = 0;
+        for (let i = -r; i <= r; i++) { const v = Math.exp(-(i * i) / (2 * sigma * sigma)); kern.push(v); sum += v; }
+        kern.forEach((v, i) => { kern[i] = v / sum; });
+        const tmp = new Float32Array(n * n), out = new Float32Array(n * n);
+        const clampI = i => i < 0 ? 0 : i >= n ? n - 1 : i;
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+            let v = 0; for (let i = -r; i <= r; i++) v += src[y * n + clampI(x + i)] * kern[i + r]; tmp[y * n + x] = v;
+        }
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+            let v = 0; for (let i = -r; i <= r; i++) v += tmp[clampI(y + i) * n + x] * kern[i + r]; out[y * n + x] = v;
+        }
+        return out;
+    }
+    function drawContours(tile, dem, coords, k, dpr) {
+        const G = 97, cells = G - 1;                     // griglia di campionamento: ~2,7 px per cella
+        const span = 256 / k;                            // porzione del tile di quota coperta da questo tile
+        const ox = (coords.x % k) * span, oy = (coords.y % k) * span;
+        const sample = (sx, sy) => {
+            const x = Math.max(0, Math.min(254.999, sx - 0.5)), y = Math.max(0, Math.min(254.999, sy - 0.5));
+            const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+            const a = dem[y0 * 256 + x0], b = dem[y0 * 256 + x0 + 1], c = dem[(y0 + 1) * 256 + x0], d = dem[(y0 + 1) * 256 + x0 + 1];
+            return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+        };
+        const g = new Float32Array(G * G);
+        for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) g[j * G + i] = sample(ox + i / cells * span, oy + j / cells * span);
+        const iv = contourInterval(coords.z);
+        const segs = contourSegments(g, G, G, iv);
+        const ctx = tile.getContext('2d');
+        const sc = tile.width / cells;
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        const isMajor = Lv => Math.round(Lv / iv) % 5 === 0;
+        [[false, 'rgba(146,84,30,0.55)', 0.9], [true, 'rgba(120,53,15,0.85)', 1.6]].forEach(([major, color, lw]) => {
+            ctx.strokeStyle = color; ctx.lineWidth = lw * dpr; ctx.beginPath();
+            segs.forEach(([x1, y1, x2, y2, Lv]) => { if (isMajor(Lv) !== major) return; ctx.moveTo(x1 * sc, y1 * sc); ctx.lineTo(x2 * sc, y2 * sc); });
+            ctx.stroke();
+        });
+        // etichette di quota sulle curve marcate (una per livello, vicino al centro del tile)
+        if (coords.z >= 13) {
+            const best = new Map();
+            segs.forEach(sg => {
+                if (!isMajor(sg[4])) return;
+                const mx = (sg[0] + sg[2]) / 2 - cells / 2, my = (sg[1] + sg[3]) / 2 - cells / 2, d = mx * mx + my * my;
+                if (!best.has(sg[4]) || d < best.get(sg[4]).d) best.set(sg[4], { d, sg });
+            });
+            ctx.font = `600 ${10 * dpr}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            best.forEach(({ sg }, Lv) => {
+                const [x1, y1, x2, y2] = sg;
+                let ang = Math.atan2(y2 - y1, x2 - x1);
+                if (ang > Math.PI / 2) ang -= Math.PI; else if (ang < -Math.PI / 2) ang += Math.PI;
+                const cx = (x1 + x2) / 2 * sc, cy = (y1 + y2) / 2 * sc;
+                if (cx < 20 * dpr || cy < 10 * dpr || cx > tile.width - 20 * dpr || cy > tile.height - 10 * dpr) return;
+                ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
+                ctx.lineWidth = 3 * dpr; ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.strokeText(String(Lv), 0, 0);
+                ctx.fillStyle = 'rgba(120,53,15,1)'; ctx.fillText(String(Lv), 0, 0);
+                ctx.restore();
+            });
+        }
+    }
 
     // =====================================================================
     // PANNELLO
@@ -751,6 +882,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                     ${check('autoPause', 'Pausa automatica', 'Si ferma da sola quando sei fermo e riparte quando ti muovi (nuovo segmento GPX).')}
                     ${check('fullGnss', 'Tracciamento GNSS completo', 'Il chip GNSS non fa pause per risparmiare: più preciso, consuma di più (Android 12+, solo app). La frequenza L1/L5 la sceglie il telefono.')}
                     ${check('keepAwake', 'Processore sempre sveglio in background', 'Evita che il GPS si addormenti a schermo spento (solo app, solo durante la registrazione).')}
+                    ${check('signal', 'Segnale della rete mobile', 'Ogni 10 s salva anche rete, potenza e cella in uso: la mappa si può colorare per segnale e i valori vanno nel GPX (solo app).')}
                     <label class="block bg-slate-900/50 border border-slate-700 rounded-lg p-2"><span class="text-[12px] text-slate-200">Fonte della quota</span>
                         <select data-k="elevation" ${dis} class="mt-1 w-full px-1.5 py-1 text-sm bg-slate-700 border border-slate-600 rounded text-white disabled:opacity-50">
                             <option value="full" ${S.elevation === 'full' ? 'selected' : ''}>Complessiva: barometro su QNH storico + GPS + terreno (a fine percorso, serve la rete)</option>
@@ -768,7 +900,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                 <div class="mt-2 bg-slate-900/50 border border-slate-700 rounded-lg p-2">
                     <div class="text-[12px] text-slate-200 mb-1">Dati extra nel GPX</div>
                     <div class="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-slate-300">
-                        ${[['acc', 'precisione'], ['sats', 'satelliti'], ['speed', 'velocità'], ['course', 'direzione'], ['pressure', 'pressione']].map(([k, l]) => `<label class="flex items-center gap-1"><input data-c="${k}" data-extra="1" type="checkbox" ${S.extras[k] ? 'checked' : ''} ${dis} class="w-4 h-4 accent-blue-500">${l}</label>`).join('')}
+                        ${[['acc', 'precisione'], ['sats', 'satelliti'], ['speed', 'velocità'], ['course', 'direzione'], ['pressure', 'pressione'], ['signal', 'rete mobile']].map(([k, l]) => `<label class="flex items-center gap-1"><input data-c="${k}" data-extra="1" type="checkbox" ${S.extras[k] ? 'checked' : ''} ${dis} class="w-4 h-4 accent-blue-500">${l}</label>`).join('')}
                     </div>
                     <div class="text-[10px] text-slate-500 mt-1">Velocità e direzione nel formato Garmin (letto da Strava, OsmAnd, Garmin); satelliti nel campo standard GPX.</div>
                 </div>`;
@@ -850,7 +982,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         async function startTrack() {
             const background = bgOn();
             stopPreview();
-            state.raw = []; state.pauses = []; state.beats = []; state.viewing = null; state.paused = false; state.background = background; state.endedAt = 0;
+            state.raw = []; state.pauses = []; state.beats = []; state.signals = []; state.viewing = null; state.paused = false; state.background = background; state.endedAt = 0;
             state.trackSettings = normalizeSettings(state.settings);
             const lc = opts.liveConfig ? opts.liveConfig() : null;
             if (lc && state.settings.profile !== 'plane') state.trackSettings.vs = { src: lc.src, win: lc.win, unit: lc.unit, altUnit: lc.altUnit };
@@ -876,7 +1008,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             }
             state.tracking = true;
             renderAll();
-            state.ticker = setInterval(scheduleRender, 1000);
+            state.ticker = setInterval(() => { pullSignals(); scheduleRender(); }, 1000);
         }
         function startBrowserWatch() {
             state.watchId = navigator.geolocation.watchPosition(pos => onPoint(fromBrowser(pos)), geoErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
@@ -924,7 +1056,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             if (state.paused) closePause(Date.now());
             state.paused = false;
             state.endedAt = Date.now();
-            const saved = await saveToArchive({ startedAt: state.startedAt, endedAt: state.endedAt, background: state.background, settings: state.trackSettings, raw: state.raw, pauses: state.pauses, beats: state.beats });
+            const saved = await saveToArchive({ startedAt: state.startedAt, endedAt: state.endedAt, background: state.background, settings: state.trackSettings, raw: state.raw, pauses: state.pauses, beats: state.beats, signals: state.signals });
             if (saved) ensureAltData(saved);
             if (plugin && plugin.markArchived) await plugin.markArchived().catch(() => {});   // il file nativo non va più recuperato
             renderAll();
@@ -933,11 +1065,21 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         async function syncPoints() {
             if (!plugin) return;
             if (!state.beats) state.beats = [];
-            const r = await plugin.getPoints({ from: state.raw.length, beatsFrom: state.beats.length });
+            if (!state.signals) state.signals = [];
+            const r = await plugin.getPoints({ from: state.raw.length, beatsFrom: state.beats.length, signalsFrom: state.signals.length });
+            if (Array.isArray(r.signals) && r.signalsFrom === state.signals.length && root.SkyCells) r.signals.forEach(l => state.signals.push(root.SkyCells.parseTrackLine(l) || []));
             if (Array.isArray(r.beats) && r.beatsFrom === state.beats.length) r.beats.forEach(b => state.beats.push(b.map(Number)));
             (r.points || []).map(fromArray).forEach(p => { if (!state.raw.length || p.t > state.raw[state.raw.length - 1].t) state.raw.push(p); });
             if (Array.isArray(r.pauses)) state.pauses = r.pauses.map(([a, b]) => [+a, +b || 0]);
             if (typeof r.paused === 'boolean') state.paused = r.paused;
+        }
+
+        /** Il segnale si rilegge ogni tanto anche durante il percorso, per colorare la mappa */
+        let signalSync = 0;
+        function pullSignals() {
+            if (!plugin || state.paused || !state.open || !(state.trackSettings || {}).signal || Date.now() - signalSync < 20000) return;
+            signalSync = Date.now();
+            syncPoints().then(() => { if (state.sigOn) state.drawnCount = -1; }).catch(() => {});
         }
 
         // ---------- archivio ----------
@@ -1009,6 +1151,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             const rec = { id: 't' + t.startedAt, name: `Percorso ${d.toLocaleDateString('it-IT')} ${d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}${nameSuffix || ''}`,
                           startedAt: t.startedAt, endedAt: t.endedAt, background: !!t.background, settings: normalizeSettings(t.settings), pauses: t.pauses,
                           points: t.raw.map(toArray), beats: t.beats || [], version };
+            if (t.signals && t.signals.length) rec.signals = t.signals;   // rete mobile lungo il percorso (righe di SkyCells.parseTrackLine)
             rec.summary = summaryOf({ raw: t.raw, settings: rec.settings, pauses: rec.pauses, startedAt: rec.startedAt, endedAt: rec.endedAt, beats: rec.beats });
             const c = rec.summary.conditions;
             rec.labels = c ? { battery: c.unrestricted ? 'unrestricted' : 'optimized', saver: c.saver } : null;   // correggibili dall'archivio
@@ -1102,7 +1245,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             }
             if (a === 'gpx') { exportGpx(rec); return; }
             if (a === 'open' && !state.tracking) {
-                state.viewing = id; state.raw = rec.points.map(fromArray); state.pauses = rec.pauses || []; state.beats = rec.beats || []; state.startedAt = rec.startedAt; state.endedAt = rec.endedAt;
+                state.viewing = id; state.raw = rec.points.map(fromArray); state.pauses = rec.pauses || []; state.beats = rec.beats || []; state.signals = rec.signals || []; state.startedAt = rec.startedAt; state.endedAt = rec.endedAt;
                 state.background = rec.background; state.trackSettings = normalizeSettings(rec.settings);
                 state.altData = rec.altData || null; state.vsView = null;
                 state.drawnCount = -1;
@@ -1122,7 +1265,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             const vs = vsSeries(proc.points, V.src, V.win, gN);
             proc.points.forEach((p, i) => { p.vs = vs[i]; });
             if (proc.settings.flight) { const acc = accelSeries(proc.points); proc.points.forEach((p, i) => { p.acc = acc[i]; }); }
-            const gpx = toGpx(proc, { name: rec.name, version });
+            const gpx = toGpx(proc, { name: rec.name, version, signalAt: signalLookup(rec.signals) });
             if (plugin) { try { await plugin.exportGpx({ name, gpx }); } catch (e) { say('GPX: ' + (e.message || e)); } return; }
             const url = URL.createObjectURL(new Blob([gpx], { type: 'application/gpx+xml' }));
             const link = document.createElement('a');
@@ -1141,7 +1284,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                         const t = parseRecovered(r.lines);
                         if (t.points.length) {
                             const lastT = t.finished ? t.finishedAt : Math.max(t.points[t.points.length - 1][0], t.beats.length ? t.beats[t.beats.length - 1][0] : 0);
-                            await saveToArchive({ startedAt: t.startedAt, endedAt: lastT, background: t.background, settings: t.settings, raw: t.points.map(fromArray), pauses: t.pauses, beats: t.beats }, t.finished ? '' : ' (recuperato)');
+                            await saveToArchive({ startedAt: t.startedAt, endedAt: lastT, background: t.background, settings: t.settings, raw: t.points.map(fromArray), pauses: t.pauses, beats: t.beats, signals: t.signals }, t.finished ? '' : ' (recuperato)');
                             if (t.finished) saved++; else recovered++;
                         }
                         await plugin.discardRecovered();
@@ -1499,6 +1642,18 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                 };
                 state.map.on('zoomend overlayadd overlayremove', updLegend);
                 state.updLegend = updLegend;
+                // percorso colorato secondo il segnale della rete mobile (se registrato)
+                const sig = L.control({ position: 'bottomleft' });
+                sig.onAdd = () => {
+                    const b = L.DomUtil.create('button', 'leaflet-bar');
+                    b.type = 'button';
+                    b.style.cssText = 'display:none;margin-bottom:24px;min-height:38px;padding:4px 10px;background:#fff;color:#111;font:600 13px Inter,system-ui;cursor:pointer';
+                    L.DomEvent.disableClickPropagation(b);
+                    b.addEventListener('click', () => { state.sigOn = !state.sigOn; state.drawnCount = -1; recompute(); });
+                    state.sigBtn = b;
+                    return b;
+                };
+                sig.addTo(state.map);
                 state.layers = L.layerGroup().addTo(state.map);
                 state.fitted = 0;
             }
@@ -1516,6 +1671,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                 segs[segs.length - 1].push([p.lat, p.lon]);
             });
             segs.filter(s => s.length > 1).forEach(s => L.polyline(s, { color: '#38bdf8', weight: 4 }).addTo(state.layers));
+            drawSignal(L, pts);
             const first = pts[0], last = pts[pts.length - 1];
             L.circleMarker([first.lat, first.lon], { radius: 6, color: '#22c55e', fillOpacity: 1 }).addTo(state.layers);
             L.circleMarker([last.lat, last.lon], { radius: 6, color: state.tracking ? '#f8fafc' : '#ef4444', fillOpacity: 1 }).addTo(state.layers);
@@ -1528,113 +1684,29 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             }
         }
 
-        // Curve di livello calcolate dai tile di quota Terrarium (DEM SRTM/Copernicus, AWS Open Data).
-        // Disegnate alla risoluzione dello schermo e ricalcolate a ogni zoom (oltre lo zoom 15 dei dati si
-        // interpola la quota): niente ingrandimenti sgranati. La quota è ammorbidita alla risoluzione reale
-        // del dato (~30 m) per avere linee morbide invece che a gradini.
-        function contourLayer(L) {
-            const dems = new Map();
-            function loadDem(z, x, y) {
-                const key = `${z}/${x}/${y}`;
-                if (dems.has(key)) return dems.get(key);
-                const pr = new Promise(resolve => {
-                    const img = new Image();
-                    img.crossOrigin = 'anonymous';
-                    img.onload = () => {
-                        try {
-                            const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
-                            const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, 256, 256);
-                            const d = cx.getImageData(0, 0, 256, 256).data;
-                            const raw = new Float32Array(256 * 256);
-                            for (let i = 0; i < raw.length; i++) raw[i] = terrariumElevation(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
-                            // risoluzione del dato ~30 m: sfocatura gaussiana di conseguenza
-                            const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / 2 ** z))) * 180 / Math.PI;
-                            const mPerPx = 156543.03 * Math.cos(lat * Math.PI / 180) / 2 ** z;
-                            resolve(blurDem(raw, 256, Math.max(1.2, Math.min(4, 0.6 * 30 / mPerPx))));
-                        } catch (e) { resolve(null); }
-                    };
-                    img.onerror = () => resolve(null);
-                    img.src = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
-                });
-                dems.set(key, pr);
-                if (dems.size > 80) dems.delete(dems.keys().next().value);
-                return pr;
+        function drawSignal(L, pts) {
+            const at = signalLookup(state.signals), b = state.sigBtn, C = root.SkyCells;
+            if (b) b.style.display = at ? '' : 'none';
+            if (!at) return;
+            const colors = C.levelColors(n => (getComputedStyle(document.documentElement).getPropertyValue('--sg-' + n).trim() || '128 128 128').split(/\s+/).map(Number));
+            if (b) {
+                b.setAttribute('aria-pressed', String(!!state.sigOn));
+                b.innerHTML = state.sigOn ? `📶 debole ${colors.map(c => `<i style="display:inline-block;width:13px;height:10px;border-radius:2px;background:${c}"></i>`).join(' ')} forte ✕` : '📶 Colora per segnale';
             }
-            const Layer = L.GridLayer.extend({
-                createTile(coords, done) {
-                    const dpr = Math.min(window.devicePixelRatio || 1, 3);
-                    const tile = document.createElement('canvas');
-                    tile.width = tile.height = Math.round(256 * dpr);
-                    tile.style.width = tile.style.height = '256px';
-                    const zData = Math.min(coords.z, 15), k = 2 ** (coords.z - zData);
-                    loadDem(zData, Math.floor(coords.x / k), Math.floor(coords.y / k)).then(dem => {
-                        if (dem) { try { drawContours(tile, dem, coords, k, dpr); } catch (e) { /* ignora */ } }
-                        done(null, tile);
-                    });
-                    return tile;
-                },
+            if (!state.sigOn) return;
+            // tratti consecutivi con lo stesso livello: una linea sola
+            let run = null;
+            const close = () => { if (run && run.p.length > 1) { const r = run; L.polyline(r.p, { color: r.lv < 0 ? '#475569' : colors[r.lv], weight: 6, dashArray: r.lv < 0 ? '2 8' : null }).bindPopup(r.lv < 0 ? '<b>Nessun segnale</b>' : `<b>${C.LEVEL_NAMES[r.lv]}</b> · ${r.s.label}<br>da ${r.min} a ${r.max} dBm`).addTo(state.layers); } };
+            pts.forEach((p, i) => {
+                const s = at(p.t), lv = !s ? null : s.c && Number.isFinite(s.c.lvl) ? s.c.lvl : s.c ? null : -1;
+                if (p.newSeg || lv === null || !run || run.lv !== lv) {
+                    const join = run && !p.newSeg && lv !== null ? run.p[run.p.length - 1] : null;
+                    close();
+                    run = lv === null ? null : { lv, s, p: join && i ? [join] : [], min: 999, max: -999 };
+                }
+                if (run) { run.p.push([p.lat, p.lon]); if (s.c) { run.min = Math.min(run.min, s.c.dbm); run.max = Math.max(run.max, s.c.dbm); } }
             });
-            return new Layer({ maxZoom: 19, opacity: 1, attribution: 'Curve: DEM Terrarium (AWS)' });
-        }
-        function blurDem(src, n, sigma) {
-            const r = Math.ceil(sigma * 2.5), kern = [];
-            let sum = 0;
-            for (let i = -r; i <= r; i++) { const v = Math.exp(-(i * i) / (2 * sigma * sigma)); kern.push(v); sum += v; }
-            kern.forEach((v, i) => { kern[i] = v / sum; });
-            const tmp = new Float32Array(n * n), out = new Float32Array(n * n);
-            const clampI = i => i < 0 ? 0 : i >= n ? n - 1 : i;
-            for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-                let v = 0; for (let i = -r; i <= r; i++) v += src[y * n + clampI(x + i)] * kern[i + r]; tmp[y * n + x] = v;
-            }
-            for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-                let v = 0; for (let i = -r; i <= r; i++) v += tmp[clampI(y + i) * n + x] * kern[i + r]; out[y * n + x] = v;
-            }
-            return out;
-        }
-        function drawContours(tile, dem, coords, k, dpr) {
-            const G = 97, cells = G - 1;                     // griglia di campionamento: ~2,7 px per cella
-            const span = 256 / k;                            // porzione del tile di quota coperta da questo tile
-            const ox = (coords.x % k) * span, oy = (coords.y % k) * span;
-            const sample = (sx, sy) => {
-                const x = Math.max(0, Math.min(254.999, sx - 0.5)), y = Math.max(0, Math.min(254.999, sy - 0.5));
-                const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
-                const a = dem[y0 * 256 + x0], b = dem[y0 * 256 + x0 + 1], c = dem[(y0 + 1) * 256 + x0], d = dem[(y0 + 1) * 256 + x0 + 1];
-                return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
-            };
-            const g = new Float32Array(G * G);
-            for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) g[j * G + i] = sample(ox + i / cells * span, oy + j / cells * span);
-            const iv = contourInterval(coords.z);
-            const segs = contourSegments(g, G, G, iv);
-            const ctx = tile.getContext('2d');
-            const sc = tile.width / cells;
-            ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-            const isMajor = Lv => Math.round(Lv / iv) % 5 === 0;
-            [[false, 'rgba(146,84,30,0.55)', 0.9], [true, 'rgba(120,53,15,0.85)', 1.6]].forEach(([major, color, lw]) => {
-                ctx.strokeStyle = color; ctx.lineWidth = lw * dpr; ctx.beginPath();
-                segs.forEach(([x1, y1, x2, y2, Lv]) => { if (isMajor(Lv) !== major) return; ctx.moveTo(x1 * sc, y1 * sc); ctx.lineTo(x2 * sc, y2 * sc); });
-                ctx.stroke();
-            });
-            // etichette di quota sulle curve marcate (una per livello, vicino al centro del tile)
-            if (coords.z >= 13) {
-                const best = new Map();
-                segs.forEach(sg => {
-                    if (!isMajor(sg[4])) return;
-                    const mx = (sg[0] + sg[2]) / 2 - cells / 2, my = (sg[1] + sg[3]) / 2 - cells / 2, d = mx * mx + my * my;
-                    if (!best.has(sg[4]) || d < best.get(sg[4]).d) best.set(sg[4], { d, sg });
-                });
-                ctx.font = `600 ${10 * dpr}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                best.forEach(({ sg }, Lv) => {
-                    const [x1, y1, x2, y2] = sg;
-                    let ang = Math.atan2(y2 - y1, x2 - x1);
-                    if (ang > Math.PI / 2) ang -= Math.PI; else if (ang < -Math.PI / 2) ang += Math.PI;
-                    const cx = (x1 + x2) / 2 * sc, cy = (y1 + y2) / 2 * sc;
-                    if (cx < 20 * dpr || cy < 10 * dpr || cx > tile.width - 20 * dpr || cy > tile.height - 10 * dpr) return;
-                    ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
-                    ctx.lineWidth = 3 * dpr; ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.strokeText(String(Lv), 0, 0);
-                    ctx.fillStyle = 'rgba(120,53,15,1)'; ctx.fillText(String(Lv), 0, 0);
-                    ctx.restore();
-                });
-            }
+            close();
         }
 
         // ---------- ciclo di vita ----------
@@ -1658,13 +1730,13 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                 const s = await plugin.status();
                 state.power = s;
                 if (s.active) {
-                    state.tracking = true; state.background = s.background; state.startedAt = s.startedAt; state.raw = []; state.beats = []; state.paused = !!s.paused;
+                    state.tracking = true; state.background = s.background; state.startedAt = s.startedAt; state.raw = []; state.beats = []; state.signals = []; state.paused = !!s.paused;
                     try { state.trackSettings = normalizeSettings(JSON.parse(s.settings || '{}')); } catch (e) { state.trackSettings = state.settings; }
                     stopPreview();
                     await attachTrackListeners();
                     await syncPoints();
                     clearInterval(state.ticker);
-                    state.ticker = setInterval(scheduleRender, 1000);
+                    state.ticker = setInterval(() => { pullSignals(); scheduleRender(); }, 1000);
                 }
             } catch (e) { /* plugin non pronto */ }
         }
@@ -1702,7 +1774,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                  get flightProfile() { return !!(state.tracking && state.trackSettings && state.trackSettings.flight); } };   // flightProfile: solo durante un percorso registrato in volo
     }
 
-    const api = { calc, createPanel, archive };
+    const api = { calc, createPanel, archive, contourLayer };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.SkyTracker = api;
 })(typeof window !== 'undefined' ? window : globalThis);

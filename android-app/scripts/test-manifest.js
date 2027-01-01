@@ -53,11 +53,18 @@ assert.deepStrictEqual(check(real), [], 'il manifest dell\'app passa il controll
 const bad = [
     [real.replace('<uses-permission android:name="android.permission.WAKE_LOCK" />', '<uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />'), /ACCESS_BACKGROUND_LOCATION/],
     [real.replace('<uses-permission android:name="android.permission.WAKE_LOCK" />', '<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />'), /SCHEDULE_EXACT_ALARM/],
+    [real.replace('<uses-permission android:name="android.permission.WAKE_LOCK" />', '<uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />'), /READ_PHONE_NUMBERS/],
+    [real.replace('<uses-permission android:name="android.permission.WAKE_LOCK" />', '<uses-permission android:name="android.permission.CALL_PHONE" />'), /CALL_PHONE/],
+    [real.replace('<uses-permission android:name="android.permission.WAKE_LOCK" />', '<uses-permission android:name="android.permission.READ_SMS" />'), /READ_SMS/],
+    [real.replace('<uses-permission android:name="android.permission.WAKE_LOCK" />', '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />'), /FOREGROUND_SERVICE_PHONE_CALL/],
+    [real.replace('android:name=".CellService"\n            android:exported="false"', 'android:name=".CellService"\n            android:exported="true"'), /./],
+    [real.replace('android:name=".NetWidget"\n            android:exported="false"', 'android:name=".NetWidget"\n            android:exported="true"'), /non deve essere esportato/],
     [real.replace('android:name=".AltitudeService"', 'android:name=".AltroServizio"'), /Servizio non ammesso/],
     [real.replace('<action android:name="android.intent.action.TIME_SET" />', '<action android:name="android.intent.action.USER_PRESENT" />'), /Azione non ammessa/],
     [real.replace('android:name=".GpxWidget"\n            android:exported="false"', 'android:name=".GpxWidget"\n            android:exported="true"'), /non deve essere esportato/],
     [real.replace('</application>', '<receiver android:name=".Spia" android:exported="false"><intent-filter><action android:name="android.intent.action.SCREEN_ON" /></intent-filter></receiver></application>'), /Ricevitore non ammesso/],
 ];
+bad.forEach(([xml]) => assert.notStrictEqual(xml, real, 'la variante cambia davvero il manifest'));
 bad.forEach(([xml, re], i) => assert.ok(check(xml).some(e => re.test(e)), 'variante vietata ' + i + ' rilevata'));
 console.log('ok - controllo di sicurezza: manifest reale ammesso, ' + bad.length + ' varianti vietate rilevate');
 console.log('\n4 test superati');

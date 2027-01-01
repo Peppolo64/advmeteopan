@@ -104,6 +104,11 @@ shot('snapshot-consulta', async p => { await show(p, 'sectionSoleLuna', 600); aw
 shot('pannello-strumenti', async p => { await map(p, true); await look(p, NIGHT, 180, 45, 60); await p.click('#smGear'); await p.click('[data-tab-id="strumenti"]'); await p.click('[data-plan="bino"]'); await p.waitForTimeout(1200); });
 shot('altimetro', async p => { await show(p, 'sectionAltimetro', 1200); await p.click('#altStart'); await p.clock.runFor(33000); await p.waitForTimeout(1500); await top(p, '#sectionAltimetro', 10); });
 shot('percorso', async p => { await show(p, 'sectionTracking', 1200); await p.locator('#sectionTracking button', { hasText: /Avvia/ }).first().click(); for (let i = 0; i < 14; i++) await p.clock.runFor(60000); await p.waitForTimeout(800); await top(p, '#trkChart', 420); });
+// «Reti mobili»: telefono finto delle prove (codici, operatore e strade inventati)
+const NET = { app: true, phone: { past: 170, current: 90, exempt: true } }, net = async (p, view, sel) => { await p.evaluate(v => { localStorage.setItem('sg-cells-v1', JSON.stringify({ view: v, bg: true })); SkyUI.show('sectionReti'); }, view); await p.waitForTimeout(9500); await p.evaluate(() => scrollTo(0, 0)); if (sel) await top(p, sel, 112); };
+shot('reti-misuratore', p => net(p, 'misura', '#sectionReti'), NET);
+shot('reti-antenne', p => net(p, 'mappa', '#cMapBox'), NET);
+shot('reti-grafici', p => net(p, 'grafici', '#gRange'), NET);
 shot('snapshot', async p => { await show(p, 'sectionSoleLuna', 600); await map(p); await p.evaluate(() => { SkyUI.showModule('snapshot'); takeSnapshot(); }); await p.waitForTimeout(6000); await p.evaluate(() => scrollTo(0, 0)); }, { app: true });
 shot('temi', async p => { await p.evaluate(() => SkyUI.showModule('snapshot')); await p.evaluate(() => { document.querySelector('[data-fold="themes"]').open = true; const d = document.querySelector('[data-fold="th-presets"]'); if (d) d.open = true; }); await p.waitForTimeout(400); await top(p, '[data-fold="themes"]', 112); });
 shot('logo', async p => { await p.evaluate(() => SkyUI.showModule('snapshot')); await p.evaluate(() => { document.querySelector('[data-fold="logo"]').open = true; }); await p.waitForTimeout(400); await top(p, '[data-fold="logo"]', 112); });
@@ -127,13 +132,15 @@ shot('desktop-mappa', async p => { await map(p, true); await look(p, NIGHT, 180,
             await p.clock.install({ time: START });
             await p.addInitScript(([pl, panel]) => { try { if (self === top && !localStorage.getItem('sg-places-v1')) { localStorage.setItem('sg-places-v1', JSON.stringify([pl])); localStorage.setItem('sg-nav-v1', JSON.stringify({ panel })); } } catch (e) { /* pagine vuote */ } }, [PLACE, !!o.panel || !!o.wide]);
             await p.addInitScript(walker, PLACE);
+            if (o.phone) await p.addInitScript(require('../android-app/scripts/e2e/phone.js'), o.phone);
             // gli snapshot si vedono solo nell'app Android: qui se ne simula la presenza
-            if (o.app) await p.addInitScript(() => { window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {}, registerPlugin: () => ({}) }; });
+            if (o.app && !o.phone) await p.addInitScript(() => { window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {}, registerPlugin: () => ({}) }; });
             await p.route(u => /^https?:/.test(u.href) && !u.href.startsWith(base), async r => {
                 const u = r.request().url(), json = d => r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify(d) });
                 if (/air-quality-api/.test(u)) { const time = Array.from({ length: 24 * 7 }, (_, i) => (Math.floor(START / 86400000) * 86400000 - 86400000 + i * HOUR - 2 * HOUR) / 1000); return json({ utc_offset_seconds: 7200, hourly: { time, aerosol_optical_depth: time.map(() => 0.11), dust: time.map(() => 6), pm2_5: time.map(() => 8) } }); }
                 if (/open-meteo\.com.*forecast/.test(u)) return json(weather(u));
                 if (/open-meteo\.com.*elevation/.test(u)) return json({ elevation: Array((new URL(u).searchParams.get('latitude') || '').split(',').length).fill(1604) });
+                if (/tile\.openstreetmap/.test(u) && o.phone) return r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#eef0e6"/><path d="M0 128H256M128 0V256" stroke="#e0e3d6"/></svg>' });
                 if (/7timer/.test(u)) return json(seeing());
                 if (/celestrak/.test(u)) return r.fulfill({ body: TLE, headers: CORS });
                 if (/terrarium|ssystem_minor/.test(u)) { const b = await (cache[u] = cache[u] || curl(u)); if (b) return r.fulfill({ body: b, contentType: /png/.test(u) ? 'image/png' : 'text/plain', headers: CORS }); }

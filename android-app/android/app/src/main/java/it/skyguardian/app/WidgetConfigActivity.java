@@ -192,6 +192,12 @@ public class WidgetConfigActivity extends Activity {
                 + "Il widget si aggiorna ogni 10 s solo durante la registrazione e a schermo acceso. A registrazione ferma l'app resta chiusa.", 12, MUTED, false));
         }
 
+        if (provider.endsWith("NetWidget")) {
+            LinearLayout c = card(root, "📡 Rete e antenne");
+            c.addView(text("Il tocco legge una volta tipo di rete, segnale e antenna in uso. Avvia rileva le antenne in background con notifica, con le ultime impostazioni "
+                + "scelte nel pannello Reti mobili: durante il rilevamento il widget si aggiorna ogni 10 s a schermo acceso. Da fermo l'app resta chiusa.", 12, MUTED, false));
+        }
+
         oemCard(root);
 
         LinearLayout a = card(root, "🎨 Aspetto");
@@ -237,7 +243,7 @@ public class WidgetConfigActivity extends Activity {
     private void oemCard(LinearLayout root) {
         String o = oem();
         if (o.isEmpty()) return;
-        boolean gps = provider.endsWith("AltitudeWidget") || provider.endsWith("GpxWidget") || provider.endsWith("LiveWidget");
+        boolean gps = provider.endsWith("AltitudeWidget") || provider.endsWith("GpxWidget") || provider.endsWith("LiveWidget") || provider.endsWith("NetWidget");
         LinearLayout c = card(root, "📱 Impostazioni del telefono");
         StringBuilder t = new StringBuilder();
         if (!gps) t.append("Per l'aggiornamento giornaliero questo telefono richiede l'«Avvio automatico» di SkyGuardian: senza, la sveglia non avvia l'app se è chiusa (il tocco funziona comunque). ");
@@ -294,6 +300,7 @@ public class WidgetConfigActivity extends Activity {
         if (provider.endsWith("AltitudeWidget")) return "⛰️ Widget Altitudine";
         if (provider.endsWith("GpxWidget")) return "🛰️ Widget Registrazione GPX";
         if (provider.endsWith("LiveWidget")) return "📈 Widget Tempo reale";
+        if (provider.endsWith("NetWidget")) return "📶 Widget Rete mobile";
         return "Widget SkyGuardian";
     }
     private String description() {
@@ -427,7 +434,7 @@ public class WidgetConfigActivity extends Activity {
             WidgetScheduler.schedule(this, cls, id);
             // primo aggiornamento (il meteo scarica i dati): stesso percorso del tocco
             Intent i = new Intent(this, cls).setAction(WidgetKit.ACTION_REFRESH).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-            if (provider.endsWith("AltitudeWidget") || provider.endsWith("GpxWidget") || provider.endsWith("LiveWidget")) {
+            if (provider.endsWith("AltitudeWidget") || provider.endsWith("GpxWidget") || provider.endsWith("LiveWidget") || provider.endsWith("NetWidget")) {
                 BaseWidget w = BaseWidget.forClassName(provider);
                 if (w != null) w.draw(this, id);
             } else sendBroadcast(i);

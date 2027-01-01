@@ -370,4 +370,27 @@ ok('fonte della velocità: automatica, Doppler, dalla posizione (media 5 s)', ()
     assert.strictEqual(C.normalizeSettings({ speedSrc: 'x' }).speedSrc, 'auto');
 });
 
+ok('segnale della rete mobile: righe C del telefono, GPX e impostazioni', () => {
+    const root = typeof self !== 'undefined' ? self : globalThis, before = root.SkyCells;
+    root.SkyCells = require(path.join(__dirname, '..', 'www', 'cells.js'));
+    try {
+        const lines = [`S,${T0},1,{"profile":"walk"}`];
+        for (let i = 0; i <= 40; i++) lines.push(`T,${T0 + i * 1000},${(37.9 + i * 1e-5).toFixed(7)},14.05,5,1.1,0.3,600,640,3,,,,0`);
+        lines.push(`C,${T0 + 2000},4,-98,-11,9,222,99,31604738,269,1350,LTE_CA`, `C,${T0 + 12000},0,,,,,,,,,`, `C,${T0 + 40000},4,-84,,,222,99,31604738,269,1350,LTE`, `F,${T0 + 41000}`);
+        const r = C.parseRecovered(lines);
+        assert.strictEqual(r.signals.length, 3); assert.strictEqual(r.points.length, 41);
+        const at = C.signalLookup(r.signals);
+        assert.strictEqual(at(T0 + 3000).c.dbm, -98); assert.strictEqual(at(T0 + 3000).label, 'LTE+'); assert.strictEqual(at(T0 + 3000).cell, '4.222.99.31604738');
+        assert.strictEqual(at(T0 + 12000).c, null); assert.strictEqual(at(T0 + 80000), null);
+        assert.strictEqual(C.signalLookup([]), null);
+        const S = Object.assign({}, RAW, { extras: {} }), pts = r.points.map(a => ({ t: a[0], lat: a[1], lon: a[2], hAcc: a[3], speed: a[4], speedAcc: a[5], msl: a[6], alt: a[7], vAcc: a[8], p: NaN, sats: NaN, satsL5: NaN, course: NaN }));
+        const g = C.toGpx(C.process(pts, { settings: S }), { signalAt: at });
+        assert.match(g, /<sg:net>LTE\+<\/sg:net><sg:dbm>-98<\/sg:dbm><sg:quality>-11<\/sg:quality><sg:snr>9<\/sg:snr><sg:cell>4\.222\.99\.31604738<\/sg:cell>/);
+        assert.match(g, /<sg:net>nessuna<\/sg:net>/); assert.ok(!/NaN|undefined/.test(g));
+        assert.ok(!/sg:net/.test(C.toGpx(C.process(pts, { settings: S }), {})), 'senza letture niente campi');
+        assert.ok(!/sg:net/.test(C.toGpx(C.process(pts, { settings: Object.assign({}, RAW, { extras: { signal: false } }) }), { signalAt: at })), 'casella spenta');
+        assert.strictEqual(C.normalizeSettings({}).signal, true); assert.strictEqual(C.normalizeSettings({ signal: false }).signal, false);
+    } finally { root.SkyCells = before; }
+});
+
 console.log(`\n${n} test superati`);

@@ -67,6 +67,7 @@ public class GpxWidget extends BaseWidget {
             TrackStore.end();
             return false;
         }
+        CellControl.trackStarted(ctx, true);
         TrackerPlugin.notifyEvent("started", "widget");
         updateAll(ctx);
         return true;

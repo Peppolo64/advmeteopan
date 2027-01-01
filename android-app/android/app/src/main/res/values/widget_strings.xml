@@ -14,4 +14,6 @@
     <string name="w_gpx_desc">Avvia, metti in pausa e ferma la registrazione del percorso; mappa e statistiche</string>
     <string name="w_live_label">Tempo reale</string>
     <string name="w_live_desc">Velocità, altitudine e velocità verticale in tempo reale (▶/⏹), come nel pannello GPS Tracking</string>
+    <string name="w_net_label">Rete mobile</string>
+    <string name="w_net_desc">Tipo di rete, segnale e antenna in uso; avvia, metti in pausa e ferma il rilevamento delle antenne</string>
 </resources>
