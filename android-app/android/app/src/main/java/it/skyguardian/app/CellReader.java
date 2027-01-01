@@ -385,7 +385,8 @@ final class CellReader {
     private void onService(ServiceState s) {
         if (s == null) return;
         serviceState = s.getState();
-        try { if (Build.VERSION.SDK_INT >= 30) usingCa = s.isUsingCarrierAggregation(); } catch (Throwable ignored) { }
+        // più canali insieme = aggregazione (isUsingCarrierAggregation non è pubblico)
+        try { if (Build.VERSION.SDK_INT >= 28) { int[] w = s.getCellBandwidths(); usingCa = w != null && w.length > 1; } } catch (Throwable ignored) { }
     }
     private static class ServiceListener extends PhoneStateListener {
         final CellReader r;
