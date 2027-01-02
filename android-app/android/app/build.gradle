@@ -16,6 +16,8 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // i controlli di lint segnalano, ma non fermano la build (con «debug» non venivano eseguiti)
+    lint { abortOnError false }
     buildTypes {
         release {
             minifyEnabled false

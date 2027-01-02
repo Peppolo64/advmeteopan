@@ -1350,18 +1350,32 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
                 if (el.mapBox.scrollIntoView) el.mapBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }
         }
-        async function exportGpx(rec) {
-            const raw = rec.points.map(fromArray);
-            const d = new Date(rec.startedAt);
-            const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
-            const name = `skyguardian-${stamp}.gpx`;
-            if (!rec.altData && normalizeSettings(rec.settings).elevation === 'full') { await ensureAltData(rec); rec = await archive.get(rec.id).catch(() => rec) || rec; }
+        /** Punti filtrati di un percorso con velocità verticale e accelerazione, pronti per toGpx */
+        function gpxPoints(rec, raw) {
             const gN = Number.isFinite(state.geoidN) ? state.geoidN : (raw[0] ? geoidAt(raw[0].lat, raw[0].lon) : NaN);
             const proc = process(raw, { settings: rec.settings, pauses: rec.pauses, geoidN: gN, altData: rec.altData });
             const V = proc.settings.vs;
             const vs = vsSeries(proc.points, V.src, V.win, gN);
             proc.points.forEach((p, i) => { p.vs = vs[i]; });
             if (proc.settings.flight) { const acc = accelSeries(proc.points); proc.points.forEach((p, i) => { p.acc = acc[i]; }); }
+            return proc;
+        }
+        /** GPX per Gruppo Gite: rete mobile sempre compresa, antenne no (il Mappario le ricalcola). clean: toglie le zone private */
+        async function gpxOf(id, clean) {
+            const full = await archive.get(id);
+            if (!full || !full.points) return null;
+            const rec = clean(full), proc = gpxPoints(rec, rec.points.map(fromArray));
+            proc.settings = Object.assign({}, proc.settings, { extras: Object.assign({}, proc.settings.extras, { signal: true, sites: false }) });
+            const at = signalLookup(rec.signals, proc.settings.signalEveryS);
+            return { gpx: toGpx(proc, { name: rec.name, version, signalAt: at }), points: proc.points.length, signal: !!at && proc.points.some(p => at(p.t)) };
+        }
+        async function exportGpx(rec) {
+            const raw = rec.points.map(fromArray);
+            const d = new Date(rec.startedAt);
+            const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+            const name = `skyguardian-${stamp}.gpx`;
+            if (!rec.altData && normalizeSettings(rec.settings).elevation === 'full') { await ensureAltData(rec); rec = await archive.get(rec.id).catch(() => rec) || rec; }
+            const proc = gpxPoints(rec, raw);
             let sites = null;
             if (proc.settings.extras.sites && rec.settings && rec.settings.linked && opts.cells) { try { await opts.cells.ready(); sites = await opts.cells.sites(rec.startedAt); } catch (e) { /* senza antenne */ } }
             const gpx = toGpx(proc, { name: rec.name, version, signalAt: signalLookup(rec.signals, proc.settings.signalEveryS), sites });
@@ -1884,7 +1898,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             if (!at) return null;
             return rec.points.map(fromArray).map(p => { const s = at(p.t); return s ? { t: p.t, lat: p.lat, lon: p.lon, acc: p.hAcc, serving: s.c } : null; }).filter(Boolean);
         }
-        return { setOpen, onVisibility, restartPreview, renderArchive, coverageScans, profile, coverageBar,
+        return { setOpen, onVisibility, restartPreview, renderArchive, coverageScans, gpxOf, recordings: () => archive.list(), profile, coverageBar,
                  /** Avvio dal pannello unico: '' se è partito, altrimenti il motivo; cellsError se sono mancate solo le antenne */
                  async start(o) { if (state.tracking) return 'Un percorso è già in corso.'; if (plugin) setBg(!!o.bg); await startTrack(o.cells ? { settings: o.cells } : false); return state.tracking ? '' : state.startError || 'Percorso non avviato.'; },
                  get cellsError() { return state.cellsError; }, get background() { return bgOn(); }, get paused() { return state.paused; }, get linked() { return !!(state.tracking && (state.trackSettings || {}).linked); },

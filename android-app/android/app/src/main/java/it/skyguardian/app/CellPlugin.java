@@ -377,6 +377,20 @@ public class CellPlugin extends Plugin {
         } catch (Exception e) { call.reject("Esportazione non riuscita: " + e.getMessage()); }
     }
 
+    /** «Esporta per Gruppo Gite»: challenge = impronta SHA-256 del file (64 cifre esadecimali) → catena di certificati del chip */
+    @PluginMethod
+    public void attest(PluginCall call) {
+        String h = call.getString("challenge", "");
+        if (h == null || !h.matches("[0-9a-f]{64}")) { call.reject("Impronta del file non valida"); return; }
+        byte[] c = new byte[32];
+        for (int i = 0; i < 32; i++) c[i] = (byte) Integer.parseInt(h.substring(2 * i, 2 * i + 2), 16);
+        try {
+            JSArray a = new JSArray();
+            for (byte[] x : KeyAttest.chain(c)) a.put(android.util.Base64.encodeToString(x, android.util.Base64.NO_WRAP));
+            call.resolve(new JSObject().put("chain", a));
+        } catch (Exception e) { call.reject("Il telefono non riesce a firmare il file: " + e.getMessage()); }
+    }
+
     // ---------------------------------------------------------------- ciclo di vita
     @Override
     protected void handleOnPause() {

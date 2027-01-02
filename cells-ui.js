@@ -61,7 +61,7 @@
     const seg = (act, items, on) => `<div class="flex gap-1.5" role="group">${items.map(([k, t]) => `<button type="button" data-act="${act}" data-v="${k}" aria-pressed="${String(k) === String(on)}" class="flex-1 min-h-[40px] py-2 px-1 rounded-lg text-sm font-semibold border leading-tight ${String(k) === String(on) ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-700 text-slate-300 bg-slate-900/60'}">${t}</button>`).join('')}</div>`;
     /** Tasti indipendenti (acceso/spento), anche più d'uno insieme: [valore, testo, acceso] */
     const chips = (act, items) => `<div class="flex flex-wrap gap-1.5" role="group">${items.map(([k, t, on]) => `<button type="button" data-act="${act}" data-v="${k}" aria-pressed="${!!on}" class="flex-1 min-h-[40px] py-2 px-2 rounded-lg text-sm font-semibold border leading-tight ${on ? 'bg-slate-700 border-blue-500 text-white' : 'border-slate-700 text-slate-300 bg-slate-900/60'}">${t}${on ? ' ✓' : ''}</button>`).join('')}</div>`;
-    const toggle = (act, on, label, off) => `<button type="button" role="switch" data-act="${act}" aria-checked="${!!on}" aria-label="${esc(label)}" ${off ? 'disabled' : ''} class="relative shrink-0 w-12 h-7 rounded-full transition-colors ${on ? 'bg-blue-600' : 'bg-slate-600'} ${off ? 'opacity-40' : ''}"><i class="absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : ''}"></i></button>`;
+    const toggle = (act, on, label, off, attr) => `<button type="button" role="switch" data-act="${act}" ${attr || ''} aria-checked="${!!on}" aria-label="${esc(label)}" ${off ? 'disabled' : ''} class="relative shrink-0 w-12 h-7 rounded-full transition-colors ${on ? 'bg-blue-600' : 'bg-slate-600'} ${off ? 'opacity-40' : ''}"><i class="absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : ''}"></i></button>`;
     const row = (t, sub, right) => `<div class="flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-sm font-semibold text-slate-100">${t}</div>${sub ? `<div class="text-xs text-slate-400">${sub}</div>` : ''}</div>${right}</div>`;
     const fold = (id, t, side) => `<details id="${id}Box" class="min-w-0 bg-slate-900/60 border border-slate-700 rounded-xl group/f"><summary class="list-none cursor-pointer px-3 py-3 flex items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span class="text-sm font-semibold text-slate-100">${t}</span><span class="flex items-center gap-2 text-xs text-slate-400"><span id="${id}Side">${side || ''}</span><span class="group-open/f:rotate-180 transition-transform">▾</span></span></summary><div id="${id}" class="px-3 pb-3 space-y-2"></div></details>`;
     const dot = (c, h) => `<span class="shrink-0 w-2 ${h || 'h-9'} rounded-full" style="background:${c}"></span>`;
@@ -842,7 +842,7 @@
         function renderArch() {
             if (!$('cArchBox').open) return;
             const none = store.empty();
-            set('cArch', `<div class="text-sm text-slate-300">I file contengono i luoghi dove sei passato: condividili solo con chi vuoi.</div>${none ? '' : `<div class="grid grid-cols-2 gap-2">${btn('exp-json', '⬇️ Archivio completo')}${btn('exp-csv', '⬇️ Letture CSV')}</div>${exportBox()}`}${btn('import', '📂 Importa un archivio', '', 'w-full')}${none ? '' : btn('wipe', '🗑 Cancella antenne e letture', '', 'w-full border-red-800 text-red-200')}<div class="text-xs text-slate-400">«Archivio completo» è il file da importare su un altro telefono o sul sito. Il CSV si apre in un foglio di calcolo.</div>`);
+            set('cArch', `<div class="text-sm text-slate-300">I file contengono i luoghi dove sei passato: condividili solo con chi vuoi.</div>${none ? '' : `<div class="grid grid-cols-2 gap-2">${btn('exp-json', '⬇️ Archivio completo')}${btn('exp-csv', '⬇️ Letture CSV')}</div>${exportBox()}`}${plugin && o.gg ? btn('gg', '🥾 Esporta per Gruppo Gite', `aria-expanded="${!!st.gg}"`, `w-full font-semibold ${st.gg ? 'bg-slate-700' : ''}`) + ggBox() : ''}${btn('import', '📂 Importa un archivio', '', 'w-full')}${none ? '' : btn('wipe', '🗑 Cancella antenne e letture', '', 'w-full border-red-800 text-red-200')}<div class="text-xs text-slate-400">«Archivio completo» è il file da importare su un altro telefono o sul sito. Il CSV si apre in un foglio di calcolo.</div>`);
         }
         function renderMappa() {
             renderRec(); renderSel(); renderBest(); renderSites(); renderSessions(); renderNet(); renderArch(); renderSettings(); renderMapInfo();
@@ -1062,6 +1062,52 @@
                 pump(); renderView();
             } catch (e) { say(e.message || String(e), 9000); }
         }
+        // ------------------------------------------------------------ esportazione per Gruppo Gite (gruppo-gite.js)
+        const keepGg = () => { try { root.localStorage.setItem(o.gg.KEY, JSON.stringify(st.gg.prefs)); } catch (e) { /* solo per questa volta */ } };
+        async function openGg() {
+            if (st.gg) { if (!st.gg.busy) { st.gg = null; drawZones(); renderArch(); } return; }
+            let t = null; try { t = root.localStorage.getItem(o.gg.KEY); } catch (e) { /* predefinite */ }
+            const tracks = o.track ? await o.track().recordings() : [];
+            st.gg = { prefs: o.gg.readPrefs(t), list: o.gg.recordings(store.S.sessions, tracks), size: 300, more: 30, busy: '', note: '' };
+            keepGg(); drawZones(); renderArch();
+        }
+        const ggPicked = () => st.gg.list.filter(r => !st.gg.prefs.off.includes(r.id));
+        function ggBox() {
+            const g = st.gg; if (!g) return '';
+            const n = ggPicked().length, dis = g.busy ? 'disabled' : '', part = (t, sub, h) => `<div class="border-t border-slate-700 pt-3 space-y-2"><div class="text-sm font-semibold text-slate-100">${t}</div>${sub ? `<div class="text-sm text-slate-300">${sub}</div>` : ''}${h}</div>`;
+            const what = r => [r.track ? 'percorso' : '', r.session ? plural((r.session.summary || {}).scans || 0, 'lettura', 'letture') : '', r.track && !r.session ? 'senza antenne' : ''].filter(Boolean).join(' · ');
+            return `<div id="ggBox" class="rounded-xl border border-blue-700 bg-slate-950/40 p-3 space-y-3">
+                <div class="text-sm text-slate-300">Crea un file firmato con i tuoi percorsi e le letture della rete. Mandalo allo staff di Gruppo Gite: unito a quelli degli altri rende più precise antenne e copertura. L’app non lo invia da sola.</div>
+                ${part('Il tuo soprannome (facoltativo)', '', `<input id="ggNick" type="text" maxlength="40" autocomplete="off" ${dis} placeholder="Per far sapere allo staff di chi è il file" value="${esc(g.prefs.nick)}" class="w-full min-h-[44px] px-3 bg-slate-700 border border-slate-600 rounded-lg text-white text-sm">`)}
+                ${part(`Registrazioni: ${n} di ${num(g.list.length)}`, '', g.list.length ? `<div class="grid grid-cols-2 gap-2">${btn('gg-all', 'Tutte', dis)}${btn('gg-none', 'Nessuna', dis)}</div>${g.list.slice(0, g.more).map(r => `<div data-gg="${esc(r.id)}">${row(esc(r.name), `${when(r.startedAt)} · ${what(r)}`, toggle('gg-pick', !g.prefs.off.includes(r.id), `Esporta ${r.name}`, !!g.busy, `data-k="${esc(r.id)}"`))}</div>`).join('')}${g.list.length > g.more ? btn('gg-more', `Mostra altre (${num(g.list.length - g.more)})`, '', 'w-full') : ''}` : '<div class="text-sm text-amber-200">Nessuna registrazione finita.</div>')}
+                ${part('🔒 Zone private', 'Ciò che hai registrato lì dentro non entra nel file. Aggiungi casa, lavoro e gli altri posti da non far sapere.', `${g.prefs.zones.map((z, i) => `<div data-zone="${i}" class="flex items-center justify-between gap-2"><span class="text-sm text-slate-100 min-w-0 break-words">${esc(z.name || `Zona ${i + 1}`)} · ${num(z.size)} m</span>${btn('gg-unzone', 'Togli', `data-v="${i}" ${dis}`)}</div>`).join('')}${seg('gg-size', o.gg.RADII.map(r => [r, `${num(r)} m`]), g.size)}<div class="grid grid-cols-2 gap-2">${btn('gg-here', '📍 Dove sono ora', dis)}${btn('gg-centre', '🗺️ Centro della mappa', dis)}</div><div class="text-xs text-slate-400">La zona usata è un po’ più grande e spostata a caso, così il suo centro non indica il posto esatto. Le zone restano su questo telefono.</div>`)}
+                <div class="text-xs text-slate-400">Nel file ci sono anche il modello del telefono e un codice casuale, che serve a riconoscere i tuoi file successivi. Non ci sono email, numero o SIM.</div>
+                ${g.note ? `<div class="text-sm text-amber-200" role="status">${esc(g.note)}</div>` : ''}
+                ${btn('gg-go', g.busy || '⬇️ Crea il file', !n || g.busy ? 'disabled' : '', `w-full font-semibold ${!n ? 'opacity-40' : 'bg-blue-600 border-blue-600 text-white'}`)}</div>`;
+        }
+        function drawZones() {
+            if (!map) return;
+            if (st.ggLayer) { st.ggLayer.remove(); st.ggLayer = null; }
+            if (st.gg) st.ggLayer = L.layerGroup(st.gg.prefs.zones.map(z => L.circle([z.lat, z.lon], { radius: z.r, color: '#be185d', weight: 2, dashArray: '6 6', fillOpacity: 0.12, interactive: false }))).addTo(map);
+        }
+        function addZone(p, missing) {
+            const g = st.gg;
+            if (!p) { g.note = missing; renderArch(); return; }
+            const name = root.prompt('Nome della zona (lo vedi solo tu)', 'Casa'); if (name === null) return;
+            g.prefs.zones.push(o.gg.makeZone(p, g.size, name)); g.note = ''; keepGg(); drawZones(); renderArch();
+        }
+        async function exportGg() {
+            const g = st.gg; if (!g || g.busy) return;
+            const tell = t => { g.busy = t; renderArch(); };
+            g.note = ''; tell('⏳ Preparazione…');
+            try {
+                const r = await o.gg.build({ items: ggPicked(), prefs: g.prefs, sites: [...store.S.sites.values()], rawOf: store.rawOf, pathOf: store.path, gpxOf: (id, clean) => o.track().gpxOf(id, clean), crc32: field.crc32,
+                    attest: async challenge => { tell('⏳ Firma del file…'); return (await plugin.attest({ challenge })).chain; }, app: o.version || '', device: st.status ? `${st.status.manufacturer || ''} ${st.status.model || ''}`.trim() : '',
+                    progress: f => tell(`⏳ Preparazione: ${Math.round(f * 100)}%`) });
+                await outputBytes(`gruppo-gite-${stamp()}.zip`, 'application/zip', r.bytes);
+                g.note = `File creato: ${plural(r.tracks, 'percorso', 'percorsi')}, ${plural(r.sessions, 'rilevamento', 'rilevamenti')}, ${plural(r.scans, 'lettura', 'letture')}.${r.empty ? ` Senza dati da esportare: ${num(r.empty)}.` : ''}`;
+            } catch (e) { g.note = 'File non creato. ' + (e.message || e); } finally { tell(''); }
+        }
         const host = u => u.split('/')[2];
         async function online(kind, fn) {
             if (st.busy) return;
@@ -1221,6 +1267,9 @@
             'sess-name': d => { const s = store.S.sessions.find(x => x.id === d.k), t = trackOf(s), n = root.prompt(t ? 'Nome della registrazione' : 'Nome del rilevamento', (t || s).name); if (n !== null && t && n.trim()) o.track().rename(t.id, n).then(() => store.rename(d.k, n)).then(renderView); else if (n !== null) store.rename(d.k, n).then(renderView); },
             'sess-del': d => { const s = store.S.sessions.find(x => x.id === d.k); if (trackOf(s)) { st.askDel = s.id; renderSessions(); return; } if (!ask(`Eliminare «${s.name}»? ${s.imported ? 'Le antenne importate con l’archivio restano.' : 'Le sue letture si tolgono anche da antenne e mappa.'} Non si può annullare.`)) return; dropSession(d.k); },
             osm: searchOsm, ocid: () => searchCell('ocid'), beacon: () => searchCell('beacon'),
+            gg: openGg, 'gg-go': exportGg, 'gg-more': () => { st.gg.more += 60; renderArch(); }, 'gg-all': () => { st.gg.prefs.off = []; keepGg(); renderArch(); }, 'gg-none': () => { st.gg.prefs.off = st.gg.list.map(r => r.id); keepGg(); renderArch(); },
+            'gg-pick': d => { const p = st.gg.prefs; p.off = p.off.includes(d.k) ? p.off.filter(x => x !== d.k) : p.off.concat(d.k); keepGg(); renderArch(); }, 'gg-size': d => { st.gg.size = +d.v; renderArch(); },
+            'gg-unzone': d => { st.gg.prefs.zones.splice(+d.v, 1); keepGg(); drawZones(); renderArch(); }, 'gg-here': () => addZone(position(), 'Posizione non ancora disponibile: aspetta il GPS o usa il centro della mappa.'), 'gg-centre': () => addZone(map ? { lat: map.getCenter().lat, lon: map.getCenter().lng } : null, 'Mappa non ancora pronta.'),
             'exp-json': () => exportAs('json'), 'exp-map': exportMap, 'exp-sites': () => { cfg.expSites = !cfg.expSites; keep(); renderArch(); }, 'exp-cov': () => { cfg.expCov = !cfg.expCov; keep(); renderArch(); }, 'exp-fmt': d => { cfg.expFmt = d.v; keep(); renderArch(); }, 'exp-area': d => { cfg.expArea = d.v; keep(); renderArch(); },
             lay: d => { if (!LAYERS.some(l => l[0] === d.v)) return; cfg[d.v] = !cfg[d.v]; keep(); if (map) map.closePopup(); drawMap(); renderCov(); },
             mis: d => { cfg[d.v] = !cfg[d.v]; if (!cfg.mDots && !cfg.mHex) { cfg[d.v] = true; cfg.vMis = false; } keep(); drawMap(); renderCov(); },   // spenti tutti e due: si spegne il livello
@@ -1270,6 +1319,7 @@
             if (t.dataset.rec) { edit({ [t.dataset.rec]: t.value === '' ? NaN : t.value }); t.value = cfg.rec[t.dataset.rec]; }
             else if (t.id === 'cOp') { cfg.plmn = t.value; keep(); drawMap(); renderCov(); renderArch(); }
             else if (t.id === 'cOcid') { cfg.ocid = t.value.trim().slice(0, 80); keep(); }
+            else if (t.id === 'ggNick' && st.gg) { st.gg.prefs.nick = o.gg.cleanNick(t.value); keepGg(); }
             else if (t.id === 'cFile' && t.files[0]) { const f = t.files[0]; t.value = ''; importFile(f); }
         });
         el.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('details') && e.target.open) { renderSites(); renderSessions(); renderNet(); renderArch(); renderSettings(); } }, true);

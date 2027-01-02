@@ -29,6 +29,7 @@ for (const localPath of [
   'cells-store.js',
   'cells-field.js',
   'cells-info.js',
+  'gruppo-gite.js',
   'cells-ui.js',
   'speedtest.js',
   'weathericons.js',
@@ -225,14 +226,15 @@ assert(html.includes('Web cache fault'), 'la UI deve mostrare un avviso quando u
 assert(html.includes('beginSnapshotCapture({ snapshotId, urls })'), 'la cattura deve archiviare le pagine iframe aperte');
 const apkWorkflow = fs.readFileSync(path.join(repoRoot, '.github', 'workflows', 'build-apk.yml'), 'utf8');
 assert(
-  apkWorkflow.includes('run: ./android/gradlew -p android :app:assembleDebug --no-daemon'),
+  apkWorkflow.includes('run: ./android/gradlew -p android :app:assembleRelease --no-daemon'),
   'il workflow APK deve richiamare il wrapper e indicare android/ come root Gradle'
 );
 assert(/^\s*workflow_dispatch:\s*$/m.test(apkWorkflow) && !/^\s*(push|pull_request|schedule):/m.test(apkWorkflow), 'la build dell’APK deve partire solo a mano');
 assert(apkWorkflow.includes("if: github.ref == 'refs/heads/main'"), 'la build dell’APK deve girare solo da main');
 assert(!/wear/i.test(apkWorkflow), 'il workflow non deve più compilare Wear OS');
 assert(apkWorkflow.includes('name: SkyGuardian-v${{ env.SKY_VERSION }}.${{ github.run_number }}'), 'l’APK telefono deve essere pubblicato come artefatto separato, con versione e build');
-assert(apkWorkflow.includes('android/app/build/outputs/apk/debug/*.apk'), 'il workflow deve caricare l’APK telefono');
+assert(apkWorkflow.includes('android/app/build/outputs/apk/release/*.apk'), 'il workflow deve caricare l’APK telefono');
+assert(!/debuggable/.test(fs.readFileSync(path.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8') + fs.readFileSync(path.join(root, 'android', 'app', 'build.gradle'), 'utf8')), 'l’APK distribuito non deve essere debuggable');
 const signing = fs.readFileSync(path.join(root, 'android', 'signing.gradle'), 'utf8');
 assert(/outputFileName = "\$\{apkPrefix\}-v\$\{appVersion\}/.test(signing), 'il nome dell’APK deve contenere la versione');
 assert(/SKY_VERSION = '\d+\.\d+\.\d+';/.test(fs.readFileSync(path.join(repoRoot, 'version.js'), 'utf8')), 'version.js deve contenere una versione x.y.z');

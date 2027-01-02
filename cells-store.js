@@ -264,7 +264,9 @@
             const p = await db.get('paths', id), s = S.sessions.find(x => x.id === id);
             return p ? { keys: p.keys, path: p.path, events: (s && s.events) || [] } : null;
         };
-        const scansOf = async id => (await db.prefix('raw', id + '#')).flatMap(x => x.scans).map(a => C.normScan(C.unpackScan(a)));
+        /** Letture come sono state salvate (forma compatta, SkyCells.packScan) */
+        const rawOf = async id => (await db.prefix('raw', id + '#')).flatMap(x => x.scans);
+        const scansOf = async id => (await rawOf(id)).map(a => C.normScan(C.unpackScan(a)));
         const rename = (id, name) => serial(async () => { const s = S.sessions.find(x => x.id === id); if (!s) return; s.name = String(name).trim().slice(0, 80) || defaultName(s.startedAt); await db.commit([{ s: 'sessions', put: s }]); });
         /** Elimina un rilevamento e toglie le sue letture da antenne e mappa (le statistiche per giorno restano) */
         const removeSession = id => serial(async () => {
@@ -318,7 +320,7 @@
             regroup(); groups.forEach((g, k) => need(k));
         });
 
-        return { S, load, pull, seen, flush, liveGap, estimate, pendingEstimates, need, site, sites, knownNeighbour, partners, editSite, path, scansOf, rename, removeSession, resetStats, resetLog, addSpeed, removeSpeed,
+        return { S, load, pull, seen, flush, liveGap, estimate, pendingEstimates, need, site, sites, knownNeighbour, partners, editSite, path, rawOf, scansOf, rename, removeSession, resetStats, resetLog, addSpeed, removeSpeed,
                  empty, wipe, exportParts, replaceAll, close: () => serial(() => db.close()), get trust() { return trust; }, get days() { return [...S.days.values()]; } };
     }
     return { create, memoryBackend, idbBackend, DB_NAME, STORES };

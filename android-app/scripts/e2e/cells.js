@@ -1,6 +1,6 @@
 // Collaudo di «Reti mobili» nel browser con un telefono finto (phone.js): node scripts/e2e/cells.js (dopo npm run build). Serve Playwright.
 const assert = require('assert'), http = require('http'), fs = require('fs'), path = require('path');
-const { chromium } = require('playwright'), phone = require('./phone.js'), WWW = path.join(__dirname, '..', '..', 'www');
+const { chromium } = require('playwright'), phone = require('./phone.js'), { fakeChain, unzip } = require('./attest.js'), WWW = path.join(__dirname, '..', '..', 'www');
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2' };
 const TILE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 let base, browser; const tests = [];
@@ -11,6 +11,7 @@ async function open(o) {
     p.on('pageerror', e => { if (!/localStorage.*Access is denied/.test(e.message)) p.errors.push(e.stack); });
     p.on('dialog', d => { p.dialogs.push(d.message()); const a = p.answers.shift(); if (a === false) d.dismiss(); else d.accept(typeof a === 'string' ? a : undefined); });
     await p.exposeFunction('__http', a => (o.online ? o.online(a) : { status: 500, data: '' }));
+    await p.exposeFunction('__attest', c => fakeChain(c, o.chip));
     await p.addInitScript(phone, Object.assign({ past: 150 }, o.phone));
     await p.addInitScript(([v, c, raw]) => { if (self !== top || localStorage.getItem('sg-cells-v1')) return; if (v) localStorage.setItem('sg-cells-v1', JSON.stringify(Object.assign({ view: v }, c))); Object.entries(raw).forEach(([k, x]) => localStorage.setItem(k, x)); }, [o.view || '', o.cfg || {}, o.raw || {}]);
     await p.route(u => /^https?:/.test(u.href) && !u.href.startsWith(base), async r => { const u = r.request().url(); p.outside.push(u); if (/tile\.openstreetmap|opentopomap|elevation-tiles/.test(u)) return r.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: TILE }); const a = o.web && await o.web(u, r.request()); return a ? r.fulfill(a) : r.abort(); });
@@ -35,6 +36,32 @@ T('apertura: rilevamento finito ad app chiusa salvato nell’archivio, file tolt
     assert.strictEqual((await p.calls('startLive')).length, 0, 'nessuna lettura dal vivo senza aprire il pannello');
     await p.show(); await p.view('mappa'); await p.click('#cSessBox > summary'); await p.waitForTimeout(100);
     assert.match(await p.text('#cSess'), /150 letture · 3 antenne/); assert.match(await p.text('#cSess'), /fermato dalla notifica/);
+});
+T('Gruppo Gite: tutto già scelto, registrazioni tolte, zone private, soprannome, file firmato', { view: 'mappa', phone: { past: 150, track: 600 } }, async p => {
+    await settled(p); await p.waitForTimeout(1500); const sent = p.outside.length;   // il meteo dell'apertura è già partito
+    await p.click('#cArchBox > summary'); await p.act('gg'); await p.waitForSelector('#ggBox [data-gg]');
+    assert.strictEqual(await p.locator('#ggBox [data-gg]').count(), 2); assert.strictEqual(await p.locator('#ggBox [data-gg] [aria-checked="true"]').count(), 2, 'tutto scelto in partenza');
+    await p.fill('#ggNick', 'Rosa <b>'); await p.act('gg-go'); await p.waitForFunction(() => /File creato/.test(document.querySelector('#ggBox').innerText));
+    const read = async () => { const b = Buffer.from(await p.evaluate(() => __phone.bin)), m = unzip(b); return { m, i: JSON.parse(m.get('indice.json')), name: await p.evaluate(() => __phone.binName) }; };
+    const a = await read(); assert.match(a.name, /^gruppo-gite-\d{8}-\d{4}\.zip$/); assert.strictEqual(a.i.contributor.nick, 'Rosa b'); assert.match(a.i.contributor.code, /^[0-9a-f]{32}$/);
+    assert.strictEqual(a.i.sessions.length, 1); assert.strictEqual(a.i.sessions[0].scans, 150); assert.strictEqual(a.i.tracks.length, 1); assert.strictEqual(a.i.tracks[0].signal, true);
+    const g = a.m.get(a.i.tracks[0].file).toString(); assert.match(g, /<sg:dbm>-\d+<\/sg:dbm>/); assert.ok(!/<wpt/.test(g)); assert.strictEqual((await p.calls('shareExport')).pop().type, 'application/zip');
+    // zona al centro della mappa: nel file non resta nulla lì dentro
+    p.answers.push('Casa'); await p.act('gg-size', '[data-v="1000"]'); await p.act('gg-centre'); await p.waitForSelector('#ggBox [data-zone]'); assert.match(await p.text('#ggBox [data-zone]'), /Casa · 1\.?000 m/);
+    await p.act('gg-go'); await p.waitForFunction(() => __phone.calls.filter(c => c[0] === 'shareExport').length === 2); await p.waitForFunction(() => !/⏳/.test(document.querySelector('#ggBox').innerText));
+    const b = await read(), z = await p.evaluate(() => JSON.parse(localStorage.getItem('sg-gruppogite-v1')).zones[0]), C = require('../../../cells.js'), far = (x, y) => C.distanceM(z, { lat: x, lon: y }) > z.r;
+    assert.ok(b.i.sessions[0].scans > 0 && b.i.sessions[0].scans < 150, 'letture tolte: ' + b.i.sessions[0].scans); b.i.sessions[0].files.forEach(f => JSON.parse(b.m.get(f)).rows.forEach(r => assert.ok(far(r[1], r[2]))));
+    [...b.m.get(b.i.tracks[0].file).toString().matchAll(/<trkpt lat="([\d.-]+)" lon="([\d.-]+)"/g)].forEach(x => assert.ok(far(+x[1], +x[2])));
+    assert.ok(![...b.m.values()].some(v => /Casa/.test(v.toString())), 'nome della zona fuori dal file'); assert.strictEqual(b.i.contributor.code, a.i.contributor.code);
+    // le scelte restano; senza registrazioni non si esporta
+    await p.act('gg-pick'); assert.strictEqual(await p.locator('#ggBox [aria-checked="true"]').count(), 1); await p.act('gg'); assert.strictEqual(await p.locator('#ggBox').count(), 0); await p.act('gg'); await p.waitForSelector('#ggBox [data-gg]');
+    assert.strictEqual(await p.locator('#ggBox [aria-checked="true"]').count(), 1); await p.act('gg-none'); assert.ok(await p.isDisabled('[data-act="gg-go"]'));
+    assert.deepStrictEqual(p.outside.slice(sent).filter(u => !/tile\.openstreetmap|opentopomap|elevation-tiles/.test(u)), [], 'nessun invio: solo sfondo della mappa');
+    if (process.env.SHOTS) await p.locator('#ggBox').screenshot({ path: path.join(process.env.SHOTS, 'gg.png') });
+});
+T('Gruppo Gite: telefono sbloccato, file non creato e motivo chiaro', { view: 'mappa', chip: { locked: false, boot: 2 } }, async p => {
+    await settled(p); await p.click('#cArchBox > summary'); await p.act('gg'); await p.waitForSelector('#ggBox [data-gg]'); await p.act('gg-go'); await p.waitForFunction(() => /File non creato/.test(document.querySelector('#ggBox').innerText));
+    assert.match(await p.text('#ggBox'), /bootloader sbloccato/); assert.strictEqual((await p.calls('shareExport')).length, 0);
 });
 T('misuratore: valori, riquadri, vicine, aggiornamento dal vivo', { view: 'misura' }, async p => {
     assert.match(await p.text('#cHead'), /LTE\+[\s\S]*Operatore Demo/);

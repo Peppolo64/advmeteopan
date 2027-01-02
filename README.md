@@ -840,6 +840,32 @@ Con GeoTIFF e PNG antenne e portata sono file GeoJSON a parte, nello stesso zip.
 
 **Esporta e importa.** L'archivio completo (JSON) si apre su un altro telefono o sul sito; le letture escono in CSV. Questi file contengono i luoghi dove sei passato.
 
+#### Esporta per Gruppo Gite
+
+Nell'app, in *Archivio: esporta e importa*, **🥾 Esporta per Gruppo Gite** crea un file ZIP firmato per il Mappario di Gruppo Gite, che unisce i dati di più persone per migliorare antenne e copertura, separate per operatore. L'app non lo invia: scegli tu a chi mandarlo.
+
+1. Sono già scelti tutti i percorsi e i rilevamenti: togli quelli che non vuoi dare.
+2. Aggiungi le **🔒 zone private** (casa, lavoro): letture, punti del percorso e antenne confermate lì dentro non entrano nel file, e nemmeno le letture senza posizione. La zona usata è più grande di quella scelta e spostata a caso, così il suo centro non indica il posto.
+3. Se vuoi, scrivi un soprannome, poi premi **Crea il file**.
+
+Nel file ci sono anche il modello del telefono e un codice casuale. Non ci sono statistiche, cronologia, prove di velocità, nomi dati alle antenne e gradiente della copertura, che il Mappario ricalcola.
+
+<details>
+<summary>🔧 Contenuto e firma</summary>
+
+| File | Contenuto |
+|---|---|
+| `indice.json` | Versione, codice casuale e soprannome, modello, elenco di rilevamenti e percorsi e loro collegamento, operatori letti (MCC+MNC della cella, non della SIM) |
+| `misure/*.json` | Letture originali, mai sommate (`mode: "full"`, forma di `SkyCells.packScan`); per gli archivi importati il solo tracciato con la cella in uso (`mode: "path"`) |
+| `gpx/*.gpx` | Percorsi con la rete mobile punto per punto (`sg:`) |
+| `antenne.json` | Posizioni confermate a mano, solo di antenne presenti nelle letture esportate |
+| `manifesto.txt` | SHA-256 di ogni file qui sopra |
+| `firma.json` | Catena di certificati dell'attestazione |
+
+La firma usa l'**attestazione delle chiavi di Android**: il chip di sicurezza crea una chiave usa e getta e certifica l'impronta del manifesto insieme all'impronta della firma dell'APK. Nell'app non c'è nessun segreto. Chi riceve il file controlla i certificati fino alla radice di Google. Servono Android 7 o successivo, un chip di sicurezza e un sistema non modificato: altrimenti l'app lo dice e non crea il file. La firma prova che il file viene dall'app originale su un telefono integro, non che le letture siano state fatte davvero lì.
+
+</details>
+
 ---
 
 ## 📦 Snapshot offline
@@ -968,7 +994,7 @@ I widget **non usano la posizione in background**: si aggiornano al tocco oppure
 
 - 🙅 **Nessun account, nessuna pubblicità, nessun server nostro.** Preferenze, percorsi e snapshot restano sul telefono.
 - 📍 Le **coordinate** vengono inviate solo ai servizi che servono a rispondere, per esempio Open-Meteo per il meteo o OpenStreetMap per i nomi dei luoghi.
-- 📶 **Celle e antenne** restano sul telefono. Le fonti online ricevono, solo quando premi il loro pulsante, la zona della mappa (OpenStreetMap) o il codice della cella (OpenCelliD, beaconDB). La prova di velocità usa i server di Cloudflare. «Cancella tutti i dati» chiede a parte se togliere anche le antenne.
+- 📶 **Celle e antenne** restano sul telefono. Le fonti online ricevono, solo quando premi il loro pulsante, la zona della mappa (OpenStreetMap) o il codice della cella (OpenCelliD, beaconDB). La prova di velocità usa i server di Cloudflare. Il file per Gruppo Gite si crea solo su richiesta, senza ciò che sta nelle zone private, e lo mandi tu. «Cancella tutti i dati» chiede a parte se togliere anche le antenne.
 - 🔐 Solo connessioni **HTTPS**. Backup di Android disattivato.
 
 | Permesso | Perché |
@@ -1026,6 +1052,7 @@ flowchart LR
 | `altimeter.js`, `livealt.js`, `geoid.js`, `tracker.js` | Altimetro, quota istantanea, geoide, GPS Tracking |
 | `sg-profiles.js` | Profili con nome, combinazioni, pannello di avvio unico |
 | `cells.js`, `cells-store.js`, `cells-ui.js`, `speedtest.js` | Reti mobili: calcoli e stima delle antenne, archivio, pannello, prova di velocità |
+| `gruppo-gite.js` | Esportazione firmata per Gruppo Gite: scelta, zone private, ZIP, controllo dell'attestazione (`KeyAttest.java`) |
 | `cells-info.js` | Spiegazioni delle voci di Reti mobili: testi, livelli e pannello |
 | `cells-field.js` | Copertura stimata (gradiente) e file KMZ, GeoJSON, GeoTIFF, PNG |
 | `snapshot.js`, `tilestore.js` | Snapshot di 48 ore e mappe offline |
