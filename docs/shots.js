@@ -70,7 +70,8 @@ shot('nuvole', async p => { await show(p, 'sectionCloudSky', 2500); });
 shot('nuvole-cielo', async p => { await show(p, 'sectionCloudSky', 2500); await top(p, '#sgClTitle', 130); });
 shot('nuvole-astro', async p => { await show(p, 'sectionCloudSky', 3500); await top(p, '#sgClMore > div:nth-child(3)', 118); });
 shot('nuvole-tabella', async p => { await show(p, 'sectionCloudSky', 3500); await top(p, '#sgAstroTable', 118); });
-shot('nuvole-legenda', async p => { await show(p, 'sectionCloudSky', 3500); await p.click('#sgAstroTable summary'); await top(p, '#sgAstroTable details', 118); });
+shot('nuvole-legenda', async p => { await show(p, 'sectionCloudSky', 3500); await p.click('#sgAstroTable .sg-astro-legend > summary'); await top(p, '#sgAstroTable details', 118); });
+shot('nuvole-legenda-schede', async p => { await show(p, 'sectionCloudSky', 3500); await p.click('#sgAstroTable .sg-astro-legend > summary'); await p.evaluate(() => { document.querySelector('[data-cl-fold="leg-getto"]').open = true; }); await top(p, '[data-cl-fold="leg-getto"]', 118); });
 shot('stasera', async p => { await show(p, 'sectionTonight', 5000); });
 shot('mappa', async p => { await map(p); await look(p, NIGHT, 180, 32, 75, { bortle: 3 }); });
 shot('mappa-estate', async p => { await map(p, true); await look(p, NIGHT, 175, 34, 80, { bortle: 2 }); });
@@ -104,6 +105,48 @@ shot('snapshot-consulta', async p => { await show(p, 'sectionSoleLuna', 600); aw
 shot('pannello-strumenti', async p => { await map(p, true); await look(p, NIGHT, 180, 45, 60); await p.click('#smGear'); await p.click('[data-tab-id="strumenti"]'); await p.click('[data-plan="bino"]'); await p.waitForTimeout(1200); });
 shot('altimetro', async p => { await show(p, 'sectionAltimetro', 1200); await p.click('#altStart'); await p.clock.runFor(33000); await p.waitForTimeout(1500); await top(p, '#sectionAltimetro', 10); });
 shot('percorso', async p => { await show(p, 'sectionTracking', 1200); await p.locator('#sectionTracking button', { hasText: /Avvia/ }).first().click(); for (let i = 0; i < 14; i++) await p.clock.runFor(60000); await p.waitForTimeout(800); await top(p, '#trkChart', 420); });
+// «Reti mobili»: telefono finto delle prove (codici, operatore e strade inventati)
+const NET = { app: true, phone: { past: 170, current: 90, exempt: true } }, net = async (p, view, sel) => { await p.evaluate(v => { localStorage.setItem('sg-cells-v1', JSON.stringify({ view: v, bg: true })); SkyUI.show('sectionReti'); }, view); await p.waitForTimeout(9500); await p.evaluate(() => scrollTo(0, 0)); if (sel) await top(p, sel, 112); };
+shot('reti-misuratore', p => net(p, 'misura', '#sectionReti'), NET);
+shot('reti-grafici', p => net(p, 'grafici', '#gRange'), NET);
+// percorso e antenne insieme: pannello di avvio e risultato, con un viaggio simulato di 30 minuti
+const BOTH = { app: true, phone: { past: 0, back: 1800000, exempt: true } }, sheet = async p => { await show(p, 'sectionTracking', 1200); await p.click('#trkStart'); await p.waitForSelector('#sgLaunch'); await p.click('#sgLaunch [data-p="on-cells"]'); await p.selectOption('#sgLaunch [data-part="track"] [data-sel]', 'car'); await p.selectOption('#sgLaunch [data-part="cells"] [data-sel]', 'vehicle'); await p.click('#sgLaunch [data-p="bg"]'); await p.waitForTimeout(300); };
+shot('registra-insieme', async p => { await sheet(p); await p.click('#sgLaunch [data-p="c-new"]'); await p.fill('#sgLaunch [data-link] [data-name]', 'Giro in moto'); await p.click('#sgLaunch [data-link] [data-p="ok"]'); await p.evaluate(() => { document.activeElement.blur(); document.querySelector('#sgLaunch [data-scroll]').scrollTop = 0; }); await p.waitForTimeout(300); }, BOTH);
+shot('copertura', async p => { await sheet(p); await p.click('#sgLaunch [data-p="start"]'); await p.waitForFunction(() => !document.querySelector('#sgLaunch')); await p.evaluate(() => __phone.ride(1795, [[0.45, 'LTE_CA', 4], [0.7, 'NR_NSA', 4], [0.78, '', 0], [1, 'EDGE', 2]])); await p.click('#trkStop'); await p.waitForTimeout(3500); await top(p, '#trkMapBar', 118); }, BOTH);
+// copertura stimata: gradiente sulla mappa ed esportazione
+const COV = async p => { await p.evaluate(() => { localStorage.setItem('sg-cells-v1', JSON.stringify({ view: 'mappa', bg: true, vMis: false, vEst: true })); SkyUI.show('sectionReti'); }); await p.waitForFunction(() => cellsPanel && cellsPanel.state.field && !cellsPanel.state.store.pendingEstimates(), null, { timeout: 30000 }); await p.waitForTimeout(600); await p.evaluate(() => cellsPanel.map.setView([37.9045, 14.053], 13)); await p.waitForTimeout(1500); await p.waitForFunction(() => !cellsPanel.state.covBusy); };
+shot('reti-copertura', async p => { await COV(p); await top(p, '#cCov', 118); }, { app: true, phone: { past: 280, gap: 120, exempt: true } });
+shot('reti-esporta', async p => { await COV(p); await p.evaluate(() => { document.querySelector('#cArchBox').open = true; }); await p.waitForTimeout(300); await top(p, '#cArchBox', 118); }, { app: true, phone: { past: 280, gap: 120, exempt: true } });
+// guida alla mappa delle antenne: i livelli, la portata e i simboli numerati
+const PH = { app: true, phone: { past: 280, gap: 120, current: 60, exempt: true } };
+const antennas = async (p, cfg, z, lat, lon) => { await p.evaluate(c => { localStorage.setItem('sg-cells-v1', JSON.stringify(Object.assign({ view: 'mappa', bg: true }, c))); SkyUI.show('sectionReti'); }, cfg); await p.waitForFunction(() => cellsPanel && cellsPanel.map && cellsPanel.state.store.sites().length > 2 && !cellsPanel.state.store.pendingEstimates(), null, { timeout: 30000 }); await p.waitForTimeout(600); await p.evaluate(([a, b, c]) => { cellsPanel.state.autofit = false; cellsPanel.state.dragged = Date.now() + 1e9; cellsPanel.map.setView([a, b], c, { animate: false }); }, [lat, lon, z]); await p.waitForTimeout(1500); await p.waitForFunction(() => !cellsPanel.state.covBusy && !cellsPanel.state.reachBusy); };
+/** Numeri sopra la mappa: [numero, lat, lon, spostamento x, spostamento y] */
+const badges = (p, l) => p.evaluate(x => { const m = cellsPanel.map, box = document.querySelector('#cMap'); x.forEach(([n, a, o, dx, dy]) => { const q = m.latLngToContainerPoint([a, o]), e = document.createElement('div'); e.textContent = n; e.style.cssText = `position:absolute;z-index:9999;left:${q.x + dx - 13}px;top:${q.y + dy - 13}px;width:26px;height:26px;border-radius:50%;background:#111827;color:#fff;border:2px solid #fff;font:700 15px/22px Inter,system-ui;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.6)`; box.appendChild(e); }); }, l);
+const LAY = { vSites: false, vMis: false, vEst: false, vReach: false };
+[['antenne', { vSites: true }], ['misure', { vMis: true, mHex: true }], ['stima', { vEst: true }], ['portata', { vReach: true }]].forEach(([n, c]) => shot(`reti-livello-${n}`, async p => { await antennas(p, Object.assign({}, LAY, c), 13, 37.9045, 14.053); await top(p, '#cMapBox', 112); }, PH));
+const only1 = Object.assign({}, LAY, { vSites: true, vReach: true });
+[['usa', {}], ['sente', { reachMode: 'hear' }], ['settori', { reachSplit: true }], ['tutte', { reachAll: true }]].forEach(([n, c]) => shot(`reti-portata-${n}`, async p => { await antennas(p, Object.assign({}, only1, c), 12, 37.904, 14.045); await top(p, '#cMapBox', 112); }, PH));
+shot('reti-livelli', async p => { await antennas(p, { vMis: true, vEst: false, vReach: true }, 13, 37.9045, 14.053); await top(p, '#cCov', 112); }, PH);
+shot('reti-schermo', async p => { await antennas(p, { vMis: true, vEst: true, vReach: true }, 13, 37.9045, 14.053); await p.click('#cMapBox button[title="Schermo intero"]'); await p.waitForTimeout(1500); }, PH);
+shot('reti-legenda', async p => { await antennas(p, {}, 13, 37.9045, 14.053); await p.click('#cMapBox button[title="Schermo intero"]'); await p.waitForTimeout(500); await p.click('#cMapBox button[title="Legenda dei simboli"]'); await p.waitForTimeout(500); }, PH);
+const OLD = { app: true, phone: { past: 280, gap: 120, exempt: true } };
+shot('reti-simboli', async p => {
+    await antennas(p, {}, 13, 37.9055, 14.056); await top(p, '#cMapBox', 112);
+    await badges(p, await p.evaluate(() => { const S = cellsPanel.state, l = S.store.sites(), by = id => l.find(s => String(s.id) === id), a = by('123456'), b = by('123470'), P = S.covSrc.paths[0], pt = P.path.filter(q => q[1] !== null), v = cellsPanel.map.getBounds().pad(-0.08), me = S.pos, e = (P.events || []).find(k => k.kind === 'lost');
+        const q = pt.filter(k => v.contains([k[1], k[2]])).sort((x, y) => Math.min(...l.map(z => SkyCells.distanceM(z, { lat: y[1], lon: y[2] }))) - Math.min(...l.map(z => SkyCells.distanceM(z, { lat: x[1], lon: x[2] }))))[0];
+        return [[1, a.lat, a.lon, 0, -30], [2, b.lat, b.lon, 0, -30], [3, q[1], q[2], 0, -24], e && [4, e.lat, e.lon, 0, 28], me && [5, me.lat, me.lon, -6, 26], me && [6, (me.lat + a.lat) / 2, (me.lon + a.lon) / 2, 24, 0]].filter(Boolean); }));
+}, OLD);
+shot('reti-conferma', async p => {
+    await antennas(p, {}, 16, 37.8848, 14.017);
+    await p.evaluate(() => { const S = cellsPanel.state, a = S.store.sites().find(s => String(s.id) === '123502'), m = (x, y) => ({ lat: a.lat + y / 111320, lon: a.lon + x / 87850 }); Object.assign(a.est, { alt: m(160, 190), odd: 1, oddAt: [[...Object.values(m(95, -110)), -127, a.cells[0].k]] }); S.sel = a.k; S.masts = [Object.assign({ kind: 'torre', name: '' }, m(75, 40))]; S.mast = S.masts[0]; S.online[a.k] = { ocid: Object.assign({ name: 'OpenCelliD', src: 'ocid', r: 120, samples: 41 }, m(-60, -230)) }; S.best = m(-130, 290); cellsPanel.map.panBy([0, 1], { animate: false }); });
+    await p.waitForTimeout(900); await top(p, '#cMapBox', 112);
+    await badges(p, await p.evaluate(() => { const S = cellsPanel.state, a = S.store.sites().find(s => String(s.id) === '123502'), o = S.online[a.k].ocid; const q = a.est.alt, x = a.est.oddAt[0]; return [[7, a.lat, a.lon, -44, -18], [8, S.mast.lat, S.mast.lon, 32, 0], [9, o.lat, o.lon, 34, 0], [10, S.best.lat, S.best.lon, 34, 0], [11, q.lat, q.lon, 32, 0], [12, x[0], x[1], 30, 0]]; }));
+}, OLD);
+const page = (name, view, sel, prep) => shot(name, async p => { await p.evaluate(v => { localStorage.setItem('sg-cells-v1', JSON.stringify({ view: v, bg: true })); SkyUI.show('sectionReti'); }, view); await p.waitForTimeout(9500); if (prep) { await p.evaluate(prep); await p.waitForTimeout(500); } await p.evaluate(() => scrollTo(0, 0)); await top(p, sel, 112); }, { app: true, phone: { past: 170, current: 90, exempt: true, nr: true } });
+const why = (name, view, sel, more) => shot(name, async p => { await p.evaluate(v => { localStorage.setItem('sg-cells-v1', JSON.stringify({ view: v, bg: true })); SkyUI.show('sectionReti'); }, view); await p.waitForTimeout(9500); await p.locator(sel).locator('visible=true').first().click(more); await p.waitForTimeout(500); }, NET);
+why('reti-spiegazione', 'misura', '#mGauge svg', { button: 'right' }); why('reti-spiegazioni-elenco', 'celle', '#cMain [data-act="info"]'); why('reti-spiegazione-banda', 'misura', '#mTiles [data-i^="band|"]', { button: 'right' });
+page('reti-celle', 'celle', '#v_celle'); page('reti-velocita', 'vel', '#v_vel'); page('reti-statistiche', 'stat', '#v_stat'); page('reti-cronologia', 'crono', '#v_crono'); page('reti-telefono', 'tel', '#v_tel');
+page('reti-rilevamento', 'mappa', '#cRec'); page('reti-scelta', 'mappa', '#cSel'); page('reti-profilo', 'mappa', '#cSetBox', () => { document.querySelector('#cSetBox').open = true; }); page('reti-fonti', 'mappa', '#cNetBox', () => { document.querySelector('#cNetBox').open = true; });
 shot('snapshot', async p => { await show(p, 'sectionSoleLuna', 600); await map(p); await p.evaluate(() => { SkyUI.showModule('snapshot'); takeSnapshot(); }); await p.waitForTimeout(6000); await p.evaluate(() => scrollTo(0, 0)); }, { app: true });
 shot('temi', async p => { await p.evaluate(() => SkyUI.showModule('snapshot')); await p.evaluate(() => { document.querySelector('[data-fold="themes"]').open = true; const d = document.querySelector('[data-fold="th-presets"]'); if (d) d.open = true; }); await p.waitForTimeout(400); await top(p, '[data-fold="themes"]', 112); });
 shot('logo', async p => { await p.evaluate(() => SkyUI.showModule('snapshot')); await p.evaluate(() => { document.querySelector('[data-fold="logo"]').open = true; }); await p.waitForTimeout(400); await top(p, '[data-fold="logo"]', 112); });
@@ -127,13 +170,15 @@ shot('desktop-mappa', async p => { await map(p, true); await look(p, NIGHT, 180,
             await p.clock.install({ time: START });
             await p.addInitScript(([pl, panel]) => { try { if (self === top && !localStorage.getItem('sg-places-v1')) { localStorage.setItem('sg-places-v1', JSON.stringify([pl])); localStorage.setItem('sg-nav-v1', JSON.stringify({ panel })); } } catch (e) { /* pagine vuote */ } }, [PLACE, !!o.panel || !!o.wide]);
             await p.addInitScript(walker, PLACE);
+            if (o.phone) await p.addInitScript(require('../android-app/scripts/e2e/phone.js'), o.phone);
             // gli snapshot si vedono solo nell'app Android: qui se ne simula la presenza
-            if (o.app) await p.addInitScript(() => { window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {}, registerPlugin: () => ({}) }; });
+            if (o.app && !o.phone) await p.addInitScript(() => { window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {}, registerPlugin: () => ({}) }; });
             await p.route(u => /^https?:/.test(u.href) && !u.href.startsWith(base), async r => {
                 const u = r.request().url(), json = d => r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify(d) });
                 if (/air-quality-api/.test(u)) { const time = Array.from({ length: 24 * 7 }, (_, i) => (Math.floor(START / 86400000) * 86400000 - 86400000 + i * HOUR - 2 * HOUR) / 1000); return json({ utc_offset_seconds: 7200, hourly: { time, aerosol_optical_depth: time.map(() => 0.11), dust: time.map(() => 6), pm2_5: time.map(() => 8) } }); }
                 if (/open-meteo\.com.*forecast/.test(u)) return json(weather(u));
                 if (/open-meteo\.com.*elevation/.test(u)) return json({ elevation: Array((new URL(u).searchParams.get('latitude') || '').split(',').length).fill(1604) });
+                if (/tile\.openstreetmap/.test(u) && o.phone) return r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#eef0e6"/><path d="M0 128H256M128 0V256" stroke="#e0e3d6"/></svg>' });
                 if (/7timer/.test(u)) return json(seeing());
                 if (/celestrak/.test(u)) return r.fulfill({ body: TLE, headers: CORS });
                 if (/terrarium|ssystem_minor/.test(u)) { const b = await (cache[u] = cache[u] || curl(u)); if (b) return r.fulfill({ body: b, contentType: /png/.test(u) ? 'image/png' : 'text/plain', headers: CORS }); }

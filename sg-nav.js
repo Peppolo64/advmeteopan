@@ -20,7 +20,7 @@
         meteo: [['sectionOpenMeteo', 'Open-Meteo'], ['sectionCommerciali', 'Siti commerciali'], ['sectionMeteoblue', 'MeteoBlue'], ['sectionAltriModelli', 'Modelli & satelliti'], ['sectionLiveStations', 'Tempo reale']],
         soleluna: [['sectionSoleLuna', 'Sole e Luna'], ['sectionSimulatore', 'Mappa solare'], ['lunarCalendarPanel', 'Calendario lunare']],
         cielo: [['sectionSatellites', 'Satelliti'], ['sectionEffemeridi', 'Effemeridi 3D'], ['sectionStarMap', 'Mappa stellare'], ['sectionLightPollution', 'Inquinamento luminoso'], ['sectionCloudSky', 'Nuvole & stasera'], ['sectionTonight', 'Cosa guardare']],
-        gps: [['sectionAltimetro', 'Posizione e altitudine'], ['sectionTracking', 'GPS Tracking']],
+        gps: [['sectionAltimetro', 'Posizione e altitudine'], ['sectionTracking', 'GPS Tracking'], ['sectionReti', 'Reti mobili']],
     };
     const PANE_NAMES = Object.fromEntries(Object.values(PANES).flat());
     const moduleInfo = k => MODULES.find(m => m[0] === k);

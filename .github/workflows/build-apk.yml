@@ -70,10 +70,14 @@ jobs:
             echo "::warning::Segreto SKYGUARDIAN_KEYSTORE_BASE64 assente: APK firmato con una chiave di debug temporanea (per aggiornare bisogna disinstallare)"
           fi
 
-      - name: Compila APK Android (debug)
+      - name: Compila APK Android (release)
         env:
           SKYGUARDIAN_KEYSTORE_PASSWORD: ${{ secrets.SKYGUARDIAN_KEYSTORE_PASSWORD }}
-        run: ./android/gradlew -p android :app:assembleDebug --no-daemon
+        run: ./android/gradlew -p android :app:assembleRelease --no-daemon
+
+      - name: Impronta della firma (il Mappario accetta solo i file dell'app con questa firma)
+        run: |
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs android/app/build/outputs/apk/release/*.apk
 
       - name: Componenti delle librerie nel manifest finale (solo informativo)
         run: |
@@ -83,5 +87,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: SkyGuardian-v${{ env.SKY_VERSION }}.${{ github.run_number }}
-          path: android-app/android/app/build/outputs/apk/debug/*.apk
+          path: android-app/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error

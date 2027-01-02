@@ -27,6 +27,7 @@ import java.util.concurrent.Executors;
 final class TrackRecorder implements SensorEventListener {
     interface FixSink { void onFix(double[] p); }
     interface BeatSink { void onBeat(long[] b); }
+    interface SignalSink { void onSignal(String line); }
     private static final long BEAT_MS = 5000;
 
     static final class Options {
@@ -35,6 +36,9 @@ final class TrackRecorder implements SensorEventListener {
         boolean fullGnss = false;
         boolean accel = false;   // in volo: accelerometro acceso, media tra un fix e l'altro nel punto
         boolean fused = true;    // anche il Fused Location Provider (se ci sono i Google Play Services)
+        boolean signal = false;  // anche la cella in uso (copertura lungo il percorso)
+        long signalMs = 10000;   // ogni quanto: 10 s, oppure l'intervallo delle antenne se si registrano insieme
+        boolean sensors = true;  // barometro (il rilevamento delle antenne non ne ha bisogno)
     }
 
     // ---------------------------------------------------------------- Fused Location Provider (Google Play Services)
@@ -104,12 +108,21 @@ final class TrackRecorder implements SensorEventListener {
                 lastFixAt > 0 ? now - lastFixAt : -1,            // età dell'ultimo fix GPS ricevuto (ms)
                 gnssRunning,                                     // 1 motore GNSS avviato, 0 fermato, -1 non noto
                 PowerInfo.locationPowerSaveMode(context) });     // limiti del GPS imposti dal risparmio energetico
+            if (signalSink != null && signalOn && (signalAt == 0 || now - signalAt >= signalMs - BEAT_MS / 2)) try {
+                signalAt = now;
+                CellReader.get(context).read(4000, r -> { if (running && signalSink != null) signalSink.onSignal(CellCalc.trackLine(r.scan)); });
+            } catch (Throwable e) { log(tag + ": segnale non letto: " + e); }
             beatHandler.postDelayed(this, BEAT_MS);
         }
     };
 
     /** Battiti indipendenti dal GPS: servono a distinguere «app sospesa» da «GPS senza segnale». */
     void setBeatSink(BeatSink s) { beatSink = s; }
+    private SignalSink signalSink;
+    private boolean signalOn;
+    private long signalAt, signalMs = 10000;
+    /** Segnale della rete mobile lungo il percorso (se scelto nelle impostazioni) */
+    void setSignalSink(SignalSink s) { signalSink = s; }
     private volatile boolean running = false;
     private volatile boolean fullGnssActive = false;
 
@@ -175,12 +188,14 @@ final class TrackRecorder implements SensorEventListener {
         // le parti accessorie non devono mai impedire al GPS di funzionare: un errore qui resta solo nella diagnostica
         try { if (Build.VERSION.SDK_INT >= 24) registerGnssStatus(); } catch (Throwable e) { lastError = "stato satelliti: " + e; }
         try { if (o.fullGnss && Build.VERSION.SDK_INT >= 31) registerFullTracking(); } catch (Throwable e) { lastError = "GNSS completo: " + e; }
-        try { if (pressureSensor != null) sensorManager.registerListener(this, pressureSensor, SensorManager.SENSOR_DELAY_NORMAL); } catch (Throwable e) { lastError = "barometro: " + e; }
+        try { if (o.sensors && pressureSensor != null) sensorManager.registerListener(this, pressureSensor, SensorManager.SENSOR_DELAY_NORMAL); } catch (Throwable e) { lastError = "barometro: " + e; }
         try {
             if (o.accel) { if (accelSensor == null) accelSensor = new AccelSensor(context); accelSensor.start(); }
             else if (accelSensor != null) accelSensor.stop();
         } catch (Throwable e) { lastError = "accelerometro: " + e; }
         running = true;
+        signalOn = o.signal && CellReader.available(context);
+        signalMs = o.signalMs; signalAt = 0;
         beatHandler.removeCallbacks(beatTask);
         if (beatSink != null) beatHandler.post(beatTask);
         return true;

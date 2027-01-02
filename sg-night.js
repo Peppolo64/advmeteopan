@@ -59,7 +59,7 @@
         const box = doc.getElementById('sgPointer');
         if (box) box.remove();
     }
-    /** target = { name, altAz(ms) → {alt, az} } */
+    /** target = { name, altAz(ms) → {alt, az}, flat (conta solo la direzione), info() e hint: testi al posto di quelli per il cielo } */
     function point(target) {
         close();
         const box = doc.createElement('div');
@@ -68,10 +68,11 @@
         box.innerHTML = '<div data-n style="font-size:22px;font-weight:700"></div><div data-w style="font-size:13px;color:#cbd5e1"></div>'
             + '<div data-a style="font-size:120px;line-height:1;transition:transform .15s">⬆</div>'
             + '<div data-g style="font-size:18px;font-weight:600;min-height:3em"></div>'
-            + '<div style="font-size:12px;color:#94a3b8">Tieni il telefono in verticale e punta il retro verso il cielo. Bussola magnetica: muovi il telefono a «8» se sbaglia.</div>'
+            + '<div data-h style="font-size:12px;color:#94a3b8">Tieni il telefono in verticale e punta il retro verso il cielo. Bussola magnetica: muovi il telefono a «8» se sbaglia.</div>'
             + '<div style="display:flex;gap:8px"><button type="button" data-night style="padding:10px 16px;border-radius:12px;border:1px solid #64748b">🔴 Modalità notte</button><button type="button" data-close style="padding:10px 16px;border-radius:12px;border:1px solid #64748b">Chiudi</button></div>';
         const q = s => box.querySelector(s);
         q('[data-n]').textContent = target.name;
+        if (target.hint) q('[data-h]').textContent = target.hint;
         q('[data-close]').onclick = close;
         q('[data-night]').onclick = () => set(!on);
         doc.body.appendChild(box);
@@ -79,7 +80,7 @@
         let heard = false;
         const where = () => {
             const p = target.altAz(Date.now());
-            q('[data-w]').textContent = p.alt < 0 ? `Ora è sotto l'orizzonte (azimut ${Math.round(p.az)}°)` : `Ora: azimut ${Math.round(p.az)}°, altezza ${Math.round(p.alt)}°`;
+            q('[data-w]').textContent = target.info ? target.info() : p.alt < 0 ? `Ora è sotto l'orizzonte (azimut ${Math.round(p.az)}°)` : `Ora: azimut ${Math.round(p.az)}°, altezza ${Math.round(p.alt)}°`;
             return p;
         };
         where();
@@ -88,11 +89,13 @@
             const compass = typeof e.webkitCompassHeading === 'number' ? 360 - e.webkitCompassHeading : (e.absolute ? e.alpha : null);
             if (compass === null || compass === undefined || e.beta === null) return;
             heard = true;
-            const g = guide(pointing(compass, e.beta, e.gamma), where());
+            const now = pointing(compass, e.beta, e.gamma), p = where();
+            const g = guide(now, target.flat ? { alt: 0, az: p.az } : p);
+            if (target.flat) { g.found = Math.abs(g.turn) < 8; g.text = g.found ? 'È in questa direzione' : `gira a ${g.turn > 0 ? 'destra' : 'sinistra'} di ${Math.round(Math.abs(g.turn))}°`; }
             q('[data-g]').textContent = g.text;
             const arrow = q('[data-a]');
             arrow.textContent = g.found ? '🎯' : '⬆';
-            arrow.style.transform = g.found ? '' : `rotate(${Math.atan2(g.turn, g.lift) / DEG}deg)`;
+            arrow.style.transform = g.found ? '' : `rotate(${target.flat ? g.turn : Math.atan2(g.turn, g.lift) / DEG}deg)`;
         };
         const kind = 'ondeviceorientationabsolute' in root ? 'deviceorientationabsolute' : 'deviceorientation';
         const start = () => {

@@ -1,15 +1,19 @@
 // Controllo di sicurezza del manifest Android (eseguito dalla build e dai test).
 // L'app non deve lavorare in background se non:
-//  - il percorso GPS (TrackingService) e la misura del widget Altitudine (AltitudeService): servizi in primo piano
-//    di tipo «location», con notifica, avviati solo dall'utente;
+//  - il percorso GPS (TrackingService), il rilevamento delle antenne (CellService), la misura del widget Altitudine
+//    (AltitudeService) e il widget Tempo reale (LiveService): servizi in primo piano di tipo «location», con notifica,
+//    avviati solo dall'utente;
 //  - i widget (ricevitori del launcher) e il ricevitore che riprogramma le loro sveglie giornaliere dopo il riavvio.
-// Vietati: posizione in background, sveglie esatte, esenzione dalla batteria, sovrapposizioni, altri servizi/ricevitori.
+// Vietati: posizione in background, sveglie esatte, esenzione dalla batteria, sovrapposizioni, altri servizi/ricevitori,
+// numero di telefono, chiamate, SMS e contatti («Telefono» è ammesso solo in lettura dello stato, per la seconda SIM).
 const fs = require('fs');
 const path = require('path');
 
-const SERVICES = ['.TrackingService', '.AltitudeService', '.LiveService'];
-const RECEIVERS = ['.SkyWidget', '.MoonWidget', '.SunWidget', '.WeatherWidget', '.AltitudeWidget', '.GpxWidget', '.LiveWidget', '.WidgetScheduler$BootReceiver'];
-const FORBIDDEN = ['SCHEDULE_EXACT_ALARM', 'USE_EXACT_ALARM', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS', 'ACCESS_BACKGROUND_LOCATION', 'SYSTEM_ALERT_WINDOW'];
+const SERVICES = ['.TrackingService', '.AltitudeService', '.LiveService', '.CellService'];
+const RECEIVERS = ['.SkyWidget', '.MoonWidget', '.SunWidget', '.WeatherWidget', '.AltitudeWidget', '.GpxWidget', '.LiveWidget', '.NetWidget', '.WidgetScheduler$BootReceiver'];
+const FORBIDDEN = ['SCHEDULE_EXACT_ALARM', 'USE_EXACT_ALARM', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS', 'ACCESS_BACKGROUND_LOCATION', 'SYSTEM_ALERT_WINDOW',
+    'READ_PHONE_NUMBERS', 'CALL_PHONE', 'PROCESS_OUTGOING_CALLS', 'READ_CALL_LOG', 'WRITE_CALL_LOG', 'ANSWER_PHONE_CALLS', 'READ_PRIVILEGED_PHONE_STATE', 'READ_PRECISE_PHONE_STATE', 'MODIFY_PHONE_STATE',
+    'READ_SMS', 'SEND_SMS', 'RECEIVE_SMS', 'READ_CONTACTS', 'WRITE_CONTACTS', 'RECORD_AUDIO'];
 const BOOT_ACTIONS = ['android.intent.action.BOOT_COMPLETED', 'android.intent.action.MY_PACKAGE_REPLACED', 'android.intent.action.TIME_SET', 'android.intent.action.TIMEZONE_CHANGED'];
 
 function check(xml) {
@@ -45,7 +49,7 @@ if (require.main === module) {
     const file = process.argv[2] || path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'AndroidManifest.xml');
     const errors = check(fs.readFileSync(file, 'utf8'));
     if (errors.length) { errors.forEach(e => console.log('::error::' + e)); process.exit(1); }
-    console.log('OK: servizi solo in primo piano con notifica (percorso GPS, misura altitudine), ricevitori solo dei widget e del riavvio, '
+    console.log('OK: servizi solo in primo piano con notifica (percorso GPS, antenne, misura altitudine, tempo reale), ricevitori solo dei widget e del riavvio, '
         + 'nessuna posizione in background né sveglia esatta, backup disattivato, solo HTTPS');
 }
 module.exports = { check };

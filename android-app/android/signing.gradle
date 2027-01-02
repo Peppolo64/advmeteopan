@@ -39,6 +39,7 @@ android {
         }
         println "SkyGuardian: APK firmato con la chiave fissa"
     } else {
+        buildTypes { release { signingConfig signingConfigs.debug } }   // senza firma l'APK release non si installerebbe
         println "SkyGuardian: chiave fissa assente, uso la chiave di debug (l'aggiornamento richiederà di disinstallare)"
     }
 }

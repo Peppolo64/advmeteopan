@@ -60,13 +60,15 @@ public class GpxWidget extends BaseWidget {
         String settings = WidgetPrefs.lastTrackSettings(ctx);
         if (settings == null) settings = "{\"profile\":\"walk\",\"intervalS\":2,\"minDistanceM\":2,\"maxHAcc\":20,\"maxSpeedAccKmh\":3,\"minSpeedKmh\":1.2,"
             + "\"maxSpeedKmh\":25,\"warmupAcc\":15,\"autoPause\":true,\"autoPauseKmh\":1,\"autoPauseS\":30,\"elevation\":\"combined\",\"fullGnss\":false,\"keepAwake\":true}";
-        TrackStore.begin(true, settings);
+        String cells = CellControl.lastSettings(ctx);
+        TrackStore.begin(true, CellControl.withTrack(ctx, settings, null, cells));
         try {
             TrackingService.command(ctx, TrackingService.ACTION_START);
         } catch (Exception e) {
             TrackStore.end();
             return false;
         }
+        CellControl.trackStarted(ctx, true, cells);
         TrackerPlugin.notifyEvent("started", "widget");
         updateAll(ctx);
         return true;
@@ -96,8 +98,11 @@ public class GpxWidget extends BaseWidget {
 
     static String profileName(String json) {
         try {
-            String p = new JSONObject(json).optString("profile", "");
+            JSONObject o = new JSONObject(json);
+            String p = o.optString("profile", ""), own = o.optString("profileName", "");
+            if (p.startsWith("u:") && !own.isEmpty()) return own;   // profilo personale: il suo nome
             switch (p) {
+                case "plane": return "Volo";
                 case "walk": return "Camminata";
                 case "run": return "Corsa";
                 case "bike": return "Bicicletta";

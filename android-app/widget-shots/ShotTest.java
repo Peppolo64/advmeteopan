@@ -80,11 +80,7 @@ public class ShotTest {
         d.open = pi;
     }
 
-    void shot(String name, int wDp, int hDp, LiveCompact.Data d) throws Exception {
-        Context ctx = RuntimeEnvironment.getApplication();
-        PendingIntent pi = PendingIntent.getActivity(ctx, 0, new Intent(), PendingIntent.FLAG_IMMUTABLE);
-        RemoteViews rv = WidgetKit.root(ctx, 90, null, pi);
-        LiveCompact.render(ctx, rv, new WidgetKit.Size(wDp, hDp), d);
+    static View save(Context ctx, RemoteViews rv, String name, int wDp, int hDp) throws Exception {
         float dens = ctx.getResources().getDisplayMetrics().density;
         FrameLayout parent = new FrameLayout(ctx);
         View v = rv.apply(ctx, parent);
@@ -99,9 +95,65 @@ public class ShotTest {
         v.draw(c);
         new java.io.File(OUT).mkdirs();
         try (FileOutputStream o = new FileOutputStream(OUT + "/" + name + ".png")) { bm.compress(Bitmap.CompressFormat.PNG, 100, o); }
+        return v;
+    }
+
+    void shot(String name, int wDp, int hDp, LiveCompact.Data d) throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        PendingIntent pi = PendingIntent.getActivity(ctx, 0, new Intent(), PendingIntent.FLAG_IMMUTABLE);
+        RemoteViews rv = WidgetKit.root(ctx, 90, null, pi);
+        LiveCompact.render(ctx, rv, new WidgetKit.Size(wDp, hDp), d);
+        save(ctx, rv, name, wDp, hDp);
         LiveCompact.Plan p = LiveCompact.plan(new WidgetKit.Size(wDp, hDp), d);
         System.out.printf("%s %dx%d: big %.1f/%.1f sub %.1f sub3 %.1f metodi %.1f qnh %.1f (%d righe) pulsanti %.1f/%.0fdp col %.0f/%.0f/%.0f%n",
             name, wDp, hDp, p.big, p.big3, p.sub, p.sub3, p.ms, p.qs, p.extra.size(), p.bs, p.bw, p.w1, p.w2, p.w3);
+    }
+
+    // ---------------------------------------------------------------- widget Rete mobile (dati inventati)
+    static NetLayout.Data rete(PendingIntent pi, boolean active, boolean paused) {
+        NetLayout.Data d = new NetLayout.Data();
+        d.level = 2; d.net = "LTE+"; d.operator = "Operatore"; d.value = "−94"; d.quality = "Discreto"; d.site = "Antenna 123456 · cella 2"; d.band = "B3 1800 MHz"; d.more = "4 vicine";
+        d.active = active; d.paused = paused; d.time = active ? "1:23:45" : ""; d.counts = "12 antenne · 34 km"; d.last = "12 antenne · 34 km · 01/01 10:20";
+        d.stamp = active ? (paused ? "in pausa" : "agg. 10:42:15") + " · 318 letture" : "agg. 10:42 · tocca per aggiornare";
+        d.series = new float[80];
+        for (int i = 0; i < 80; i++) d.series[i] = i > 40 && i < 46 ? Float.NaN : (float) (-95 - 14 * Math.sin(i / 9.0) + 4 * Math.sin(i * 1.7));
+        d.tap = d.open = d.start = d.read = d.pause = d.stop = pi;
+        return d;
+    }
+    static NetLayout.Data messaggio(PendingIntent pi, String m, boolean active) { NetLayout.Data d = rete(pi, active, false); d.message = m; d.level = -1; return d; }
+    void net(String name, int wDp, int hDp, NetLayout.Data d, PendingIntent pi) throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        RemoteViews rv = WidgetKit.withSettings(ctx, 1, WidgetKit.root(ctx, 90, null, pi));
+        NetLayout.render(ctx, rv, new WidgetKit.Size(wDp, hDp), d);
+        View v = save(ctx, rv, "rete_" + name + "_" + wDp + "x" + hDp, wDp, hDp);
+        check(name + " " + wDp + "x" + hDp, v, v, ctx.getResources().getDisplayMetrics().density);
+    }
+    /** Testi interi e leggibili, pulsanti comodi, niente fuori dal widget */
+    static void check(String name, View root, View v, float dens) {
+        if (v.getVisibility() != View.VISIBLE) return;
+        if (v instanceof android.widget.TextView && ((android.widget.TextView) v).getText().length() > 0) {
+            android.widget.TextView t = (android.widget.TextView) v;
+            String s = t.getText().toString();
+            int[] at = new int[2]; View p = v; while (p != root) { at[0] += p.getLeft(); at[1] += p.getTop(); p = (View) p.getParent(); }
+            boolean cut = t.getLayout() != null && (t.getLayout().getEllipsisCount(t.getLayout().getLineCount() - 1) > 0 || t.getLayout().getHeight() > t.getHeight() - t.getPaddingTop() - t.getPaddingBottom() + 2 || t.getLayout().getLineWidth(0) > t.getWidth() - t.getPaddingLeft() - t.getPaddingRight() + 1);
+            boolean outside = at[0] < 0 || at[1] < 0 || at[0] + v.getWidth() > root.getWidth() + 1 || at[1] + v.getHeight() > root.getHeight() + 1;
+            boolean button = v.isClickable() && v.getBackground() != null;
+            System.out.printf("rete %s: «%s» %.1fdp %s%.0fx%.0f%s%s%n", name, s, t.getTextSize() / dens, button ? "PULSANTE " : "", v.getWidth() / dens, v.getHeight() / dens, cut ? " TAGLIATO" : "", outside ? " FUORI" : "");
+        }
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) check(name, root, ((android.view.ViewGroup) v).getChildAt(i), dens);
+    }
+    @Test public void rete() throws Exception {
+        org.robolectric.shadows.ShadowBuild.setManufacturer("samsung");
+        Context ctx = RuntimeEnvironment.getApplication();
+        PendingIntent pi = PendingIntent.getActivity(ctx, 0, new Intent(), PendingIntent.FLAG_IMMUTABLE);
+        int[][] sizes = { { 356, 80 }, { 320, 70 }, { 170, 80 }, { 356, 170 }, { 320, 150 }, { 170, 170 }, { 356, 260 }, { 356, 350 }, { 260, 170 } };
+        for (int[] s : sizes) {
+            net("ferma", s[0], s[1], rete(pi, false, false), pi);
+            net("attiva", s[0], s[1], rete(pi, true, false), pi);
+            net("pausa", s[0], s[1], rete(pi, true, true), pi);
+            net("tocca", s[0], s[1], messaggio(pi, "Tocca per leggere la rete", false), pi);
+            net("vuota", s[0], s[1], messaggio(pi, "Nessun segnale", true), pi);
+        }
     }
 
     @Test public void shots() throws Exception {

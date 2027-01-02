@@ -26,7 +26,7 @@ ok('barra: cosa si apre all\'avvio', () => {
     assert.deepStrictEqual(at('meteo', { hidden: ['meteo'] }), { module: 'soleluna', tab: null });
     assert.deepStrictEqual(at('meteo', { start: 'lunarCalendarPanel', tabs: { gps: ['lunarCalendarPanel'] } }), { module: 'gps', tab: 'lunarCalendarPanel' });
     // scheda svuotata: non è più nella barra
-    assert.deepStrictEqual(at('gps', { tabs: { meteo: ['sectionAltimetro', 'sectionTracking'] } }), { module: 'meteo', tab: null });
+    assert.deepStrictEqual(at('gps', { tabs: { meteo: ['sectionAltimetro', 'sectionTracking', 'sectionReti'] } }), { module: 'meteo', tab: null });
 });
 
 const Display = require('../www/sg-display.js');

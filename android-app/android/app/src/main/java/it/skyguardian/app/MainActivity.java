@@ -18,6 +18,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(OfflineWebCachePlugin.class);
         registerPlugin(AltimeterPlugin.class);
         registerPlugin(TrackerPlugin.class);
+        registerPlugin(CellPlugin.class);
         registerPlugin(LogoPlugin.class);
         registerPlugin(UnitsPlugin.class);
         registerPlugin(NightPlugin.class);

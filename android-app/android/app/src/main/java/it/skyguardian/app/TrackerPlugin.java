@@ -353,6 +353,10 @@ public class TrackerPlugin extends Plugin {
         JSObject settings = call.getObject("settings", new JSObject());
         String json = settings != null ? settings.toString() : "{}";
         WidgetPrefs.setLastTrackSettings(getContext(), json);   // il widget GPX riusa queste impostazioni
+        // pannello di avvio unico: antenne sì o no, e con quale profilo
+        JSObject cellSettings = call.getObject("cells");
+        String cells = cellSettings != null ? cellSettings.toString() : CellControl.lastSettings(getContext());
+        json = CellControl.withTrack(getContext(), json, call.getBoolean("withCells"), cells);
         TrackStore.begin(background, json);
         boolean ok;
         if (background) {
@@ -369,6 +373,7 @@ public class TrackerPlugin extends Plugin {
             foregroundRecorder = new TrackRecorder(getContext(), TrackStore::add);
             foregroundRecorder.tag = "percorso";
             foregroundRecorder.setBeatSink(TrackStore::beat);
+            foregroundRecorder.setSignalSink(TrackStore::signal);
             ok = foregroundRecorder.start(foregroundOptions);
         }
         if (!ok) {
@@ -376,10 +381,13 @@ public class TrackerPlugin extends Plugin {
             call.reject("GPS spento: attivalo nelle impostazioni di Android");
             return;
         }
+        String cellsError = CellControl.trackStarted(getContext(), background, cells);   // antenne insieme al percorso, se scelto
         GpxWidget.updateAll(getContext());
         JSObject r = power();
         r.put("startedAt", TrackStore.startedAt());
         r.put("background", background);
+        r.put("settings", TrackStore.settings());
+        r.put("cellsError", cellsError);
         call.resolve(r);
     }
 
@@ -389,6 +397,7 @@ public class TrackerPlugin extends Plugin {
         else {
             TrackStore.pause(System.currentTimeMillis());
             if (foregroundRecorder != null) foregroundRecorder.stop();
+            CellControl.trackPaused(getContext());
         }
         GpxWidget.updateAll(getContext());
         call.resolve(new JSObject().put("paused", true));
@@ -400,6 +409,7 @@ public class TrackerPlugin extends Plugin {
         else {
             TrackStore.resume(System.currentTimeMillis());
             if (foregroundRecorder != null) foregroundRecorder.start(foregroundOptions);
+            CellControl.trackResumed(getContext());
         }
         GpxWidget.updateAll(getContext());
         call.resolve(new JSObject().put("paused", false));
@@ -416,6 +426,7 @@ public class TrackerPlugin extends Plugin {
     private void stopEverything() {
         GpxWidget.rememberLast(getContext());
         TrackStore.end();
+        CellControl.trackStopped(getContext());
         TrackingService.stop(getContext());
         if (foregroundRecorder != null) { foregroundRecorder.shutdown(); foregroundRecorder = null; }
     }
@@ -441,6 +452,11 @@ public class TrackerPlugin extends Plugin {
         r.put("pauses", pauses);
         r.put("beats", beats);
         r.put("beatsFrom", beatsFrom);
+        int signalsFrom = call.getInt("signalsFrom", 0);
+        JSArray signals = new JSArray();
+        for (String s : TrackStore.signalsFrom(signalsFrom)) signals.put(s);
+        r.put("signals", signals);
+        r.put("signalsFrom", signalsFrom);
         r.put("total", TrackStore.size());
         r.put("active", TrackStore.isActive());
         r.put("paused", TrackStore.isPaused());

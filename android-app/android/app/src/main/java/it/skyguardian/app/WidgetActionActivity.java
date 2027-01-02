@@ -19,6 +19,8 @@ public class WidgetActionActivity extends Activity {
     static final String MEASURE = "it.skyguardian.app.widget.MEASURE";
     static final String GPX_START = "it.skyguardian.app.widget.GPX_START";
     static final String LIVE_START = "it.skyguardian.app.widget.LIVE_START";
+    static final String CELL_START = "it.skyguardian.app.widget.CELL_START";
+    static final String CELL_READ = "it.skyguardian.app.widget.CELL_READ";
     static final String LOCATE = "it.skyguardian.app.widget.LOCATE";
     static final String EXTRA_PROVIDER = "provider";
     private boolean done;
@@ -60,6 +62,7 @@ public class WidgetActionActivity extends Activity {
     private boolean locating() { return LOCATE.equals(getIntent().getAction()); }
 
     private void go() {
+        if (CELL_READ.equals(getIntent().getAction())) { readCells(); return; }
         if (!locating()) { run(); close(); return; }
         final int id = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0);
         fix = LocationFix.start(this, l -> {
@@ -67,6 +70,16 @@ public class WidgetActionActivity extends Activity {
             else Toast.makeText(this, "Posizione non disponibile (localizzazione spenta?): uso l'ultima salvata", Toast.LENGTH_LONG).show();
             refreshWidget();
             close();
+        });
+    }
+
+    /** Widget «Rete»: una lettura delle celle con la finestra lampo visibile, poi si chiude (al massimo 4 s) */
+    private void readCells() {
+        if (!CellReader.available(this)) { NetWidget.updateAll(this); close(); return; }
+        CellReader.get(this).read(0, r -> {
+            NetWidget.saveReading(getApplicationContext(), r);
+            NetWidget.updateAll(getApplicationContext());
+            runOnUiThread(this::close);
         });
     }
 
@@ -95,6 +108,9 @@ public class WidgetActionActivity extends Activity {
                 AltitudeService.start(this, id, value > 0 ? value : 10);
             } else if (LIVE_START.equals(i.getAction())) {
                 LiveService.start(this);
+            } else if (CELL_START.equals(i.getAction())) {
+                String why = CellControl.start(this, true, CellControl.lastSettings(this), false);
+                if (!why.isEmpty()) Toast.makeText(this, why, Toast.LENGTH_LONG).show();
             } else if (GPX_START.equals(i.getAction())) {
                 if (!GpxWidget.startTracking(this)) Toast.makeText(this, "Impossibile avviare la registrazione: GPS spento?", Toast.LENGTH_LONG).show();
             }

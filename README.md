@@ -44,8 +44,9 @@
 | ✨ | **Mappa Stellare** | Planetario completo: 41.487 stelle, 13.000 oggetti NGC/IC, pianeti, comete, asteroidi, satelliti, eclissi, orizzonte reale |
 | ⛰️ | **Altimetro** | Quota da GPS, barometro e terreno combinati, con il margine di errore |
 | 🥾 | **GPS Tracking** | Registra il percorso, mostra grafici e mappa, esporta in GPX |
+| 📶 | **Reti mobili** | Misura il segnale del telefono, trova le antenne e ne stima la posizione sulla mappa, prova la velocità |
 | 📦 | **Snapshot** | Prima di partire salvi tutto; in quota lo consulti senza rete per 48 ore |
-| 📲 | **Widget** | Luna, Sole, meteo, cielo stasera, altitudine, GPX e tempo reale sulla Home |
+| 📲 | **Widget** | Luna, Sole, meteo, cielo stasera, altitudine, GPX, tempo reale e rete mobile sulla Home |
 
 ---
 
@@ -81,6 +82,8 @@ L'etichetta in alto a destra dice sempre da dove arrivano i dati: 🟢 **Online*
 |---|:---:|:---:|
 | Meteo, Sole e Luna, Mappa Stellare, temi | ✅ | ✅ |
 | GPS e registrazione del percorso | ✅ solo a pagina aperta | ✅ anche in background |
+| Segnale, celle e ricerca delle antenne | ❌ i browser non lo permettono | ✅ anche in background |
+| Prova di velocità, archivio delle antenne esportato dall'app | ✅ | ✅ |
 | Barometro | ❌ i browser non lo permettono | ✅ se il telefono lo ha |
 | Snapshot offline | ❌ | ✅ |
 | Widget e icona a scelta | ❌ | ✅ |
@@ -101,6 +104,12 @@ L'etichetta in alto a destra dice sempre da dove arrivano i dati: 🟢 **Online*
 | Non abbagliarmi al buio | *Cielo → Cosa guardare* → **🔴 Modalità notte**, o livello **Notte** nella mappa | [Cielo](#-cielo) |
 | Conoscere la mia quota | *GPS/Alt → Posizione e altitudine* → **Calcola** | [Altimetro](#%EF%B8%8F-altimetro--gps) |
 | Registrare un percorso | *GPS/Alt → GPS Tracking* → **▶ Avvia Percorso** | [Altimetro & GPS](#%EF%B8%8F-altimetro--gps) |
+| Vedere il segnale del telefono | *GPS/Alt → Reti mobili → Misuratore* (solo app) | [Reti mobili](#-reti-mobili) |
+| Trovare le antenne e la copertura | *GPS/Alt → Reti mobili → Antenne* → avvia il rilevamento | [Trovare le antenne](#trovare-le-antenne) |
+| Provare la velocità di Internet | *GPS/Alt → Reti mobili → Velocità* | [Le pagine](#le-pagine) |
+| Sapere cosa vuol dire un valore di rete | Tieni premuto sulla voce, oppure **ⓘ** | [Spiegazioni](#le-spiegazioni-tieni-premuto-su-una-voce) |
+| Mandare i dati a Gruppo Gite | *Reti mobili → Antenne → Archivio* → **🥾 Esporta per Gruppo Gite** | [Gruppo Gite](#esporta-per-gruppo-gite) |
+| Capire i colori della tabella astronomica | *Nuvole & stasera* → **📖 Legenda** | [Nuvole & stasera](#%EF%B8%8F-nuvole--stasera) |
 | Avere tutto senza rete | *Snapshot* → **📸 Cattura Snapshot** | [Snapshot](#-snapshot-offline) |
 | Cambiare °C/°F, km/h, metri | *Snapshot → 📏 Unità di misura* | [Impostazioni](#-aspetto-e-impostazioni) |
 | Cambiare colori o logo | *Snapshot → 🎨 Temi* / *🎯 Logo* | [Impostazioni](#-aspetto-e-impostazioni) |
@@ -250,7 +259,7 @@ Risponde alla domanda «stanotte si vede?» e dice a che ora.
 | **Perché quel voto** | Quanti punti tolgono nuvole, Luna, umidità, visibilità, pioggia |
 | **Astrofotografia** | Seeing, trasparenza, magnitudine limite, Via Lattea, voto per profondo cielo e per pianeti, corrente a getto, strati turbolenti, acqua precipitabile, aerosol, polveri, profilo di vento e umidità per quota |
 | **Tabella per astrofotografi** | Tre giorni, un'ora per riga: nubi basse, medie e alte, arcsec, indice 1 e 2, corrente a getto, strati cattivi, temperatura, umidità, corpi celesti, trasparenza, magnitudine limite, vento, raffiche, ΔT rugiada. **⛶** la apre a schermo intero |
-| **📖 Legenda** | Sotto la tabella: significato di ogni colonna, valori ottimali e valori tipici per stagione e ambiente |
+| **📖 Legenda** | Sotto la tabella: riepilogo della **notte perfetta**, una riga per colonna con 🟢 cosa cercare e 🔴 cosa evitare. Tocca una riga (o **Apri tutte**) per la scheda: caselle **degli stessi colori della tabella**, livelli 🟢🟡🟠🔴, un consiglio e i valori tipici per stagione e luogo |
 | **Cosa vedere** | Luna, pianeti e oggetti alti a quell'ora, secondo nuvole e luminosità del cielo |
 | **Comfort e attrezzatura** | Cosa portare: freddo, condensa sulle lenti, vento, pioggia |
 | **Tramonto, alba, mare di nuvole** | Quanto è probabile un cielo colorato o trovarsi sopra le nuvole all'alba |
@@ -260,7 +269,8 @@ Risponde alla domanda «stanotte si vede?» e dice a che ora.
 **Leggere la tabella:** l'ora è gialla di giorno, azzurra al crepuscolo e blu scuro di notte; 🌙 segna la Luna sopra l'orizzonte. Nubi chiare = coperto; indici verdi = bene; getto rosso = forte. Toccando una riga la pagina si porta su quell'ora. Nei corpi celesti `L--MJ-U--` significa che sopra l'orizzonte ci sono Luna, Marte, Giove e Urano.
 
 <p align="center">
-  <img src="docs/img/nuvole-legenda.webp" width="240" alt="La legenda">
+  <img src="docs/img/nuvole-legenda.webp" width="240" alt="Legenda: il riepilogo della notte perfetta">
+  <img src="docs/img/nuvole-legenda-schede.webp" width="240" alt="Legenda: una scheda con livelli colorati e valori tipici">
 </p>
 
 > [!NOTE]
@@ -534,9 +544,9 @@ Il geoide si rigenera con `node android-app/scripts/build-geoid.js <egm96-univer
 **Come si usa:**
 
 1. *GPS/Alt → GPS Tracking*.
-2. Apri **⚙️ Impostazioni di registrazione GPX** e scegli il **Profilo**.
+2. Scegli il **Profilo** (anche i valori uno per uno) in **⚙️ Impostazioni di registrazione GPX**.
 3. Nell'app attiva **Esegui in background**.
-4. Premi **▶ Avvia Percorso**, poi **Pausa** / **Ferma**.
+4. Premi **▶ Avvia Percorso**. Nell'app si apre un pannello: accendi il **percorso**, le **antenne** o tutti e due, controlla i profili e conferma ([dettagli](#-percorso-e-antenne-insieme)). Poi **Pausa** / **Ferma**.
 5. In **📂 Percorsi registrati**: **👁 Apri** (grafico e mappa), **⬇️ GPX** (esporta), **🗑 Elimina**.
 
 La riga **⚙️** sotto la velocità (es. «Barometro · 5 s · m/h») cambia fonte, intervallo, unità e frequenza della velocità verticale.
@@ -547,7 +557,7 @@ La riga **⚙️** sotto la velocità (es. «Barometro · 5 s · m/h») cambia f
 <details>
 <summary>⚙️ Impostazioni di registrazione e background</summary>
 
-**Impostazioni di registrazione** (con profili Camminata, Corsa, Bicicletta, Auto, Rilievo di precisione, Risparmio batteria): intervallo tra i punti, distanza minima, precisione minima del punto, precisione per iniziare, errore di velocità ammesso, velocità minima e massima plausibile, pausa automatica (soglia e tempo), fonte della quota (GPS, barometro, combinata), tracciamento GNSS completo, processore sveglio, dati extra nel GPX (precisione, satelliti, velocità e direzione in formato Garmin, pressione). I dati grezzi restano salvati: le impostazioni si applicano al calcolo e all'esportazione. La frequenza L1/L5 la sceglie il chip GNSS (Android non la fa scegliere alle app).
+**Impostazioni di registrazione** (con profili Camminata, Corsa, Bicicletta, Auto, Rilievo di precisione, Risparmio batteria): intervallo tra i punti, distanza minima, precisione minima del punto, precisione per iniziare, errore di velocità ammesso, velocità minima e massima plausibile, pausa automatica (soglia e tempo), fonte della quota (GPS, barometro, combinata), tracciamento GNSS completo, processore sveglio, dati extra nel GPX (precisione, satelliti, velocità e direzione in formato Garmin, pressione, copertura cellulare, antenne). I dati grezzi restano salvati: le impostazioni si applicano al calcolo e all'esportazione. La frequenza L1/L5 la sceglie il chip GNSS (Android non la fa scegliere alle app).
 
 **Esegui in background** (switch, solo app): servizio in primo piano con notifica «SkyGuardian sta registrando» e tasti Pausa/Riprendi e Ferma, wake lock parziale durante la registrazione, richiesta di esenzione dall'ottimizzazione batteria e controllo delle impostazioni del telefono (su Samsung: Batteria «Senza restrizioni» e «Consenti attività in background»). I punti sono scritti su file man mano: se il sistema chiude l'app, il percorso si recupera alla riapertura. Senza background il GPS si ferma con l'app: quei periodi valgono velocità zero e abbassano la media. Il workflow ammette solo questo servizio e i relativi permessi; continua a bloccare receiver, avvio automatico e posizione in background.
 
@@ -581,6 +591,415 @@ Durante la registrazione l'app scrive un battito ogni 5 s, indipendente dal GPS,
 | GNSS attivo e aggiornato, meno di 4 satelliti usati | 🟥 senza segnale |
 
 La tabella «Confronto delle prove» dà l'esito di ogni combinazione batteria × risparmio energetico guardando **solo** il tempo fermato dal sistema (🟨): ✅ zero, ⚠️ meno dell'1% della durata, ❌ 1% o più. Il tempo senza segnale (🟥) dipende dal luogo e non conta. Le prove registrate con la 2.2 non avevano lo stato del GNSS (un GPS fermato dal sistema con l'app viva risultava «senza segnale»): sono indicate come «da ripetere». Il livello «Massimo» di Samsung non ha un'API pubblica: è rilevato dalle impostazioni interne quando possibile.
+
+</details>
+
+Sopra la mappa scegli il colore del percorso: semplice, **📶 Copertura** (tipo di rete) o **Potenza** del segnale (solo app; la lettura si spegne nelle impostazioni).
+
+### 🔗 Percorso e antenne insieme
+
+<p align="center">
+  <img src="docs/img/registra-insieme.webp" width="240" alt="Pannello di avvio">
+  <img src="docs/img/copertura.webp" width="240" alt="Copertura lungo il percorso">
+</p>
+<p align="center"><sub>Pannello di avvio &nbsp;·&nbsp; Copertura e antenne lungo il percorso (dati di esempio)</sub></p>
+
+Nell'app, **Avvia** apre lo stesso pannello da GPS Tracking e da Reti mobili: accendi il percorso, le antenne o tutti e due. I profili sono già quelli dell'ultima volta; puoi cambiarli dal menù o ritoccare i valori lì. Insieme formano **una sola registrazione 🔗**, che si apre da entrambi i pannelli. Pausa e Ferma valgono per tutti e due. Quando la elimini scegli se togliere il percorso, le antenne o tutto.
+
+**Profili.** Ai predefiniti (per le antenne: Equilibrato, Preciso, A piedi, Veicolo, Risparmio energetico, Lunga durata) puoi aggiungere i tuoi: si salvano con nome, si modificano, si duplicano. Una **combinazione** tiene insieme un profilo del percorso e uno delle antenne con un nome solo. I profili restano anche dopo «Cancella tutti i dati».
+
+<details>
+<summary>📄 Copertura cellulare nel GPX</summary>
+
+Ogni punto ha la lettura più vicina nel tempo, dentro `<extensions>` (spazio dei nomi `sg` = `https://skyguardian.app/gpx/1`):
+
+| Campo | Significato |
+|---|---|
+| `sg:coverage` | `5G`, `LTE`, `3G`, `EDGE`, `GPRS`, `2G` (tipo esatto non comunicato) o `NESSUNA` (letto: nessun segnale). Se manca, in quel punto non c'è una lettura |
+| `sg:net` | Nome esatto: `5G`, `5G+`, `LTE`, `LTE+`, `H+`, `E`… |
+| `sg:operator` | Operatore della cella |
+| `sg:dbm`, `sg:level` | Potenza in dBm e livello da 1 (pessimo) a 5 (ottimo) |
+| `sg:quality`, `sg:snr` | Qualità (RSRQ o Ec/No, dB) e rapporto segnale/disturbo (dB) |
+| `sg:band`, `sg:cell` | Banda e cella (`generazione.MCC.MNC.codice`) |
+
+In `<metadata>` ci sono i valori possibili (`sg:coveragelegend`), i secondi tra due letture (`sg:coverageinterval`) e la quota di tempo per ogni rete (`sg:coveragesummary type="LTE" percent="71.2"`). Le antenne trovate sono `<wpt>` di tipo `antenna`, con `sg:site`, `sg:operator`, `sg:generation`, `sg:error` (errore stimato in metri, 0 se confermata) e `sg:confirmed`. Si spengono da *Dati extra nel GPX*.
+
+Da solo, il percorso legge la copertura ogni 10 s; insieme alle antenne segue l'intervallo del loro profilo (10–180 s).
+
+</details>
+
+### 📶 Reti mobili
+
+Mostra che segnale hai, trova le antenne attorno a te e disegna la copertura. Le letture dal vivo ci sono solo nell'app Android; sul sito puoi aprire un archivio esportato dal telefono. Le immagini usano dati inventati.
+
+**In questo capitolo:** [le pagine](#le-pagine) · [le spiegazioni](#le-spiegazioni-tieni-premuto-su-una-voce) · [trovare le antenne](#trovare-le-antenne) · [cosa vedere sulla mappa](#cosa-vedere-sulla-mappa) · [simboli della mappa](#simboli-della-mappa) · [cerchio e portata](#il-cerchio-e-la-portata) · [come si calcola la posizione](#come-si-calcola-la-posizione) · [confermare](#confermare-o-correggere-una-posizione) · [copertura stimata](#copertura-stimata-calcolo-e-affidabilità) · [esportare](#esportare-e-importare)
+
+#### Le pagine
+
+<p align="center">
+  <img src="docs/img/reti-misuratore.webp" width="200" alt="Misuratore del segnale">
+  <img src="docs/img/reti-celle.webp" width="200" alt="Valori della cella">
+  <img src="docs/img/reti-grafici.webp" width="200" alt="Grafici del segnale">
+</p>
+<p align="center"><sub>Misuratore &nbsp;·&nbsp; Celle &nbsp;·&nbsp; Grafici</sub></p>
+
+| Pagina | Cosa trovi | Come si usa |
+|---|---|---|
+| 📶 **Misuratore** | Potenza in un quadrante, ultimi 60 secondi, qualità, disturbo, banda, antenna, distanza, vicine più forti | Spostati e guarda la lancetta: più a destra, più forte |
+| 📡 **Celle** | Tutti i valori della cella in uso (2G–5G) e delle vicine | «Vedi l'antenna sulla mappa» apre quella in uso |
+| 🗺️ **Antenne** | Rilevamento, mappa, antenne trovate, archivio | Vedi i paragrafi qui sotto |
+| 📈 **Grafici** | Potenza e qualità nel tempo, anche per ciò che è stato letto ad app chiusa | Scegli il periodo; la linea verticale è un cambio di cella |
+| ⚡ **Velocità** | Download, upload, ping e variazione | *Leggera* consuma circa 10 MB, *Completa* 50–150 MB |
+| 📊 **Statistiche** | Tempo per tipo di rete, qualità, letture deboli, bande | Scegli giorno, settimana, mese o tutto |
+| 🕘 **Cronologia** | Cambi di antenna e di rete, segnale perso e tornato | «mappa» mostra dove è successo |
+| 📱 **Telefono** | SIM, operatore, roaming, connessione, modem | La seconda SIM richiede il permesso «Telefono» |
+
+<p align="center">
+  <img src="docs/img/reti-velocita.webp" width="180" alt="Prova di velocità">
+  <img src="docs/img/reti-statistiche.webp" width="180" alt="Statistiche">
+  <img src="docs/img/reti-cronologia.webp" width="180" alt="Cronologia">
+  <img src="docs/img/reti-telefono.webp" width="180" alt="Telefono">
+</p>
+<p align="center"><sub>Velocità &nbsp;·&nbsp; Statistiche &nbsp;·&nbsp; Cronologia &nbsp;·&nbsp; Telefono</sub></p>
+
+##### Le spiegazioni: tieni premuto su una voce
+
+Non devi ricordare le sigle. In tutte le pagine di Reti mobili ogni voce ha la sua spiegazione.
+
+<p align="center">
+  <img src="docs/img/reti-spiegazione.webp" width="230" alt="Spiegazione della potenza con valore, scala e livelli">
+  <img src="docs/img/reti-spiegazioni-elenco.webp" width="230" alt="Elenco delle voci di una scheda">
+  <img src="docs/img/reti-spiegazione-banda.webp" width="230" alt="Spiegazione della banda con i valori tipici">
+</p>
+<p align="center"><sub>La potenza con i suoi livelli &nbsp;·&nbsp; L'elenco aperto da ⓘ &nbsp;·&nbsp; Una voce senza livelli: la banda</sub></p>
+
+| Per | Fai così |
+|---|---|
+| Aprire una spiegazione | **Tieni premuto** mezzo secondo su un valore, una riga o il quadrante. Sul computer: clic destro |
+| Vedere tutte le voci di una scheda | Tocca **ⓘ** e scegli dall'elenco |
+| Tornare all'elenco | ‹ in alto o il tasto Indietro del telefono |
+| Chiudere | ✕, un tocco fuori dal pannello o Indietro |
+| Copiare un valore, per esempio il codice della cella | **Copia**, accanto al valore |
+
+Il tocco breve fa quello che faceva prima: su una cella vicina riconosciuta apre la mappa.
+
+**Cosa trovi nel pannello**
+
+| Parte | Cosa dice |
+|---|---|
+| **Ora** | Il valore di adesso e il suo livello. Si aggiorna mentre leggi. Nelle altre pagine può essere l'ultima prova, il valore mediano o quello del periodo scelto |
+| **Scala** | Cinque colori da Pessimo a Ottimo, con «sei qui» sotto al tuo valore |
+| **Livelli** | Gli intervalli, con il tuo evidenziato. Cambiano con la rete: −100 dBm non vale lo stesso in 2G e in 4G |
+| **Valori tipici** | Al posto dei livelli, per le voci in cui «meglio» o «peggio» non ha senso: codici, bande, distanza, stato della SIM |
+| **Cosa aspettarti** | L'effetto pratico su chiamate, Internet, video e batteria |
+| **Cosa puoi fare** | Un consiglio |
+| **Dettaglio tecnico** | Da aprire: come si calcola, minimo e massimo, perché a volte compare «—» |
+
+I livelli di potenza, ASU, picowatt, qualità (RSRQ, Ec/No) e disturbo (SNR) sono **quelli usati dall'app** per colori, mappe e statistiche. Per RSSI, CQI, velocità, ping, variazione e letture deboli non esiste una tabella ufficiale: il pannello scrive «Fasce indicative».
+
+| Livello | Qualità (dB) | Disturbo (dB) | Download (Mbit/s) | Upload (Mbit/s) | Ping (ms) | Variazione (ms) |
+|---|---|---|---|---|---|---|
+| 🟢 Ottimo | da −9 in su | da 20 in su | da 100 in su | da 30 in su | fino a 30 | fino a 5 |
+| 🟢 Buono | da −12 a −9 | da 13 a 20 | da 30 a 100 | da 10 a 30 | da 30 a 60 | da 5 a 15 |
+| 🟡 Discreto | da −15 a −12 | da 5 a 13 | da 10 a 30 | da 5 a 10 | da 60 a 100 | da 15 a 30 |
+| 🟠 Debole | da −18 a −15 | da 0 a 5 | da 2 a 10 | da 1 a 5 | da 100 a 200 | da 30 a 50 |
+| 🔴 Pessimo | sotto −18 | sotto 0 | sotto 2 | sotto 1 | oltre 200 | oltre 50 |
+
+**I livelli di potenza.** La potenza si misura in **dBm**, numeri negativi: più vicino a zero è più forte. Dieci dBm in più significano dieci volte la potenza. I colori sono gli stessi in punti, esagoni e gradiente:
+
+| Livello | 4G e 5G | 3G | 2G |
+|---|---|---|---|
+| 🔴 Pessimo | sotto −110 | sotto −105 | sotto −105 |
+| 🟠 Debole | da −110 a −100 | da −105 a −95 | da −105 a −97 |
+| 🟡 Discreto | da −100 a −90 | da −95 a −85 | da −97 a −89 |
+| 🟢 Buono (verde chiaro) | da −90 a −80 | da −85 a −75 | da −89 a −75 |
+| 🟢 Ottimo (verde pieno) | da −80 in su | da −75 in su | da −75 in su |
+
+<details>
+<summary>📖 Glossario: le sigle dei valori</summary>
+
+| Sigla | Significato |
+|---|---|
+| RSRP (SS-RSRP nel 5G) | Potenza del segnale utile, in dBm: è quella usata per livelli e mappe |
+| RSRQ | Qualità: segnale utile rispetto a tutto ciò che si riceve, in dB |
+| SNR / SINR | Segnale rispetto al disturbo, in dB: più alto è meglio |
+| RSSI | Potenza totale ricevuta, disturbo compreso |
+| PCI | Numero breve con cui il telefono distingue le celle vicine; si ripete in zone lontane |
+| eNB / gNB | Codice dell'antenna 4G / 5G: raggruppa le sue celle |
+| ECI / NCI, LCID | Codice completo della cella e suo numero dentro l'antenna |
+| TAC | Zona a cui appartiene la cella |
+| EARFCN / NR-ARFCN | Numero del canale, da cui si ricavano banda e frequenza |
+| TA | Tempo di risposta: indica la distanza, a passi di circa 78 m nel 4G |
+| CQI | Qualità del canale comunicata dal telefono alla rete |
+| MCC-MNC | Paese e operatore |
+
+Al posto dei valori che il modem non comunica compare «—».
+
+</details>
+
+#### Trovare le antenne
+
+<p align="center">
+  <img src="docs/img/reti-rilevamento.webp" width="220" alt="Rilevamento in corso">
+  <img src="docs/img/reti-scelta.webp" width="220" alt="Scheda di una antenna">
+  <img src="docs/img/reti-profilo.webp" width="220" alt="Profilo e impostazioni">
+</p>
+<p align="center"><sub>Rilevamento in corso &nbsp;·&nbsp; Antenna scelta &nbsp;·&nbsp; Profilo e impostazioni</sub></p>
+
+1. Apri **Antenne** e accendi **Esegui in background** per continuare a schermo spento. Segui i controlli su batteria e notifiche.
+2. Premi **Avvia**. Il pannello permette di registrare insieme anche il [percorso GPS](#-percorso-e-antenne-insieme).
+3. **Muoviti.** Da fermo l'antenna non si può localizzare: servono letture da punti diversi.
+4. **Girale attorno**, o almeno passa da una traversa. Conta più del numero di letture.
+5. Premi **Ferma**. Le letture restano in archivio e quelle di giorni diversi si sommano.
+
+Tocca un'antenna, sulla mappa o nell'elenco **Antenne trovate**, per aprire la sua scheda:
+
+| Voce | Significato |
+|---|---|
+| Errore circa ±… | Il [margine](#il-cerchio-e-la-portata) della posizione |
+| Letture, punti | Quante volte è stata letta e in quanti punti diversi, di circa 25 m |
+| Celle viste | Un'antenna ha più celle: di solito tre direzioni, su una o più bande |
+| Lati su 8 | Da quante direzioni l'hai vista: 8 vuol dire tutto attorno |
+| Affidabilità | *Ottima* se il margine è fino a 120 m, *buona* fino a 300 m, *discreta* fino a 800 m, poi *scarsa*. Scende se i dati sono pochi, se l'hai vista da un lato solo o se ci sono due posizioni possibili |
+| Con TA | È stata usata anche la distanza data dal tempo di risposta |
+| 🧭 Punta, ◎ Centra, ✏️ Rinomina, 📌 Sposta a mano | Bussola verso l'antenna, mappa su di lei, nome a scelta, posizione scelta da te |
+
+**⭐ Dove prende meglio** cerca nelle tue letture, entro 1 km, il punto più vicino con il livello migliore.
+
+<details>
+<summary>🔋 Rilevamento in background</summary>
+
+Un servizio in primo piano, separato da quello di GPS Tracking ma collegabile, legge celle e posizione ogni 10–180 s (15 predefiniti) se ti sei spostato di almeno 25 m. Si ferma da solo sotto il 15% di batteria o dopo 12 ore (modificabili). Dopo 10 minuti da fermo spegne il GPS e legge circa una volta al minuto; con lo schermo spento Android può rendere queste letture più rade. Un avviso segnala quando il segnale si perde e quando torna. Le letture si scrivono subito su file: se il sistema chiude l'app non si perdono.
+
+</details>
+
+#### Cosa vedere sulla mappa
+
+<p align="center">
+  <img src="docs/img/reti-livelli.webp" width="240" alt="I quattro tasti dei livelli con le loro opzioni">
+  <img src="docs/img/reti-schermo.webp" width="240" alt="Tutti i livelli insieme a schermo intero">
+  <img src="docs/img/reti-legenda.webp" width="240" alt="La legenda sulla mappa">
+</p>
+<p align="center"><sub>I livelli e le loro opzioni &nbsp;·&nbsp; Tutti insieme a schermo intero &nbsp;·&nbsp; La legenda ⓘ</sub></p>
+
+Quattro tasti, **ognuno indipendente**: accendine uno, due o tutti insieme. A schermo intero (⛶) gli stessi tasti stanno in fondo alla mappa.
+
+<p align="center">
+  <img src="docs/img/reti-livello-antenne.webp" width="200" alt="Solo antenne">
+  <img src="docs/img/reti-livello-misure.webp" width="200" alt="Solo misure">
+  <img src="docs/img/reti-livello-stima.webp" width="200" alt="Solo stima">
+  <img src="docs/img/reti-livello-portata.webp" width="200" alt="Solo portata">
+</p>
+<p align="center"><sub>Antenne &nbsp;·&nbsp; Misure (punti ed esagoni) &nbsp;·&nbsp; Stima &nbsp;·&nbsp; Portata: la stessa zona</sub></p>
+
+| | 📡 Antenne | ⬡ Misure | 🌈 Stima | 📶 Portata |
+|---|---|---|---|---|
+| **Domanda** | Dove sono? | Che segnale **ho avuto**? | Che segnale **troverei**? | Fin dove arriva **questa antenna**? |
+| **Cosa vedi** | Icone e cerchio del margine | Punti, esagoni o tutti e due | Colore sfumato | Contorno di una zona |
+| **Da dove viene** | Calcolo sulle letture | **Solo letture vere** | Letture più modello di ogni antenna | Pieno: letture vere. Tratteggio: stima |
+| **Dove non sei passato** | – | Vuoto | Colorato, più trasparente dove è meno certo | Tratteggio |
+| **Toccando** | Scheda dell'antenna | Punto: potenza, ora e cella. Esagono: media e numero di letture | Valore e margine | – |
+
+**Le opzioni** compaiono sotto i tasti quando il livello è acceso:
+
+- **Misure → Punti:** ogni punto è una lettura, da tutte le registrazioni. Se in vista sono più di 4000 se ne mostra una parte.
+- **Misure → Esagoni:** la media delle letture in quell'area. **Non sono celle:** sono riquadri uguali tra loro che cambiano con lo zoom, da 40 m (dal centro al vertice) da vicino a 6,4 km. Se dentro ci sono più reti si mostra quella letta più spesso, con una leggera preferenza per il 5G.
+- **Portata → Dove la usi / Fin dove si sente, Tutte le antenne, Per settore:** vedi [il cerchio e la portata](#il-cerchio-e-la-portata).
+- **Ombra dei rilievi** (*Stima* e *Portata*) tiene conto delle montagne. La prima volta in una zona serve la rete.
+
+**I filtri valgono per tutti i livelli**, antenne comprese:
+
+- **Tutte, 5G, 4G, 2G.** Il 3G compare solo se è stato letto.
+- **Operatore:** se ne guarda uno alla volta. Con più operatori in archivio compare il menù.
+- **Tutte le letture / Solo questa registrazione.** Aprendo un rilevamento salvato si passa a *Solo questa registrazione*; un tocco riporta a tutto l'archivio.
+
+**📡 E le antenne 5G?** Dipende da come il telefono usa il 5G:
+
+| Tipo di 5G | Cosa comunica il telefono | Cosa vedi sulla mappa |
+|---|---|---|
+| **Autonomo** (SA) | Codice completo della cella | Una sua antenna, come nel 4G |
+| **Aggiunto al 4G** (NSA) | Mai il codice. Su alcuni telefoni PCI e canale, su altri **solo la potenza** | L'antenna **4G con cui lavora**, con «· 5G» nell'etichetta |
+
+Nel secondo caso la posizione è quella dell'antenna 4G: di solito è la stessa, ma non è detto. Punti, esagoni, stima e portata usano invece la potenza del 5G: scegli il filtro **5G** per vederla da sola. Le letture entrano nella mappa solo con un rilevamento avviato.
+
+#### Simboli della mappa
+
+La stessa spiegazione, più breve, è nell'app: tocca **ⓘ** sulla mappa.
+
+<p align="center">
+  <img src="docs/img/reti-simboli.webp" width="300" alt="Simboli numerati da 1 a 6">
+  <img src="docs/img/reti-conferma.webp" width="300" alt="Simboli numerati da 7 a 12">
+</p>
+<p align="center"><sub>Antenne e letture &nbsp;·&nbsp; Margine, dubbi, conferme e punto migliore</sub></p>
+
+| N. | Simbolo | Significato |
+|---|---|---|
+| 1 | 📡 su cerchio **azzurro** | Antenna **in uso** adesso |
+| 2 | 📡 su cerchio **scuro** | Altra antenna trovata. Sotto: nome o codice e margine, con «· 5G» se lavora anche in 5G. Più chiara se la stima è scarsa |
+| 3 | **Punti** colorati | **Una lettura vera** ciascuno. Grigio: nessun segnale. Tocca per ora, potenza e cella |
+| 4 | 📵 e 📶 | Dove il segnale si è **perso** e dove è **tornato** |
+| 5 | Punto **blu** | Sei tu. Un alone blu compare se il GPS ha un errore oltre 15 m |
+| 6 | **Linea tratteggiata** sottile | Ti collega all'antenna in uso |
+| 7 | **Cerchio a puntini** | **Margine della posizione**, non portata. Bordo giallo dell'icona: antenna scelta |
+| 8 | 🗼 in un **riquadro bianco** | Traliccio di OpenStreetMap, da abbinare. Su cerchio, al posto di 📡: posizione **confermata** |
+| 9 | **Rombo viola** | Posizione secondo OpenCelliD o beaconDB, con il suo raggio |
+| 10 | ⭐ | Il punto migliore trovato nelle tue letture |
+| 11 | **?** tratteggiato | **Seconda posizione possibile**, unita alla prima da una linea. Anche l'etichetta lo dice: «±60 m o «?»» |
+| 12 | **✕** rossa | **Lettura anomala** dell'antenna scelta (o in uso): non conta nella sua posizione. Si vede con *Misure* |
+| – | **Esagoni** | Potenza media misurata in quell'area, con *Misure* |
+| – | **Contorno** pieno e tratteggiato | [Portata](#il-cerchio-e-la-portata): zona letta davvero e zona stimata |
+
+Pulsanti: ⛶ schermo intero, ◎ centra su di te, ⤢ inquadra tutto, ⓘ legenda. Da 🗂️ scegli mappa stradale o topografica e le curve di livello. Con più di 12 antenne in vista il cerchio si disegna solo per quella in uso e per quella scelta; il «?» compare da vicino, o sempre per quella scelta e quella in uso.
+
+#### Il cerchio e la portata
+
+<p align="center"><img src="docs/img/margine-portata.svg" width="720" alt="A sinistra il cerchio del margine, a destra la portata con la parte letta e quella stimata"></p>
+
+Sono due cose diverse, e sulla mappa hanno due aspetti diversi.
+
+**Il cerchio a puntini** risponde a **«dove si trova l'antenna?»**. «±80 m» vuol dire che probabilmente è entro 80 m dal simbolo. Più letture da più lati lo **restringono**. Se è più piccolo dell'icona resta nascosto: ingrandisci la mappa o leggi il numero sotto il simbolo. Il valore minimo è 30 m.
+
+**La portata** risponde a **«fin dove arriva?»**. Non è un cerchio: dipende da direzione, banda, rilievi e antenne vicine.
+
+<p align="center">
+  <img src="docs/img/reti-portata-usa.webp" width="200" alt="Portata: dove la usi">
+  <img src="docs/img/reti-portata-sente.webp" width="200" alt="Portata: fin dove si sente">
+  <img src="docs/img/reti-portata-settori.webp" width="200" alt="Portata divisa per settore">
+  <img src="docs/img/reti-portata-tutte.webp" width="200" alt="Portata di tutte le antenne">
+</p>
+<p align="center"><sub>Dove la usi &nbsp;·&nbsp; Fin dove si sente &nbsp;·&nbsp; Per settore &nbsp;·&nbsp; Tutte le antenne</sub></p>
+
+| Segno o tasto | Significato |
+|---|---|
+| **Contorno pieno** | Zona dove il telefono ha **letto davvero** quell'antenna |
+| **Tratteggio** | Zona dove arriva **secondo la stima** |
+| **Dove la usi** | Dove quell'antenna è la più forte tra quelle trovate: lì il telefono di solito sceglie lei |
+| **Fin dove si sente** | Dove il segnale supera −110 dBm, anche se un'altra antenna è più forte. È una zona più ampia |
+| **Per settore** | Una zona per ogni direzione in cui punta l'antenna, con un colore ciascuna |
+| **Tutte le antenne** | La zona di ogni antenna in vista. Colori diversi per quelle vicine |
+
+1. Accendi **📶 Portata**. Vedi quella dell'antenna **in uso**.
+2. **Tocca un'altra antenna** per vedere la sua.
+3. Sotto i tasti leggi la distanza massima e la superficie: «fino a 3,8 km, circa 14 km²».
+
+> [!NOTE]
+> «Dove la usi» confronta solo le antenne **che hai già trovato**: se ne manca una, la zona delle altre risulta più grande del vero. Il calcolo è quello della [copertura stimata](#copertura-stimata-calcolo-e-affidabilità), e oltre 3 km dalle letture si ferma. In simulazione (terreno piano) il contorno dà la risposta giusta in circa 8 punti su 10.
+
+#### Come si calcola la posizione
+
+<p align="center"><img src="docs/img/stima-posizione.svg" width="820" alt="Un punto dà un anello, una strada dritta due incroci, un giro attorno una sola zona"></p>
+
+L'idea è quella della **triangolazione con le distanze**, ma la potenza dà una distanza molto incerta. Perciò l'app non incrocia linee esatte: prova migliaia di posizioni e per ognuna calcola quanto sia probabile leggere proprio i valori che hai letto.
+
+1. **Raccoglie.** Ogni lettura unisce posizione, cella e potenza. Le letture entro circa 25 m diventano una media.
+2. **Aggiunge le vicine.** Il telefono sente anche altre celle, senza codice. L'app le riconosce da canale e PCI se le hai già usate in zona.
+3. **Confronta.** Per ogni posizione possibile calcola la potenza attesa: cala con la distanza, è più alta davanti a un settore. Quanto cala e dove puntano i settori si ricavano dalle letture stesse.
+4. **Usa il tempo di risposta (TA)**, se il modem lo comunica: dà la distanza a passi di circa 78 m e pesa molto.
+5. **Scarta le anomalie.** Trovata una prima posizione, toglie le letture che non si spiegano e rifà il calcolo senza.
+6. **Sceglie** il centro della zona più probabile. Il cerchio contiene il 68% della probabilità calcolata.
+
+**Cosa succede alle misure poco realistiche**
+
+| Problema | Cosa fa l'app |
+|---|---|
+| GPS impreciso (oltre 60 m) | Lettura **esclusa** dalla mappa |
+| Ostacoli vicini (edifici, gallerie, tasca) | Una variazione di circa 8 dB è prevista. Letture a meno di 90 m tra loro non contano come indipendenti: una sola ombra non vale dieci prove |
+| Letture molto discordi | **Tutte pesano meno** e il cerchio si allarga |
+| Distanza da TA assurda | Conta pochissimo. Se il modem dà sempre zero, il TA non si usa |
+| Segnale riflesso | Il TA può risultare più lungo: lo scarto è previsto |
+| **Potenza anomala in un punto** (telefono coperto, galleria breve) | **Scartata** se è molto diversa da quella dei punti entro 130 m, o impossibile per quella distanza. Al massimo una lettura su cinque. La scheda dice quante sono, la mappa le segna con ✕. Restano in archivio e nelle altre mappe |
+| Potenza bassa in tutta una zona | **Non scartata**: se anche i punti vicini sono bassi è un ostacolo vero |
+| Montagne | Contano nella copertura stimata, **non ancora** nella posizione dell'antenna |
+
+**Quanto è precisa.** Risultati di 60 prove simulate per caso, con antenna tra 150 e 800 m, in piano. Dal vero può andare peggio.
+
+| Situazione | Errore tipico | Cerchio tipico | Antenna dentro il cerchio | …contando anche il «?» |
+|---|---|---|---|---|
+| Giro in città, con TA | 10 m | 30 m | quasi sempre | – |
+| Giro in città, senza TA | 25 m | 50 m | 19 volte su 20 | – |
+| Lo stesso, con 1 lettura su 10 falsata di 25 dB | 35 m | 50 m | 8 volte su 10 | – |
+| Strada dritta, con TA | 50 m | 55 m | **circa 1 su 2** | 9 volte su 10 |
+| Strada dritta, senza TA | 160 m | 150 m | **meno di 1 su 2** | 7 volte su 10 |
+| Poche letture vicine | 470 m | 400 m | **circa 1 su 2** | – |
+
+Lo scarto delle anomalie riconosce circa metà delle letture falsate, di solito le più evidenti. Con letture pulite quasi non interviene.
+
+> [!IMPORTANT]
+> Su una **strada dritta** le letture non dicono se l'antenna è a destra o a sinistra. Il cerchio vale per il lato scelto, che può essere quello sbagliato. Quasi sempre l'app se ne accorge: guarda se sulla mappa c'è il «**?**» dall'altra parte. Una traversa risolve il dubbio.
+
+#### Confermare o correggere una posizione
+
+<p align="center">
+  <img src="docs/img/reti-fonti.webp" width="240" alt="Fonti online">
+</p>
+<p align="center"><sub>Fonti online: si usano solo quando premi il pulsante</sub></p>
+
+1. Scegli l'antenna, poi apri **Fonti online**.
+2. **OpenStreetMap** mostra i tralicci 🗼 della zona: toccane uno e premi «✅ È Antenna…».
+3. **OpenCelliD** (serve una tua chiave gratuita) e **beaconDB** (sperimentale) mostrano un rombo viola: «✅ Usa questa posizione». Anche queste sono stime, spesso con un raggio ampio.
+4. Se la vedi di persona usa **📌 Sposta a mano** e tocca la mappa.
+
+Una posizione confermata mostra 🗼 e non ha più margine. Migliora anche la copertura stimata. **↩️ Torna alla stima** annulla.
+
+#### Copertura stimata: calcolo e affidabilità
+
+<p align="center">
+  <img src="docs/img/reti-copertura.webp" width="240" alt="Copertura stimata sulla mappa">
+  <img src="docs/img/reti-esporta.webp" width="240" alt="Esportazione della mappa">
+</p>
+<p align="center"><sub>Gradiente della potenza &nbsp;·&nbsp; Esportazione</sub></p>
+
+Tocca la mappa per leggere il valore e il suo margine. Sotto i tasti trovi l'**errore verificato** sulle tue letture. Se la mappa è troppo lontana l'app chiede di avvicinarla.
+
+<details>
+<summary>🔧 Come si calcola e quanto è affidabile</summary>
+
+1. Per ogni cella si ricava dalle letture come cala la potenza con la distanza dall'antenna stimata o confermata, tenendo conto dei settori e, se attivi, dei **rilievi** (quote Terrain Tiles; antenna ipotizzata a 25 m dal suolo). Quanto pesano i rilievi lo decidono le letture.
+2. La differenza tra letture e modello si distribuisce attorno ai punti misurati (kriging). I punti senza segnale contano come zona pessima.
+3. L'incertezza cresce lontano dalle letture: il colore sfuma e oltre 3 km sparisce.
+
+L'app nasconde a turno una parte delle letture, la prevede con le altre e mostra l'**errore verificato**. In simulazione (terreno piano) l'errore è circa 4 dB vicino alle letture, 6 dB tra 100 e 300 m, 7 dB fino a 700 m; un livello di colore vale 10 dB. Tra montagne ripide è maggiore: 8 dB tra 100 e 300 m e circa 12 oltre. Edifici e alberi non sono nel modello. È una stima, non la mappa di un operatore.
+
+</details>
+
+#### Esportare e importare
+
+In *Archivio: esporta e importa*, sotto **Esporta la mappa**, scegli **antenne**, **copertura stimata** e **portata**, anche insieme, su tutta la zona letta o su quella dello schermo. Valgono i filtri scelti sopra la mappa; la portata segue *Dove la usi / Fin dove si sente* e *Per settore*:
+
+| Formato | Contenuto |
+|---|---|
+| KMZ | Immagine già posizionata, legenda, antenne e aree della portata, per Google Earth (senza copertura: KML) |
+| GeoJSON | Aree `tipo: "copertura"` con `rete`, `livello` (1–5), `nome`, `dbm_min`, `dbm_max`, `operatore` e colore; punti `tipo: "antenna"`; aree `tipo: "portata"` con `zona` (*letta* o *stimata*), `criterio`, `antenna`, `direzione`, `distanza_max_m`, `area_km2` |
+| GeoTIFF | Griglia WGS 84 a tre bande: potenza (dBm), incertezza (dB), rete (2, 3, 4, 5); −9999 = nessun dato |
+| PNG | Zip con immagine trasparente, `.pgw`, `.prj`, bordi in JSON e legenda |
+
+Con GeoTIFF e PNG antenne e portata sono file GeoJSON a parte, nello stesso zip.
+
+**Esporta e importa.** L'archivio completo (JSON) si apre su un altro telefono o sul sito; le letture escono in CSV. Questi file contengono i luoghi dove sei passato.
+
+#### Esporta per Gruppo Gite
+
+Nell'app, in *Archivio: esporta e importa*, **🥾 Esporta per Gruppo Gite** crea un file ZIP firmato per il Mappario di Gruppo Gite, che unisce i dati di più persone per migliorare antenne e copertura, separate per operatore. L'app non lo invia: scegli tu a chi mandarlo.
+
+1. Sono già scelti tutti i percorsi e i rilevamenti: togli quelli che non vuoi dare.
+2. Aggiungi le **🔒 zone private** (casa, lavoro): letture, punti del percorso e antenne confermate lì dentro non entrano nel file, e nemmeno le letture senza posizione. La zona usata è più grande di quella scelta e spostata a caso, così il suo centro non indica il posto.
+3. Se vuoi, scrivi un soprannome, poi premi **Crea il file**.
+
+Nel file ci sono anche il modello del telefono e un codice casuale. Non ci sono statistiche, cronologia, prove di velocità, nomi dati alle antenne e gradiente della copertura, che il Mappario ricalcola.
+
+<details>
+<summary>🔧 Contenuto e firma</summary>
+
+| File | Contenuto |
+|---|---|
+| `indice.json` | Versione, codice casuale e soprannome, modello, elenco di rilevamenti e percorsi e loro collegamento, operatori letti (MCC+MNC della cella, non della SIM) |
+| `misure/*.json` | Letture originali, mai sommate (`mode: "full"`, forma di `SkyCells.packScan`); per gli archivi importati il solo tracciato con la cella in uso (`mode: "path"`) |
+| `gpx/*.gpx` | Percorsi con la rete mobile punto per punto (`sg:`) |
+| `antenne.json` | Posizioni confermate a mano, solo di antenne presenti nelle letture esportate |
+| `manifesto.txt` | SHA-256 di ogni file qui sopra |
+| `firma.json` | Catena di certificati dell'attestazione |
+
+La firma usa l'**attestazione delle chiavi di Android**: il chip di sicurezza crea una chiave usa e getta e certifica l'impronta del manifesto insieme all'impronta della firma dell'APK. Nell'app non c'è nessun segreto. Chi riceve il file controlla i certificati fino alla radice di Google. Servono Android 7 o successivo, un chip di sicurezza e un sistema non modificato: altrimenti l'app lo dice e non crea il file. La firma prova che il file viene dall'app originale su un telefono integro, non che le letture siano state fatte davvero lì.
 
 </details>
 
@@ -697,6 +1116,9 @@ Si trova tutto in **Snapshot & App**, in tendine richiudibili:
 | ⛰️ **Altitudine** | Quota (misura di 10 s) | Coordinate, metodi con i pesi, QNH |
 | 🥾 **Registrazione GPX** | da 4×1: Avvia, Pausa, Ferma | Tutti i parametri e la mappa |
 | 📈 **Tempo reale** | Velocità e altitudine | Velocità verticale, metodi, QNH, accelerazione |
+| 📶 **Rete mobile** | Tipo di rete e segnale | Antenna in uso, Avvia, Pausa e Ferma del rilevamento |
+
+<p align="center"><img src="docs/img/widget-rete.webp" width="480" alt="Widget Rete mobile"></p>
 
 I widget **non usano la posizione in background**: si aggiornano al tocco oppure una volta al giorno.
 
@@ -733,11 +1155,13 @@ I widget **non usano la posizione in background**: si aggiornano al tocco oppure
 
 - 🙅 **Nessun account, nessuna pubblicità, nessun server nostro.** Preferenze, percorsi e snapshot restano sul telefono.
 - 📍 Le **coordinate** vengono inviate solo ai servizi che servono a rispondere, per esempio Open-Meteo per il meteo o OpenStreetMap per i nomi dei luoghi.
+- 📶 **Celle e antenne** restano sul telefono. Le fonti online ricevono, solo quando premi il loro pulsante, la zona della mappa (OpenStreetMap) o il codice della cella (OpenCelliD, beaconDB). La prova di velocità usa i server di Cloudflare. Il file per Gruppo Gite si crea solo su richiesta, senza ciò che sta nelle zone private, e lo mandi tu. «Cancella tutti i dati» chiede a parte se togliere anche le antenne.
 - 🔐 Solo connessioni **HTTPS**. Backup di Android disattivato.
 
 | Permesso | Perché |
 |---|---|
-| Posizione (solo durante l'uso) | Coordinate, altitudine, percorsi. Mai «Consenti sempre» |
+| Posizione (solo durante l'uso) | Coordinate, altitudine, percorsi; Android la richiede anche per leggere le celle. Mai «Consenti sempre» |
+| Telefono (facoltativo) | Solo per la seconda SIM e i suoi dettagli. Mai numeri, chiamate o messaggi |
 | Notifiche e servizio in primo piano | Registrare il percorso a schermo spento, sempre con una notifica visibile |
 | Fotocamera | Solo per le Effemeridi 3D sovrapposte all'immagine |
 | Avvio del telefono | Riprogrammare l'aggiornamento giornaliero dei widget |
@@ -751,6 +1175,7 @@ I widget **non usano la posizione in background**: si aggiornano al tocco oppure
 - Le orbite dei **satelliti** valgono una o due settimane; la luminosità delle **comete** è sempre incerta.
 - L'orizzonte reale viene da quote a maglia larga: **alberi ed edifici non ci sono**, e molto vicino a una parete può essere impreciso.
 - Le posizioni di Sole, Luna e pianeti sono precise entro circa un primo d'arco nei secoli vicini al nostro, meno nelle date molto lontane.
+- La posizione delle **antenne** è una stima. Il codice delle celle vicine di solito non è comunicato dal telefono: si riconoscono solo dopo averle usate. Alcuni modem non danno tutti i valori (al loro posto compare «—»).
 - I siti esterni salvati negli snapshot possono risultare incompleti.
 - **☀️ Mai guardare il Sole** a occhio nudo o con il binocolo senza filtro certificato.
 
@@ -786,6 +1211,11 @@ flowchart LR
 | `skydata.js`, `sky/` | Stelle, NGC/IC, culture, disegni, comete e asteroidi, Astronomy Engine |
 | `ephemeris.js` | Effemeridi 3D |
 | `altimeter.js`, `livealt.js`, `geoid.js`, `tracker.js` | Altimetro, quota istantanea, geoide, GPS Tracking |
+| `sg-profiles.js` | Profili con nome, combinazioni, pannello di avvio unico |
+| `cells.js`, `cells-store.js`, `cells-ui.js`, `speedtest.js` | Reti mobili: calcoli e stima delle antenne, archivio, pannello, prova di velocità |
+| `gruppo-gite.js` | Esportazione firmata per Gruppo Gite: scelta, zone private, ZIP, controllo dell'attestazione (`KeyAttest.java`) |
+| `cells-info.js` | Spiegazioni delle voci di Reti mobili: testi, livelli e pannello |
+| `cells-field.js` | Copertura stimata (gradiente) e file KMZ, GeoJSON, GeoTIFF, PNG |
 | `snapshot.js`, `tilestore.js` | Snapshot di 48 ore e mappe offline |
 | `weathericons.js` | Icone meteo |
 | `android-app/` | Progetto Android, plugin Java, widget, script di build e test |
@@ -806,7 +1236,7 @@ node android-app/scripts/build-geoid.js <egm96-universal.cjs.js>
 # schermate del README (serve Playwright; prima npm run build in android-app)
 node docs/shots.js            # tutte
 node docs/shots.js mappa temi # solo quelle che iniziano così
-# immagini del widget Tempo reale
+# immagini dei widget Tempo reale e Rete mobile
 android-app/widget-shots/run.sh
 ```
 
@@ -870,13 +1300,13 @@ cd android && ./gradlew :app:assembleDebug
 
 </details>
 
-`npm test` controlla snapshot, astronomia, altimetro, percorsi, widget e temi. Blocca inoltre la build se compaiono permessi o servizi non previsti, come la posizione in background.
+`npm test` controlla snapshot, astronomia, altimetro, percorsi, reti mobili, widget e temi. `node scripts/e2e/cells.js` (dopo la build, con Playwright) prova «Reti mobili» e la registrazione insieme al percorso con un telefono simulato. Blocca inoltre la build se compaiono permessi o servizi non previsti, come la posizione in background.
 
 ---
 
 ## 🔢 Versioni
 
-Formato **`MAGGIORE.MINORE.CORREZIONE.BUILD`**, per esempio `3.21.1.55`.
+Formato **`MAGGIORE.MINORE.CORREZIONE.BUILD`**, per esempio `3.27.1.56`.
 
 | Numero | Quando avanza |
 |---|---|
@@ -897,7 +1327,9 @@ I primi tre stanno in un solo posto, `version.js`. La versione in uso è scritta
 | METAR | Aviation Weather Center (NOAA) | pubblico dominio |
 | Seeing e trasparenza (scheda *Cosa guardare*) | [7Timer!](https://www.7timer.info) | |
 | Vento e temperatura in quota, aerosol | [Open-Meteo](https://open-meteo.com) (anche Air Quality, dati CAMS) | CC BY 4.0 |
-| Mappe | © OpenStreetMap, Esri | ODbL per OSM |
+| Mappe, tralicci | © OpenStreetMap, Esri | ODbL per OSM |
+| Posizione delle celle (a richiesta) | [OpenCelliD](https://opencellid.org), [beaconDB](https://beacondb.net) | CC BY-SA 4.0 per OpenCelliD |
+| Prova di velocità | [Cloudflare](https://speed.cloudflare.com) | |
 | Profilo delle montagne | Terrain Tiles, AWS Open Data (Mapzen) | |
 | Stelle | HYG v4.1, D. Nash (astronexus) | CC BY-SA 4.0 |
 | Stelle deboli | Tycho-2 da VizieR (CDS) | |

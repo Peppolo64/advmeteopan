@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Riga di pulsanti alta 44 dp: comoda da premere -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_box"
+    android:layout_width="match_parent"
+    android:layout_height="44dp"
+    android:layout_marginTop="3dp"
+    android:orientation="horizontal" />
