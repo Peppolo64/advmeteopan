@@ -21,9 +21,9 @@ ok('profilo con nome: salva, modifica, annulla, duplica, rinomina, elimina; nomi
     a.remove(); assert.strictEqual(a.key(), 'custom'); assert.strictEqual(m.s.everyS, 30, 'i valori restano in uso'); P.reload(); assert.strictEqual(P.list('cells').length, 2, 'salvati davvero');
 });
 ok('combinazioni: seguono i profili modificati e funzionano anche se un profilo viene eliminato', () => {
-    const m = make(), t = makeT(); m.a.apply('vehicle'); const r = m.a.saveAs('Fitto'); t.apply('car'); const c = P.add('combos', 'Viaggio', P.comboOf(t, m.a, true));
-    m.a.apply('long'); t.apply('walk'); assert.ok(!P.comboSame(c, t, m.a, true)); P.applyPart(t, c.track); P.applyPart(m.a, c.cells); assert.ok(P.comboSame(c, t, m.a, true)); assert.ok(!P.comboSame(c, t, m.a, false)); assert.strictEqual(t.key(), 'car'); assert.strictEqual(m.a.name(), 'Fitto');
-    P.update('cells', r.id, { data: Object.assign({}, r.data, { everyS: 77 }) }); P.applyPart(m.a, c.cells); assert.strictEqual(m.s.everyS, 77); P.remove('cells', r.id); m.a.apply('walk'); P.applyPart(m.a, c.cells); assert.strictEqual(m.s.everyS, 10, 'valori della foto'); assert.ok(P.comboSame(c, t, m.a, true));
+    const m = make(), t = makeT(); m.a.apply('vehicle'); const r = m.a.saveAs('Fitto'); t.apply('car'); const c = P.add('combos', 'Viaggio', P.comboOf(t, m.a));
+    m.a.apply('long'); t.apply('walk'); assert.ok(!P.comboSame(c, t, m.a)); P.applyPart(t, c.track); P.applyPart(m.a, c.cells); assert.ok(P.comboSame(c, t, m.a)); assert.strictEqual(t.key(), 'car'); assert.strictEqual(m.a.name(), 'Fitto');
+    P.update('cells', r.id, { data: Object.assign({}, r.data, { everyS: 77 }) }); P.applyPart(m.a, c.cells); assert.strictEqual(m.s.everyS, 77); P.remove('cells', r.id); m.a.apply('walk'); P.applyPart(m.a, c.cells); assert.strictEqual(m.s.everyS, 10, 'valori della foto'); assert.ok(P.comboSame(c, t, m.a));
 });
 ok('percorso: «Volo» non resta attaccato agli altri profili, le unità non contano come modifica', () => {
     const t = makeT(); t.apply('plane'); assert.strictEqual(t.data().flight, true); t.apply('walk'); assert.strictEqual(t.data().flight, false); t.saveAs('Trekking');

@@ -72,7 +72,7 @@ L'etichetta in alto a destra dice sempre da dove arrivano i dati: 🟢 **Online*
 |---|---|
 | 🏠 **A casa, il giorno prima** | *Cielo → Nuvole & stasera*: guarda il voto e le ore migliori. *Cosa guardare*: scegli gli oggetti |
 | 🏠 **Prima di uscire** | Apri le voci utili (meteo, Sole e Luna, mappa stellare, altimetro) e premi **📸 Cattura Snapshot** |
-| 🥾 **Durante la salita** | *GPS Tracking → Avvia*, con *Esegui in background* attivo |
+| 🥾 **Durante la salita** | *GPS Tracking → Avvia*: continua anche a schermo spento |
 | ⛰️ **In cima** | *Posizione e altitudine → Calcola*: quota con margine di errore, anche offline |
 | 🌌 **Quando fa buio** | Accendi **🔴 Modalità notte**, apri la **Mappa Stellare** e usa **Guidami** per trovare gli oggetti |
 
@@ -545,21 +545,21 @@ Il geoide si rigenera con `node android-app/scripts/build-geoid.js <egm96-univer
 
 1. *GPS/Alt → GPS Tracking*.
 2. Scegli il **Profilo** (anche i valori uno per uno) in **⚙️ Impostazioni di registrazione GPX**.
-3. Nell'app attiva **Esegui in background**.
+3. Nell'app controlla il riquadro **Per registrare senza interruzioni** (batteria, notifiche, risparmio energetico).
 4. Premi **▶ Avvia Percorso**. Nell'app si apre un pannello: accendi il **percorso**, le **antenne** o tutti e due, controlla i profili e conferma ([dettagli](#-percorso-e-antenne-insieme)). Poi **Pausa** / **Ferma**.
 5. In **📂 Percorsi registrati**: **👁 Apri** (grafico e mappa), **⬇️ GPX** (esporta), **🗑 Elimina**.
 
 La riga **⚙️** sotto la velocità (es. «Barometro · 5 s · m/h») cambia fonte, intervallo, unità e frequenza della velocità verticale.
 
 > [!IMPORTANT]
-> Per registrare a schermo spento attiva **Esegui in background** nell'app e segui le indicazioni sulla batteria. Sui Samsung serve *Batteria → Senza restrizioni*.
+> Nell'app la registrazione continua da sola anche a schermo spento: segui le indicazioni del riquadro sulla batteria. Sui Samsung serve *Batteria → Senza restrizioni*.
 
 <details>
 <summary>⚙️ Impostazioni di registrazione e background</summary>
 
 **Impostazioni di registrazione** (con profili Camminata, Corsa, Bicicletta, Auto, Rilievo di precisione, Risparmio batteria): intervallo tra i punti, distanza minima, precisione minima del punto, precisione per iniziare, errore di velocità ammesso, velocità minima e massima plausibile, pausa automatica (soglia e tempo), fonte della quota (GPS, barometro, combinata), tracciamento GNSS completo, processore sveglio, dati extra nel GPX (precisione, satelliti, velocità e direzione in formato Garmin, pressione, copertura cellulare, antenne). I dati grezzi restano salvati: le impostazioni si applicano al calcolo e all'esportazione. La frequenza L1/L5 la sceglie il chip GNSS (Android non la fa scegliere alle app).
 
-**Esegui in background** (switch, solo app): servizio in primo piano con notifica «SkyGuardian sta registrando» e tasti Pausa/Riprendi e Ferma, wake lock parziale durante la registrazione, richiesta di esenzione dall'ottimizzazione batteria e controllo delle impostazioni del telefono (su Samsung: Batteria «Senza restrizioni» e «Consenti attività in background»). I punti sono scritti su file man mano: se il sistema chiude l'app, il percorso si recupera alla riapertura. Senza background il GPS si ferma con l'app: quei periodi valgono velocità zero e abbassano la media. Il workflow ammette solo questo servizio e i relativi permessi; continua a bloccare receiver, avvio automatico e posizione in background.
+**In background** (solo app, sempre attivo mentre registri): servizio in primo piano con notifica «SkyGuardian sta registrando» e tasti Pausa/Riprendi e Ferma, e wake lock parziale. Parte con **Avvia** e si chiude con **Ferma**; in pausa resta la notifica e il GPS è spento. Senza registrazione in corso l'app non lavora in background. Il riquadro **Per registrare senza interruzioni** è sempre visibile e mostra batteria, attività in background, notifiche e risparmio energetico, con un tasto per aprire ciascuna impostazione (su Samsung: Batteria «Senza restrizioni» e «Consenti attività in background»). I punti sono scritti su file man mano: se il sistema chiude l'app, il percorso si recupera alla riapertura. Il workflow ammette solo questo servizio e i relativi permessi; continua a bloccare receiver, avvio automatico e posizione in background.
 
 </details>
 
@@ -746,7 +746,7 @@ Al posto dei valori che il modem non comunica compare «—».
 </p>
 <p align="center"><sub>Rilevamento in corso &nbsp;·&nbsp; Antenna scelta &nbsp;·&nbsp; Profilo e impostazioni</sub></p>
 
-1. Apri **Antenne** e accendi **Esegui in background** per continuare a schermo spento. Segui i controlli su batteria e notifiche.
+1. Apri **Antenne** e controlla il riquadro su batteria e notifiche. Il rilevamento continua da solo anche a schermo spento.
 2. Premi **Avvia**. Il pannello permette di registrare insieme anche il [percorso GPS](#-percorso-e-antenne-insieme).
 3. **Muoviti.** Da fermo l'antenna non si può localizzare: servono letture da punti diversi.
 4. **Girale attorno**, o almeno passa da una traversa. Conta più del numero di letture.
@@ -767,7 +767,7 @@ Tocca un'antenna, sulla mappa o nell'elenco **Antenne trovate**, per aprire la s
 **⭐ Dove prende meglio** cerca nelle tue letture, entro 1 km, il punto più vicino con il livello migliore.
 
 <details>
-<summary>🔋 Rilevamento in background</summary>
+<summary>🔋 Rilevamento in background (automatico)</summary>
 
 Un servizio in primo piano, separato da quello di GPS Tracking ma collegabile, legge celle e posizione ogni 10–180 s (15 predefiniti) se ti sei spostato di almeno 25 m. Si ferma da solo sotto il 15% di batteria o dopo 12 ore (modificabili). Dopo 10 minuti da fermo spegne il GPS e legge circa una volta al minuto; con lo schermo spento Android può rendere queste letture più rade. Un avviso segnala quando il segnale si perde e quando torna. Le letture si scrivono subito su file: se il sistema chiude l'app non si perdono.
 

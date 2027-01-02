@@ -6,7 +6,7 @@
  * attesa del primo fix preciso, pausa automatica, fonte della quota, dati extra nel GPX, tracciamento
  * GNSS completo, profili pronti), Pausa/Riprendi/Ferma, grafico in tempo reale, mappa, archivio dei
  * percorsi ed esportazione GPX.
- * - App Android: plugin nativo Tracker; con «Esegui in background» un servizio in primo piano con
+ * - App Android: plugin nativo Tracker; mentre si registra un servizio in primo piano con
  *   notifica continua ad app chiusa. Senza, il GPS si ferma con l'app.
  * - Sito: GPS del browser; si ferma quando la pagina va in secondo piano.
  * I dati grezzi sono sempre conservati: i filtri si applicano al calcolo e all'esportazione.
@@ -843,30 +843,23 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             return `<span class="inline-block text-[11px] px-2 py-0.5 rounded-full border ${c}">${text}</span>`;
         }
 
-        // ---------- switch «Esegui in background» e controllo batteria ----------
-        function bgOn() { return !!(plugin && el.bgSwitch.getAttribute('aria-checked') === 'true'); }
-        function setBg(on) {
-            el.bgSwitch.setAttribute('aria-checked', on ? 'true' : 'false');
-            el.bgSwitch.classList.toggle('bg-blue-600', on); el.bgSwitch.classList.toggle('bg-slate-600', !on);
-            el.bgKnob.classList.toggle('translate-x-5', on);
-            try { localStorage.setItem('skyguardian.track.bg', on ? '1' : '0'); } catch (e) { /* ignora */ }
-            renderCaps();
-            if (on) refreshPower();
-        }
-        el.bgSwitch.addEventListener('click', () => { if (!plugin || state.tracking) return; setBg(!bgOn()); });
+        // ---------- background e controllo batteria ----------
+        // Nell'app la registrazione continua sempre anche ad app chiusa: il servizio parte con «Avvia» e si chiude con «Ferma»
+        function bgOn() { return !!plugin; }
         async function refreshPower() {
             if (!plugin) return;
             try { state.power = await plugin.powerStatus(); } catch (e) { state.power = null; }
             renderPower();
         }
         function renderPower() {
-            if (!plugin || !bgOn() || !state.power) { el.power.innerHTML = ''; return; }
+            if (!plugin || !state.power) { el.power.innerHTML = ''; return; }
             const P = state.power;
             const row = (ok, text, btn) => `<div class="flex items-start gap-2"><span>${ok ? '✅' : '⚠️'}</span><div class="flex-1">${text}</div>${btn || ''}</div>`;
             const btn = (id, t) => `<button type="button" data-pw="${id}" class="shrink-0 text-[11px] px-2 py-0.5 rounded border border-slate-500 text-slate-100 hover:bg-slate-700">${t}</button>`;
             const samsung = /samsung/i.test(P.manufacturer || '');
             el.power.innerHTML = `<div class="bg-slate-900/60 border border-slate-700 rounded-lg p-3 space-y-1.5 text-[12px] text-slate-300">
                 <div class="text-[11px] uppercase tracking-wide text-slate-400">Per registrare senza interruzioni</div>
+                <div class="text-[11px] text-slate-400">La registrazione continua anche ad app chiusa e a schermo spento, con la notifica «SkyGuardian sta registrando». Si chiude con Ferma.</div>
                 ${row(P.ignoringBatteryOptimizations, 'Batteria dell\'app: ' + (P.ignoringBatteryOptimizations ? '<b>Senza restrizioni</b>' : '<b>Ottimizzata</b> (Android può sospendere il GPS a schermo spento; per registrare: Senza restrizioni)'), btn('exempt', 'Scegli'))}
                 ${row(!P.backgroundRestricted, samsung ? '«Consenti attività in background» nella scheda dell\'app (Batteria: <b>Senza restrizioni</b>)' : 'Attività in background consentita', btn('settings', 'Apri impostazioni'))}
                 ${row(P.notifications, 'Notifiche (per vedere «SkyGuardian sta registrando» con Pausa e Ferma)', btn('settings', 'Apri impostazioni'))}
@@ -890,11 +883,6 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
             if (state.tracking && (state.trackSettings || {}).linked) chips.push(chip('🔗 Insieme alle antenne', 'emerald'));
             if (state.tracking) chips.push(state.paused ? chip('⏸ In pausa · GPS spento', 'slate') : state.background ? chip('🔔 Registra anche ad app chiusa', 'emerald') : chip(plugin ? '⚠️ Si ferma se chiudi l\'app' : '⚠️ Si ferma se lasci la pagina', 'amber'));
             el.caps.innerHTML = chips.join('');
-            el.bgSwitch.disabled = !plugin || state.tracking;
-            el.bgSwitch.classList.toggle('opacity-40', !plugin || state.tracking);
-            el.bgNote.textContent = plugin
-                ? (bgOn() ? 'Registra anche ad app chiusa e a schermo spento: notifica «SkyGuardian sta registrando» con Pausa e Ferma, processore tenuto sveglio. Ferma chiude tutto.' : 'Spento: se chiudi l\'app il GPS si ferma; quel periodo vale velocità zero e abbassa la media.')
-                : 'Disponibile solo nell\'app Android. Nel browser il GPS si ferma se la pagina va in secondo piano.';
             renderPower();
         }
 
@@ -1834,9 +1822,8 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
 
         // ---------- ciclo di vita ----------
         async function init() {
-            let bgPref = false;
-            try { bgPref = localStorage.getItem('skyguardian.track.bg') === '1'; } catch (e) { /* ignora */ }
-            setBg(!!plugin && bgPref);
+            renderCaps();
+            refreshPower();
             await recoverInterrupted();
             if (plugin) {
                 await resumeIfActive();
@@ -1900,7 +1887,7 @@ ${segs.map(s => `    <trkseg>\n${s.map(pt).join('\n')}\n    </trkseg>`).join('\n
         }
         return { setOpen, onVisibility, restartPreview, renderArchive, coverageScans, gpxOf, recordings: () => archive.list(), profile, coverageBar,
                  /** Avvio dal pannello unico: '' se è partito, altrimenti il motivo; cellsError se sono mancate solo le antenne */
-                 async start(o) { if (state.tracking) return 'Un percorso è già in corso.'; if (plugin) setBg(!!o.bg); await startTrack(o.cells ? { settings: o.cells } : false); return state.tracking ? '' : state.startError || 'Percorso non avviato.'; },
+                 async start(o) { if (state.tracking) return 'Un percorso è già in corso.'; await startTrack(o.cells ? { settings: o.cells } : false); return state.tracking ? '' : state.startError || 'Percorso non avviato.'; },
                  get cellsError() { return state.cellsError; }, get background() { return bgOn(); }, get paused() { return state.paused; }, get linked() { return !!(state.tracking && (state.trackSettings || {}).linked); },
                  pause: pauseTrack, resume: resumeTrack, stop: () => finishTrack(false),
                  find: startedAt => state.archive.find(r => r.startedAt === startedAt) || null, exportGpx: async id => { const r = await archive.get(id); if (r) await exportGpx(r); }, rename: renameTrack, remove: removeTrack,

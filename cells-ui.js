@@ -11,7 +11,7 @@
     'use strict';
     const KEY = 'sg-cells-v1';
     const ok = Number.isFinite, doc = root.document;
-    const DEFAULTS = { view: 'misura', bg: false, link: false, base: 'osm', vSites: true, vMis: true, vEst: false, vReach: false, mDots: true, mHex: false, reachMode: 'use', reachAll: false, reachSplit: false, terrain: true, covOne: false, plmn: '', expSites: true, expCov: true, expReach: false, expFmt: 'kmz', expArea: 'all', contours: false, hexGen: 0, range: 10, sort: 'dbm', log: 'all', period: 'week', speed: '', ocid: '', siteSort: 'near', series: { rssi: false, nr: true },
+    const DEFAULTS = { view: 'misura', link: false, base: 'osm', vSites: true, vMis: true, vEst: false, vReach: false, mDots: true, mHex: false, reachMode: 'use', reachAll: false, reachSplit: false, terrain: true, covOne: false, plmn: '', expSites: true, expCov: true, expReach: false, expFmt: 'kmz', expArea: 'all', contours: false, hexGen: 0, range: 10, sort: 'dbm', log: 'all', period: 'week', speed: '', ocid: '', siteSort: 'near', series: { rssi: false, nr: true },
                        rec: { everyS: 15, minM: 25, minBattery: 15, maxHours: 12, slowStill: true, alert: true, keepAwake: true } };
     const Pr = root.SkyProfiles;
     const LIMITS = { everyS: [10, 180], minM: [0, 1000], minBattery: [0, 90], maxHours: [0, 72] };
@@ -379,17 +379,17 @@
                 set('cRec', card(`<div class="text-[15px] font-bold text-slate-100">${together() ? (s.paused ? '⏸ 🔗 Percorso + antenne in pausa' : '🔴 🔗 Percorso + antenne in corso') : s.paused ? '⏸ Rilevamento in pausa' : '🔴 Rilevamento in corso'}</div><div class="text-sm text-slate-300 mt-0.5 tabular-nums">${clock(el0)}${sum ? ` · ${plural(sum.scans, 'lettura', 'letture')} · ${plural(sum.sites, 'antenna', 'antenne')} · ${num(sum.km, sum.km < 10 ? 1 : 0)} km` : ''}</div>
                     <div class="text-xs text-slate-400 mt-0.5">${s.background ? 'Continua ad app chiusa e a schermo spento, con la notifica.' : 'Si sospende se lasci l’app.'}${together() ? ' Pausa e Ferma valgono per tutti e due.' : ''}${s.still ? ' Sei fermo: GPS spento, una lettura al minuto.' : ''}</div>
                     <div class="grid grid-cols-2 gap-2 mt-3">${s.paused ? big('resume', '▶ Riprendi', 'bg-emerald-600') : big('pause', '⏸ Pausa', 'bg-amber-600')}${big('stop', '⏹ Ferma', 'bg-red-600')}</div>${together() ? `<div class="mt-2">${btn('stop-cells', 'Ferma solo le antenne', '', 'w-full')}</div>` : ''}`)
-                    + (s.background && (!s.ignoringBatteryOptimizations || s.backgroundRestricted) ? power(s) : ''));
+                    + power(s));
                 return;
             }
-            set('cRec', `${big('start', '▶ Avvia rilevamento antenne', 'bg-emerald-600')}${card(row(`Profilo: ${esc(profile.label())}`, recSummary(cfg.rec), `<button type="button" data-act="open-set" class="shrink-0 min-h-[40px] text-sm px-3 rounded-lg border border-slate-500 text-slate-100 hover:bg-slate-700">Cambia</button>`), 'px-3 py-2.5')}${card(row('Esegui in background', cfg.bg ? 'Continua ad app chiusa e a schermo spento, con una notifica con Pausa e Ferma.' : 'Spento: il rilevamento si sospende quando lasci l’app.', toggle('bg', cfg.bg, 'Esegui in background')), 'px-3 py-2.5')}${cfg.bg ? power(s) : ''}`);
+            set('cRec', `${big('start', '▶ Avvia rilevamento antenne', 'bg-emerald-600')}${card(row(`Profilo: ${esc(profile.label())}`, recSummary(cfg.rec), `<button type="button" data-act="open-set" class="shrink-0 min-h-[40px] text-sm px-3 rounded-lg border border-slate-500 text-slate-100 hover:bg-slate-700">Cambia</button>`), 'px-3 py-2.5')}${power(s)}`);
         }
         /** Stessi controlli di GPS Tracking: cosa può interrompere il rilevamento a schermo spento */
         function power(P) {
             const line = (i, t, act, b) => `<div class="flex items-center gap-2"><span class="shrink-0">${i}</span><div class="flex-1 min-w-0">${t}</div><button type="button" data-act="${act}" class="shrink-0 min-h-[38px] text-sm px-3 rounded-lg border border-slate-500 text-slate-100 hover:bg-slate-700">${b}</button></div>`;
             const samsung = /samsung/i.test(P.manufacturer || ''), low = P.locationPowerSaveMode, r = cfg.rec;
             const gps = P.powerSaveMode && low > 0 ? { 1: 'GPS spento a schermo spento', 2: 'posizione spenta a schermo spento', 3: 'posizione solo in primo piano', 4: 'posizione rallentata a schermo spento' }[low] : '';
-            return card(`<div class="text-xs uppercase tracking-wide text-slate-400 mb-2">Per rilevare senza interruzioni</div><div class="space-y-2 text-sm text-slate-300">
+            return card(`<div class="text-xs uppercase tracking-wide text-slate-400 mb-2">Per rilevare senza interruzioni</div><div class="text-xs text-slate-400 mb-2">Il rilevamento continua anche ad app chiusa e a schermo spento, con una notifica. Si chiude con Ferma.</div><div class="space-y-2 text-sm text-slate-300">
                 ${line(P.ignoringBatteryOptimizations ? '✅' : '⚠️', `Batteria dell’app: <b>${P.ignoringBatteryOptimizations ? 'Senza restrizioni' : 'Ottimizzata'}</b>${P.ignoringBatteryOptimizations ? '' : ' (Android può sospendere le letture: scegli «Senza restrizioni»)'}`, 'exempt', 'Scegli')}
                 ${line(P.backgroundRestricted ? '⚠️' : '✅', `Attività in background ${P.backgroundRestricted ? '<b>limitata</b>' : 'consentita'}${samsung && P.backgroundRestricted ? ' (Batteria → Senza restrizioni)' : ''}`, 'app-settings', 'Apri')}
                 ${line(P.notifications ? '✅' : '⚠️', P.notifications ? 'Notifiche consentite' : 'Notifiche <b>bloccate</b>: il rilevamento funziona ma senza i tasti Pausa e Ferma', 'note-settings', 'Apri')}
@@ -1240,7 +1240,7 @@
         }
         /** Solo antenne: '' se è partito, altrimenti il motivo */
         async function startRec() {
-            try { const s = await plugin.start({ background: cfg.bg, settings: cfg.rec }); st.status = s; st.statusAt = Date.now(); st.sess = null; st.sel = null; st.pathKey = ''; if (cfg.bg && s.notifications === false) say('Notifiche negate: il rilevamento continua, ma senza i tasti Pausa e Ferma.'); renderView(); startLive(); return ''; }
+            try { const s = await plugin.start({ background: true, settings: cfg.rec }); st.status = s; st.statusAt = Date.now(); st.sess = null; st.sel = null; st.pathKey = ''; if (s.notifications === false) say('Notifiche negate: il rilevamento continua, ma senza i tasti Pausa e Ferma.'); renderView(); startLive(); return ''; }
             catch (e) { const why = e.message || String(e); say(why, 9000); return why; }
         }
         const ACTS = {
@@ -1248,7 +1248,7 @@
             start: () => (o.onStart ? o.onStart() : startRec()), pause: async () => { const t = together(); if (t) { await t.pause(); await refresh(); renderView(); return; } st.status = await plugin.pause(); st.statusAt = Date.now(); renderView(); }, resume: async () => { const t = together(); if (t) { await t.resume(); await refresh(); renderView(); return; } st.status = await plugin.resume(); st.statusAt = Date.now(); renderView(); },
             stop: async () => { const t = together(); if (t) await t.stop(); else await plugin.stop(); await refresh(); renderView(); },
             'stop-cells': async () => { await plugin.stop(); await refresh(); renderView(); },
-            bg: () => { if (recording()) return; cfg.bg = !cfg.bg; keep(); renderRec(); }, link: () => { cfg.link = !cfg.link; keep(); pushSettings(); renderSettings(); },
+            link: () => { cfg.link = !cfg.link; keep(); pushSettings(); renderSettings(); },
             'open-set': () => { const b = $('cSetBox'); b.open = true; renderSettings(); b.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
             exempt: () => (o.powerPlugin || plugin).requestBatteryExemption().catch(() => plugin.openAppSettings()), 'app-settings': () => plugin.openAppSettings(), 'note-settings': () => plugin.openNotificationSettings(), 'saver-settings': () => plugin.openBatterySaverSettings(), 'loc-settings': () => plugin.openLocationSettings(),
             range: d => { cfg.range = +d.v; keep(); st.cross = {}; renderGrafici(); }, series: d => { cfg.series[d.v] = !cfg.series[d.v]; keep(); renderGrafici(); }, sort: d => { cfg.sort = d.v; keep(); renderCelle(); }, hexgen: d => { cfg.hexGen = +d.v; keep(); drawMap(); renderMapInfo(); renderArch(); },
@@ -1336,7 +1336,7 @@
         };
         return { launch: { profile, mount(box, fn) { launchBox = box; fieldBoxes.set(box, fn); renderFields(box, false); box.addEventListener('click', onBox); box.addEventListener('change', onBox); }, unmount() { fieldBoxes.delete(launchBox); launchBox = null; } },
                  profile, settings: () => Object.assign({}, cfg.rec, { profileName: profile.label() }), start: startRec, started: () => refresh().then(() => { st.sess = null; st.sel = null; st.pathKey = ''; if (st.visible) { renderView(); startLive(); } }),
-                 setBg(on) { if (recording()) return; cfg.bg = !!on; keep(); renderRec(); }, setLink(on) { cfg.link = !!on; keep(); pushSettings(); renderSettings(); },
+                 setLink(on) { cfg.link = !!on; keep(); pushSettings(); renderSettings(); },
                  ready: () => store.load(), sessionOf, sitesOf, removeOf: async t => { const s = sessionOf(t); if (s) await dropSession(s.id); },
                  setOpen, onVisibility: () => setOpen(st.open), refresh, wipe, retire, go, get recording() { return recording(); }, state: st, cfg, get map() { return map; } };
     }

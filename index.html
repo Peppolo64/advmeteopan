@@ -1243,15 +1243,6 @@
                             <button id="trkPause" type="button" class="hidden flex-1 min-w-[8rem] bg-amber-600 text-white font-bold py-3 rounded-lg shadow-lg hover:brightness-110 transition">⏸ Pausa</button>
                             <button id="trkStop" type="button" class="hidden flex-1 min-w-[8rem] bg-red-600 text-white font-bold py-3 rounded-lg shadow-lg hover:brightness-110 transition">⏹ Ferma</button>
                         </div>
-                        <div class="flex items-center justify-between gap-3 bg-slate-900/60 border border-slate-700 rounded-lg px-3 py-2">
-                            <div>
-                                <div class="text-sm font-semibold text-slate-100">Esegui in background</div>
-                                <div id="trkBgNote" class="text-[11px] text-slate-400"></div>
-                            </div>
-                            <button id="trkBgSwitch" type="button" role="switch" aria-checked="false" aria-label="Esegui in background" class="relative shrink-0 w-12 h-7 rounded-full bg-slate-600 transition-colors">
-                                <span id="trkBgKnob" class="absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform"></span>
-                            </button>
-                        </div>
                         <div id="trkPower"></div>
                         <div id="trkStatus" class="text-xs text-amber-300 min-h-[1rem]"></div>
                         <div class="bg-slate-900/60 border border-slate-700 rounded-lg p-3">
@@ -3636,7 +3627,7 @@ function renderPassesTable(passes) {
                 cells: cellsPlugin() ? cellsLink : null,
                 elements: { caps: $('trkCaps'), speed: $('trkSpeed'), speedErr: $('trkSpeedErr'), fixInfo: $('trkFixInfo'),
                             startBtn: $('trkStart'), pauseBtn: $('trkPause'), stopBtn: $('trkStop'),
-                            bgSwitch: $('trkBgSwitch'), bgKnob: $('trkBgKnob'), bgNote: $('trkBgNote'), power: $('trkPower'),
+                            power: $('trkPower'),
                             status: $('trkStatus'), profileBar: $('trkProfileBar'), mapBar: $('trkMapBar'), settings: $('trkSettings'), stats: $('trkStats'),
                             filterNote: $('trkFilterNote'), gapNote: $('trkGapNote'), trackInfo: $('trkInfo'), chartBox: $('trkChartBox'), chartModes: $('trkChartModes'), chartLegend: $('trkChartLegend'),
                             chart: $('trkChart'), mapBox: $('trkMapBox'), map: $('trkMap'), archive: $('trkArchive'), compare: $('trkCompare') }
@@ -3704,20 +3695,20 @@ function renderPassesTable(passes) {
             launching = true;
             try {
                 const trk = ensureTrackerPanel(), plugin = cellsPlugin();
-                if (document.documentElement.classList.contains('wear-app')) { await trk.start({ bg: trk.background, cells: null }); return; }   // sull'orologio si parte subito
+                if (document.documentElement.classList.contains('wear-app')) { await trk.start({ cells: null }); return; }   // sull'orologio si parte subito
                 const cel = plugin ? await ensureCellsPanel().catch(() => null) : null, st = plugin ? await plugin.status().catch(() => null) : null;
                 const SPLIT = 'sg-launch-track';   // da Reti mobili: l'ultima volta anche il percorso?
                 let withTrack = false; try { withTrack = localStorage.getItem(SPLIT) === '1'; } catch (e) { /* ignora */ }
                 await SkyProfiles.openLaunch({
                     from, track: trk.launch, cells: cel && st ? cel.launch : null,
-                    bg: from === 'track' ? trk.background : cel.cfg.bg, both: from === 'track' ? !!(cel && cel.cfg.link) : withTrack,
+                    both: from === 'track' ? !!(cel && cel.cfg.link) : withTrack,
                     trackWhy: trk.tracking ? 'Un percorso è già in corso' : '', cellsWhy: st && !st.available ? 'Questo dispositivo non ha la rete mobile' : st && st.active ? 'Rilevamento già in corso, a parte' : '',
-                    everyS: () => cel.cfg.rec.everyS, power: () => trackerPlugin().powerStatus(), exempt: () => trackerPlugin().requestBatteryExemption(),
+                    everyS: () => cel.cfg.rec.everyS, power: () => trackerPlugin().powerStatus(), fix: what => trackerPlugin()[what === 'exempt' ? 'requestBatteryExemption' : what === 'saver' ? 'openBatterySaverSettings' : 'openAppSettings'](),
                     start: async o => {
-                        if (cel) { cel.setBg(o.bg); if (from === 'track' && !(st && st.active)) cel.setLink(o.cells); }
+                        if (cel && from === 'track' && !(st && st.active)) cel.setLink(o.cells);
                         if (from === 'cells') try { localStorage.setItem(SPLIT, o.track ? '1' : '0'); } catch (e) { /* ignora */ }
                         if (!o.track) return cel.start();
-                        const why = await trk.start({ bg: o.bg, cells: o.cells ? cel.settings() : null });
+                        const why = await trk.start({ cells: o.cells ? cel.settings() : null });
                         if (!why && o.cells) { await cel.started(); if (trk.cellsError) alert('Il percorso è partito, le antenne no: ' + trk.cellsError); }
                         return why;
                     },

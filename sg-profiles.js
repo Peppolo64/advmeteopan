@@ -104,12 +104,12 @@
     // ---------------------------------------------------------------- combinazioni
     /** Foto di un profilo in uso: il riferimento se è pulito, e sempre i valori (valgono se il profilo viene eliminato) */
     const snap = a => ({ p: a.dirty() ? 'custom' : a.key(), data: a.data() });
-    const comboOf = (trk, cel, bg) => ({ track: snap(trk), cells: snap(cel), bg: !!bg });
+    const comboOf = (trk, cel) => ({ track: snap(trk), cells: snap(cel) });
     function applyPart(a, part) { const known = part.p !== 'custom' && (a.presets[part.p] || (part.p.startsWith('u:') && get(a.kind, part.p.slice(2)))); if (known) a.apply(part.p); else a.restore(part.data); }
     const partName = (a, part) => (a.presets[part.p] ? a.presets[part.p].label : part.p.startsWith('u:') && get(a.kind, part.p.slice(2)) ? get(a.kind, part.p.slice(2)).name : 'personalizzato');
     /** La combinazione corrisponde ancora a ciò che è scelto? I profili per riferimento, gli altri per valore */
     const partSame = (a, part) => (part.p !== 'custom' && (a.presets[part.p] || get(a.kind, part.p.slice(2))) ? a.key() === part.p && !a.dirty() : same(part.data, a.data()));
-    const comboSame = (c, trk, cel, bg) => partSame(trk, c.track) && partSame(cel, c.cells) && !!c.bg === !!bg;
+    const comboSame = (c, trk, cel) => partSame(trk, c.track) && partSame(cel, c.cells);
 
     // ---------------------------------------------------------------- interfaccia
     const B = 'min-h-[44px] px-3 py-2 rounded-lg text-sm font-semibold transition disabled:opacity-40 ';
@@ -160,7 +160,7 @@
     const UI_KEY = 'sg-launch-v1';
     let sheet = null;
     /**
-     * o: { from: 'track'|'cells', track: parte, cells: parte | null, bg, both (ultima scelta), cellsWhy / trackWhy (perché non si può), everyS() , power() → stato batteria, exempt(), start({ track, cells, bg }) }
+     * o: { from: 'track'|'cells', track: parte, cells: parte | null, both (ultima scelta), cellsWhy / trackWhy (perché non si può), everyS() , power() → stato batteria, fix(cosa), start({ track, cells }) }
      * parte: { profile (adapter), mount(elemento) → { render }, unmount() }
      */
     function openLaunch(o) {
@@ -168,13 +168,13 @@
         const doc = root.document, wrap = doc.createElement('div');
         let resolve;
         const done = new Promise(r => { resolve = r; });
-        const S = { track: o.from === 'track' || (!!o.both && !o.trackWhy), cells: o.from === 'cells' || (!!o.both && !o.cellsWhy), bg: !!o.bg, mode: '', combo: '', busy: false, power: null, err: '' };
+        const S = { track: o.from === 'track' || (!!o.both && !o.trackWhy), cells: o.from === 'cells' || (!!o.both && !o.cellsWhy), mode: '', combo: '', busy: false, power: null, err: '' };
         if (!o.cells || o.cellsWhy) S.cells = false;
         if (o.trackWhy) S.track = false;
         const combos = () => (o.cells ? list('combos') : []), both = () => S.track && S.cells;
         try { S.combo = root.localStorage.getItem(UI_KEY) || ''; } catch (e) { /* nessuna */ }
         if (!get('combos', S.combo)) S.combo = '';
-        if (S.combo && !(both() && comboSame(get('combos', S.combo), o.track.profile, o.cells.profile, S.bg))) S.combo = '';
+        if (S.combo && !(both() && comboSame(get('combos', S.combo), o.track.profile, o.cells.profile))) S.combo = '';
 
         wrap.id = 'sgLaunch';
         wrap.className = 'fixed inset-0 flex items-end sm:items-center justify-center bg-black/70';
@@ -195,7 +195,7 @@
         function renderCombos() {
             const el = q('[data-combos]'), l = combos(), c = get('combos', S.combo), T = o.track.profile, N = o.cells && o.cells.profile;
             if (!l.length || !o.cells || o.trackWhy || o.cellsWhy) { el.innerHTML = ''; return; }
-            const dirty = c && !(both() && comboSame(c, T, N, S.bg));
+            const dirty = c && !(both() && comboSame(c, T, N));
             el.innerHTML = `<div class="text-sm font-semibold text-slate-300 mb-1.5">Le mie combinazioni</div><div class="flex flex-wrap gap-2">${l.map(x => `<button type="button" data-p="combo" data-id="${x.id}" aria-pressed="${x.id === S.combo}" class="min-h-[52px] max-w-full text-left px-3 py-1.5 rounded-xl border ${x.id === S.combo ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-600 bg-slate-800 text-slate-100'}"><span class="block text-sm font-bold break-words">${esc(x.name)}${x.id === S.combo && dirty ? ' •' : ''}</span><span class="block text-xs ${x.id === S.combo ? '' : 'text-slate-400'}">${esc(partName(T, x.track))} + ${esc(partName(N, x.cells))}</span></button>`).join('')}</div>
                 ${!c ? '' : S.mode === 'c-rename' ? `<div class="mt-2">${nameBox(c.name, 'Nuovo nome')}</div>` : S.mode === 'c-dup' ? `<div class="mt-2">${nameBox(`${c.name} (copia)`, 'Nome della copia', 'Duplica')}</div>` : S.mode === 'c-del' ? `<div class="mt-2">${askBox(`Eliminare la combinazione «${esc(c.name)}»? I due profili restano.`)}</div>`
                     : `<div class="grid ${dirty ? 'grid-cols-2' : 'grid-cols-3'} gap-2 mt-2">${dirty ? btn('c-keep', '💾 Salva modifiche', BLUE) + btn('c-undo', '↩ Annulla modifiche') : btn('c-rename', '✏️ Rinomina') + btn('c-dup', '⧉ Duplica') + btn('c-del', '🗑 Elimina', 'border border-red-800 text-red-200 hover:bg-red-950')}</div>`}`;
@@ -216,23 +216,32 @@
                 link.innerHTML = !both() ? '' : `<div class="rounded-xl border border-slate-700 bg-slate-950/40 p-3 space-y-2"><div class="flex gap-2.5"><span class="text-xl leading-none">🔗</span><div class="text-sm text-slate-300"><b class="text-slate-100">Una sola registrazione.</b> La apri da GPS Tracking e da Reti mobili. Ogni punto del GPX riporta la copertura (5G, LTE, 3G, EDGE…), letta ogni ${s} s: a 50 km/h circa ogni ${Math.round(s * 50 / 3.6 / 10) * 10} m.</div></div>${S.mode === 'c-new' ? nameBox('La mia combinazione', 'Nome della combinazione') : S.combo ? '' : btn('c-new', '💾 Salva questa combinazione', 'w-full border border-slate-600 text-slate-100 hover:bg-slate-700')}</div>`;
                 if (S.mode === 'c-new') focusName(link);
             }
-            const P = S.power, warn = S.bg && P && (!P.ignoringBatteryOptimizations || P.backgroundRestricted);
-            q('[data-bg]').innerHTML = `<div class="rounded-xl border border-slate-700 bg-slate-950/40 p-3 space-y-2"><div class="flex items-center justify-between gap-3"><div><div class="text-sm font-bold text-slate-100">Esegui in background</div><div class="text-sm text-slate-400">${S.bg ? 'Continua ad app chiusa e a schermo spento, con una notifica.' : 'Spento: la registrazione si interrompe se lasci l’app.'}</div></div>${toggle('bg', S.bg, 'Esegui in background')}</div>${warn ? `<div class="flex items-center gap-2 text-sm text-amber-200"><span>⚠️</span><span class="flex-1">Batteria dell’app ${P.backgroundRestricted ? '<b>limitata</b>' : '<b>ottimizzata</b>'}: Android può interrompere la registrazione.</span>${btn('exempt', 'Scegli')}</div>` : ''}</div>`;
+            q('[data-bg]').innerHTML = powerBox(S.power);
             q('[data-foot]').innerHTML = `${S.err ? `<div role="alert" class="text-sm text-amber-200 pb-2">${esc(S.err)}</div>` : ''}<button type="button" data-p="start" ${S.busy || !(S.track || S.cells) ? 'disabled' : ''} class="w-full min-h-[52px] rounded-xl bg-emerald-600 text-white text-base font-bold shadow-lg hover:brightness-110 transition disabled:opacity-40">${S.busy ? '⏳ Avvio…' : both() ? '▶ Avvia percorso + antenne' : S.track ? '▶ Avvia percorso' : S.cells ? '▶ Avvia antenne' : 'Scegli cosa registrare'}</button>`;
             q('[data-scroll]').scrollTop = scroll;
         }
+        /** Sempre visibile (solo app): cosa può interrompere la registrazione a schermo spento */
+        function powerBox(P) {
+            if (!P) return '';
+            const line = (i, t, what, b) => `<div class="flex items-center gap-2"><span class="shrink-0">${i}</span><div class="flex-1 min-w-0">${t}</div>${btn('fix', b, '', `data-what="${what}"`)}</div>`;
+            return `<div class="rounded-xl border border-slate-700 bg-slate-950/40 p-3 space-y-2 text-sm text-slate-300"><div class="font-bold text-slate-100">Per registrare senza interruzioni</div><div class="text-slate-400">La registrazione continua anche ad app chiusa e a schermo spento, con una notifica. Si chiude con Ferma.</div>
+                ${line(P.ignoringBatteryOptimizations ? '✅' : '⚠️', `Batteria dell’app: <b>${P.ignoringBatteryOptimizations ? 'Senza restrizioni' : 'Ottimizzata'}</b>`, 'exempt', 'Scegli')}
+                ${line(P.backgroundRestricted ? '⚠️' : '✅', `Attività in background <b>${P.backgroundRestricted ? 'limitata' : 'consentita'}</b>`, 'app', 'Apri')}
+                ${line(P.notifications === false ? '⚠️' : '✅', `Notifiche <b>${P.notifications === false ? 'bloccate' : 'consentite'}</b>`, 'app', 'Apri')}
+                ${line(P.powerSaveMode ? '⚠️' : '🔋', `Risparmio energetico <b>${P.saverLevel === 2 ? 'attivo (massimo)' : P.powerSaveMode ? 'attivo' : 'non attivo'}</b>`, 'saver', 'Modifica')}</div>`;
+        }
         function setCombo(id) { S.combo = id; try { root.localStorage.setItem(UI_KEY, id); } catch (e) { /* ignora */ } }
-        function useCombo(c) { S.track = S.cells = true; S.bg = !!c.bg; applyPart(o.track.profile, c.track); applyPart(o.cells.profile, c.cells); mounts.track.bar.render(); mounts.cells.bar.render(); }
+        function useCombo(c) { S.track = S.cells = true; applyPart(o.track.profile, c.track); applyPart(o.cells.profile, c.cells); mounts.track.bar.render(); mounts.cells.bar.render(); }
         async function readPower() { try { S.power = o.power ? await o.power() : null; } catch (e) { S.power = null; } if (sheet) render(); }
         const ACTS = {
-            close: () => close(), bg: () => { S.bg = !S.bg; if (S.bg) readPower(); }, 'on-track': () => { S.track = !S.track; }, 'on-cells': () => { S.cells = !S.cells; },
+            close: () => close(), 'on-track': () => { S.track = !S.track; }, 'on-cells': () => { S.cells = !S.cells; },
             combo: d => { S.mode = ''; setCombo(d.id); useCombo(get('combos', d.id)); },
-            'c-keep': () => { update('combos', S.combo, comboOf(o.track.profile, o.cells.profile, S.bg)); S.track = S.cells = true; }, 'c-undo': () => useCombo(get('combos', S.combo)),
-            exempt: () => Promise.resolve(o.exempt && o.exempt()).catch(() => {}).then(readPower),
+            'c-keep': () => { update('combos', S.combo, comboOf(o.track.profile, o.cells.profile)); S.track = S.cells = true; }, 'c-undo': () => useCombo(get('combos', S.combo)),
+            fix: d => Promise.resolve(o.fix && o.fix(d.what)).catch(() => {}).then(readPower),
             no: () => { S.mode = ''; q('[data-combos]').innerHTML = ''; },
             ok: d => {
                 const m = S.mode, i = (wrap.querySelector(m === 'c-new' ? '[data-link] [data-name]' : '[data-combos] [data-name]') || {}).value; S.mode = '';
-                if (m === 'c-new') setCombo(add('combos', i || 'La mia combinazione', comboOf(o.track.profile, o.cells.profile, S.bg)).id);
+                if (m === 'c-new') setCombo(add('combos', i || 'La mia combinazione', comboOf(o.track.profile, o.cells.profile)).id);
                 else if (m === 'c-rename') update('combos', S.combo, { name: i || get('combos', S.combo).name });
                 else if (m === 'c-dup') setCombo(duplicate('combos', S.combo, i).id);
                 else if (m === 'c-del') { const id = S.combo; setCombo(''); remove('combos', id); }
@@ -241,7 +250,7 @@
             start: async () => {
                 S.busy = true; S.err = ''; render();
                 let why = '';
-                try { why = await o.start({ track: S.track, cells: S.cells, bg: S.bg }) || ''; } catch (e) { why = e.message || String(e); }
+                try { why = await o.start({ track: S.track, cells: S.cells }) || ''; } catch (e) { why = e.message || String(e); }
                 S.busy = false;
                 if (why) { S.err = why; return; }
                 close(true);
