@@ -75,6 +75,10 @@ jobs:
           SKYGUARDIAN_KEYSTORE_PASSWORD: ${{ secrets.SKYGUARDIAN_KEYSTORE_PASSWORD }}
         run: ./android/gradlew -p android :app:assembleRelease --no-daemon
 
+      - name: Impronta della firma (il Mappario accetta solo i file dell'app con questa firma)
+        run: |
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs android/app/build/outputs/apk/release/*.apk
+
       - name: Componenti delle librerie nel manifest finale (solo informativo)
         run: |
           F=$(find android/app/build -path '*merged_manifests*' -name AndroidManifest.xml | head -1)
